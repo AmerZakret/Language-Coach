@@ -1,0 +1,47 @@
+import type { QueryResultRow } from 'pg';
+import { ApplicationDatabase } from './application-database';
+import {
+  ApplicationTransactions,
+  type FoundationTx,
+} from './application-transaction';
+import { ApplicationPgError } from './pg-errors';
+
+export interface DisposableRepositoryScope {
+  readonly disposableRepositoryBrand: unique symbol;
+}
+const scopes = new WeakMap<
+  DisposableRepositoryScope,
+  ApplicationTransactions
+>();
+
+// NOT a production admission/fence. No default opt-in, DI registration, HTTP flag
+// or environment-based routing. M4 must supply a different fenced capability.
+export function disposableRepositoryScope(
+  database: ApplicationDatabase,
+  confirmation?: 'synthetic-users-lessons-tests',
+) {
+  const config = database.config;
+  if (
+    confirmation !== 'synthetic-users-lessons-tests' ||
+    !config.enabled ||
+    config.role !== 'lc_app_runtime' ||
+    !config.identity?.environment.startsWith('synthetic-')
+  ) {
+    throw new ApplicationPgError('DISABLED');
+  }
+  const scope = Object.freeze({}) as DisposableRepositoryScope;
+  const transactions = new ApplicationTransactions(database);
+  scopes.set(scope, transactions);
+  return { scope, transactions };
+}
+
+export function repositoryQuery<R extends QueryResultRow>(
+  scope: DisposableRepositoryScope,
+  tx: FoundationTx,
+  sql: string,
+  values: unknown[] = [],
+) {
+  const transactions = scopes.get(scope);
+  if (!transactions) throw new ApplicationPgError('DISABLED');
+  return transactions.query<R>(tx, sql, values);
+}

@@ -1,0 +1,20 @@
+{
+  "services": {
+    "tests": {
+      "volumes": [
+        "./jest.domains.config.cjs:/workspace/deployment/application-postgres/jest.domains.config.cjs:ro",
+        "../../lingua_ai_backend/src/common/target-language.ts:/workspace/lingua_ai_backend/src/common/target-language.ts:ro",
+        "../../lingua_ai_backend/src/common/xp-level.ts:/workspace/lingua_ai_backend/src/common/xp-level.ts:ro",
+        "../../lingua_ai_backend/src:/workspace/lingua_ai_backend/src:ro",
+        "../../.release-validation/migration-m3-b1-r1/mongo-parity.json:/workspace/b1-mongo-parity.json:ro"
+      ],
+      "command": [
+        "node",
+        "/opt/m3a/node_modules/jest/bin/jest.js",
+        "--runInBand",
+        "--config",
+        "/workspace/deployment/application-postgres/jest.domains.config.cjs"
+      ]
+    }
+  }
+}
