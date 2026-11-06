@@ -16,7 +16,17 @@ def validate_workflow(text):
     workflow = yaml.load(text, Loader=yaml.BaseLoader)
     assert workflow['permissions'] == {'contents': 'read'}, 'Workflow permissions must stay read-only'
     assert {'push', 'pull_request', 'workflow_dispatch'} <= set(workflow['on']), 'Workflow triggers drift'
-    assert set(workflow['jobs']) == {'backend', 'web', 'flutter', 'pronunciation', 'release-hygiene'}, 'Required jobs drift'
+    quality_jobs = {'backend', 'web', 'flutter', 'pronunciation', 'release-hygiene'}
+    assert set(workflow['jobs']) == quality_jobs | {'secret-security'}, 'Required jobs drift'
+    security = workflow['jobs']['secret-security']
+    assert 'if' not in security and 'continue-on-error' not in security, 'Secret gate must be unconditional'
+    assert all(workflow['jobs'][name].get('needs') == 'secret-security' for name in quality_jobs), 'Secret gate dependency missing'
+    assert all(not value for value in workflow['on'].values()), 'Security workflow must not filter branches or paths'
+    checkout = next(step for step in security['steps'] if step.get('uses', '').startswith('actions/checkout@'))
+    assert checkout['with'] == {'fetch-depth': '0', 'persist-credentials': 'false'}, 'Secret gate checkout must be complete and credential-free'
+    assert [step['run'] for step in security['steps'] if 'run' in step] == [
+        'node scripts/secret-tool.cjs install', 'node scripts/quality-check.cjs security'
+    ], 'Pinned tool setup and mandatory scan required'
     for job in workflow['jobs'].values():
         assert all(value in ('read', 'none') for value in job.get('permissions', {}).values()), 'Job write permissions forbidden'
         assert job.get('runs-on') == 'ubuntu-24.04' and job.get('steps'), 'Invalid validation job'

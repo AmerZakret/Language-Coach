@@ -169,7 +169,10 @@ class DependencyIntegrityTests(unittest.TestCase):
         workflow = (Path(__file__).resolve().parent.parent / '.github/workflows/quality.yml').read_text()
         self.assertEqual(checker.validate_workflow(workflow), 5)
         for invalid in (workflow.replace('contents: read', 'contents: write'),
-                        workflow.replace('actions/checkout@11d5960a326750d5838078e36cf38b85af677262', 'actions/checkout@v4')):
+                        workflow.replace('actions/checkout@11d5960a326750d5838078e36cf38b85af677262', 'actions/checkout@v4'),
+                        workflow.replace('needs: secret-security', 'needs: backend'),
+                        workflow.replace('node scripts/quality-check.cjs security', 'node --version'),
+                        workflow.replace('persist-credentials: false', 'persist-credentials: true')):
             with self.assertRaises(AssertionError):
                 checker.validate_workflow(invalid)
 

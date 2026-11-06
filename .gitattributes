@@ -4,3 +4,4 @@
 /lingua_ai_backend/migrations/application/*.sql text eol=lf
 /lingua_ai_backend/migrations/application/manifest.json text eol=lf
 /deployment/application-postgres/provision.sh text eol=lf
+/.githooks/* text eol=lf

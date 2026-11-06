@@ -11,7 +11,23 @@ concurrency:
   group: quality-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  secret-security:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22.14.0'
+      - run: node scripts/secret-tool.cjs install
+      - run: node scripts/quality-check.cjs security
   backend:
+    needs: secret-security
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -31,6 +47,7 @@ jobs:
       - run: node scripts/quality-check.cjs backend
       - run: git diff --exit-code && test -z "$(git ls-files --others --exclude-standard)"
   web:
+    needs: secret-security
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -53,6 +70,7 @@ jobs:
       - run: node scripts/quality-check.cjs web
       - run: git diff --exit-code && test -z "$(git ls-files --others --exclude-standard)"
   flutter:
+    needs: secret-security
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -74,6 +92,7 @@ jobs:
       - run: node scripts/quality-check.cjs flutter
       - run: git diff --exit-code && test -z "$(git ls-files --others --exclude-standard)"
   pronunciation:
+    needs: secret-security
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -101,6 +120,7 @@ jobs:
           QUALITY_PYTHON: ${{ github.workspace }}/.venv/bin/python
       - run: git diff --exit-code && test -z "$(git ls-files --others --exclude-standard)"
   release-hygiene:
+    needs: secret-security
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:

@@ -74,3 +74,6 @@ dist-ssr/
 # Locally assembled release artifacts and disposable packaging verification.
 /.release/
 /.release-validation/
+
+# Checksum-pinned offline secret-scanner executable cache (no credentials).
+/.secret-tools/

@@ -1,0 +1,3 @@
+title = "Language-Coach provider coverage (pinned Gitleaks; generic rules also run independently)"
+[extend]
+useDefault = true

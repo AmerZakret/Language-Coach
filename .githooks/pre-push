@@ -1,0 +1,5 @@
+#!/bin/sh
+set -eu
+root=$(git rev-parse --show-toplevel)
+# Git's negotiated object IDs arrive on stdin. Do not forward its remote URL.
+exec node "$root/scripts/secret-scan.cjs" pre-push

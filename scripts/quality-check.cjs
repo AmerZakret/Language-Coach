@@ -28,6 +28,15 @@ function run(command, args, cwd = root, env = {}) {
 const python = process.env.QUALITY_PYTHON || (existsSync(join(root, 'lingua_ai_pronunciation_service/venv/Scripts/python.exe'))
   ? join(root, 'lingua_ai_pronunciation_service/venv/Scripts/python.exe') : process.platform === 'win32' ? 'python' : 'python3');
 const jobs = {
+  security() {
+    run(process.execPath, ['--test', 'scripts/secret-scan.test.cjs']);
+    run(process.execPath, ['scripts/secret-scan.cjs', 'current', '--include-untracked']);
+    if (process.env.GITHUB_ACTIONS === 'true') run(process.execPath, ['scripts/secret-scan.cjs', 'ci']);
+    else {
+      const policy = JSON.parse(readFileSync(join(root, '.security/secret-policy.json'), 'utf8'));
+      run(process.execPath, ['scripts/secret-scan.cjs', 'publication', '--base', policy.reviewedCommit]);
+    }
+  },
   backend() {
     const cwd = join(root, 'lingua_ai_backend');
     run(npm, ['run', 'build'], cwd); run(npm, ['test'], cwd); run(npm, ['run', 'test:e2e'], cwd);
