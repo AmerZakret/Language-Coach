@@ -18,13 +18,23 @@ const scopes = new WeakMap<
 // or environment-based routing. M4 must supply a different fenced capability.
 export function disposableRepositoryScope(
   database: ApplicationDatabase,
-  confirmation?: 'synthetic-users-lessons-tests',
+  confirmation?:
+    | 'synthetic-users-lessons-tests'
+    | 'synthetic-progress-tests'
+    | 'synthetic-progress-audit-read-tests',
 ) {
   const config = database.config;
   if (
-    confirmation !== 'synthetic-users-lessons-tests' ||
+    ![
+      'synthetic-users-lessons-tests',
+      'synthetic-progress-tests',
+      'synthetic-progress-audit-read-tests',
+    ].includes(confirmation ?? '') ||
     !config.enabled ||
-    config.role !== 'lc_app_runtime' ||
+    config.role !==
+      (confirmation === 'synthetic-progress-audit-read-tests'
+        ? 'lc_app_audit'
+        : 'lc_app_runtime') ||
     !config.identity?.environment.startsWith('synthetic-')
   ) {
     throw new ApplicationPgError('DISABLED');
