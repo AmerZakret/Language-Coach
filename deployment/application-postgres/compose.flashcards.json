@@ -1,0 +1,21 @@
+{
+  "services": {
+    "tests": {
+      "environment": { "TZ": "Europe/Istanbul" },
+      "volumes": [
+        "../../lingua_ai_backend/src:/workspace/lingua_ai_backend/src:ro",
+        "./jest.flashcards.config.cjs:/workspace/deployment/application-postgres/jest.flashcards.config.cjs:ro",
+        "../../.release-validation/migration-m3-b1-r1/mongo-parity.json:/workspace/b1-mongo-parity.json:ro",
+        "../../.release-validation/migration-m3-b2-r1/mongo-parity.json:/workspace/b2-mongo-parity.json:ro",
+        "../../.release-validation/migration-m3-b3/mongo-parity.json:/workspace/b3-mongo-parity.json:ro"
+      ],
+      "command": [
+        "node",
+        "/opt/m3a/node_modules/jest/bin/jest.js",
+        "--runInBand",
+        "--config",
+        "/workspace/deployment/application-postgres/jest.flashcards.config.cjs"
+      ]
+    }
+  }
+}
