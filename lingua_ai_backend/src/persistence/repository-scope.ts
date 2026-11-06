@@ -22,6 +22,7 @@ export function disposableRepositoryScope(
     | 'synthetic-users-lessons-tests'
     | 'synthetic-progress-tests'
     | 'synthetic-flashcards-tests'
+    | 'synthetic-chat-tests'
     | 'synthetic-progress-audit-read-tests',
 ) {
   const config = database.config;
@@ -30,6 +31,7 @@ export function disposableRepositoryScope(
       'synthetic-users-lessons-tests',
       'synthetic-progress-tests',
       'synthetic-flashcards-tests',
+      'synthetic-chat-tests',
       'synthetic-progress-audit-read-tests',
     ].includes(confirmation ?? '') ||
     !config.enabled ||
