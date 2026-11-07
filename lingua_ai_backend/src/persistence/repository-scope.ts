@@ -23,6 +23,8 @@ export function disposableRepositoryScope(
     | 'synthetic-progress-tests'
     | 'synthetic-flashcards-tests'
     | 'synthetic-chat-tests'
+    | 'synthetic-community-tests'
+    | 'synthetic-community-reference-tests'
     | 'synthetic-progress-audit-read-tests',
 ) {
   const config = database.config;
@@ -32,13 +34,17 @@ export function disposableRepositoryScope(
       'synthetic-progress-tests',
       'synthetic-flashcards-tests',
       'synthetic-chat-tests',
+      'synthetic-community-tests',
+      'synthetic-community-reference-tests',
       'synthetic-progress-audit-read-tests',
     ].includes(confirmation ?? '') ||
     !config.enabled ||
     config.role !==
       (confirmation === 'synthetic-progress-audit-read-tests'
         ? 'lc_app_audit'
-        : 'lc_app_runtime') ||
+        : confirmation === 'synthetic-community-reference-tests'
+          ? 'lc_app_reference'
+          : 'lc_app_runtime') ||
     !config.identity?.environment.startsWith('synthetic-')
   ) {
     throw new ApplicationPgError('DISABLED');
