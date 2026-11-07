@@ -1,0 +1,9 @@
+{
+  "format": 1,
+  "store": "authority",
+  "id": "0001_close_intents",
+  "sha256": "92276584af7ad91712dfe2a33fe937b3b1d647558141f2f64bd82f2a6fefb39a",
+  "baseCatalogSha256": "a8abadf2e4a915ed75012ad28968c21908b3e36ef047d27a2e20a7e8e5dfba1f",
+  "catalogSha256": "a51c406a102f50f6b35079342e1d7a18ccadbdc11dd4b506af9790cb2e8a0404",
+  "baseline": "M4-A-isolated-only"
+}

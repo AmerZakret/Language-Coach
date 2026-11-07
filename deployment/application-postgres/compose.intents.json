@@ -1,0 +1,36 @@
+{
+  "services": {
+    "authority-postgres": {
+      "image": "postgres:17.9-bookworm",
+      "environment": {
+        "POSTGRES_USER": "lc_m4b_authority_bootstrap",
+        "POSTGRES_DB": "lc_authority_m4b"
+      },
+      "env_file": [".env.example"],
+      "entrypoint": ["/bin/bash", "/fixture/m4b-authority-entrypoint.sh"],
+      "volumes": [
+        "m4b-authority-data:/var/lib/postgresql/data",
+        "./m4b-authority-entrypoint.sh:/fixture/m4b-authority-entrypoint.sh:ro",
+        "./m4b-authority-provision.sh:/docker-entrypoint-initdb.d/010-m4b-authority.sh:ro",
+        "../staging/authority-schema.sql:/authority/authority-schema.sql:ro"
+      ],
+      "networks": ["application"],
+      "command": ["postgres", "-c", "max_connections=40", "-c", "shared_buffers=64MB", "-c", "fsync=on", "-c", "full_page_writes=on", "-c", "synchronous_commit=on"],
+      "healthcheck": {
+        "test": ["CMD-SHELL", "pg_isready -U lc_m4b_authority_bootstrap -d lc_authority_m4b"],
+        "interval": "2s", "timeout": "2s", "retries": 30
+      },
+      "mem_limit": "384m", "cpus": 1, "restart": "no"
+    },
+    "tests": {
+      "volumes": [
+        "../../lingua_ai_backend/migrations/coordination:/workspace/lingua_ai_backend/migrations/coordination:ro",
+        "../staging/authority-schema.sql:/workspace/deployment/staging/authority-schema.sql:ro",
+        "./jest.intents.config.cjs:/workspace/deployment/application-postgres/jest.intents.config.cjs:ro"
+      ],
+      "command": ["node", "/opt/m3a/node_modules/jest/bin/jest.js", "--runInBand", "--config", "/workspace/deployment/application-postgres/jest.intents.config.cjs"],
+      "depends_on": {"authority-postgres": {"condition": "service_healthy"}}
+    }
+  },
+  "volumes": {"m4b-authority-data": {}}
+}

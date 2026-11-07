@@ -5,14 +5,34 @@ import {
   type FoundationTx,
 } from './application-transaction';
 import { ApplicationPgError } from './pg-errors';
+import {
+  isIsolatedWriteTransactions,
+  type IsolatedWriteTransactions,
+} from './isolated-write-transaction';
 
 export interface DisposableRepositoryScope {
   readonly disposableRepositoryBrand: unique symbol;
 }
 const scopes = new WeakMap<
   DisposableRepositoryScope,
-  ApplicationTransactions
+  Pick<ApplicationTransactions, 'query'>
 >();
+
+// A different, real fenced registry for M4-B. No callback/duck-typed query
+// adapter can register. Original disposable M3 factories remain unchanged.
+export function isolatedWriteRepositoryScope(
+  transactions: IsolatedWriteTransactions,
+  confirmation?: 'synthetic-m4b-tests',
+) {
+  if (
+    confirmation !== 'synthetic-m4b-tests' ||
+    !isIsolatedWriteTransactions(transactions)
+  )
+    throw new ApplicationPgError('DISABLED');
+  const scope = Object.freeze({}) as DisposableRepositoryScope;
+  scopes.set(scope, transactions);
+  return scope;
+}
 
 // NOT a production admission/fence. No default opt-in, DI registration, HTTP flag
 // or environment-based routing. M4 must supply a different fenced capability.

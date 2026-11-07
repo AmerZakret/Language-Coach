@@ -1,0 +1,9 @@
+{
+  "format": 1,
+  "store": "application",
+  "id": "0001_fenced_transactions",
+  "sha256": "af4df51d6e718a218853f79e1d47e2e982456140bbb64a079336604a13a523e9",
+  "baseCatalogSha256": "883a17ebb5958b521abc356cb257f8411970e8c7aa1160fb40260c69a137c551",
+  "catalogSha256": "252fb0cb806e8a2a662e507c0647a73fdcbbc02adcae950af1ef6e06ff3e0d86",
+  "baseline": "M4-A-isolated-only"
+}
