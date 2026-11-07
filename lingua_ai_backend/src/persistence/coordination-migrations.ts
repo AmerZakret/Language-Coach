@@ -276,6 +276,15 @@ export async function verifyCoordinationSchema(
     loaded.manifest.catalogSha256
   )
     throw new ApplicationPgError('SCHEMA_MISMATCH');
+  await verifyCoordinationHistory(client, store, config);
+}
+/** Invoke only after the selected catalog seal has been established. */
+export async function verifyCoordinationHistory(
+  client: ClientBase,
+  store: CoordinationStore,
+  config: ApplicationPgConfig | IsolatedAuthorityConfig,
+) {
+  const loaded = loadCoordinationMigration(store);
   const table =
     store === 'application'
       ? 'lc_meta.coordination_migrations'

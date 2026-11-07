@@ -2,9 +2,18 @@ import { Client } from 'pg';
 import { ApplicationPgError } from './pg-errors';
 import {
   checkedIsolatedAuthorityConfig,
-  verifyCoordinationSchema,
   type IsolatedAuthorityConfig,
 } from './coordination-migrations';
+import {
+  checkedCoordinationProfile,
+  verifySelectedCoordinationSchema,
+  type CoordinationProfile,
+} from './resume-migrations';
+import {
+  captureResumePlan,
+  type ResumePlan,
+  type ResumeIntent,
+} from './resume-contract';
 import {
   captureClosePlan,
   coordinationError,
@@ -28,10 +37,12 @@ export class IsolatedAuthority {
   constructor(
     config: IsolatedAuthorityConfig,
     confirmation?: 'synthetic-m4b-tests',
+    private readonly profile: CoordinationProfile = 'm4b',
   ) {
     if (confirmation !== 'synthetic-m4b-tests')
       throw new ApplicationPgError('DISABLED');
     this.config = checkedIsolatedAuthorityConfig(config);
+    checkedCoordinationProfile(profile);
     authorities.add(this);
   }
   private async connection<T>(
@@ -71,7 +82,12 @@ export class IsolatedAuthority {
       return await Promise.race([
         (async () => {
           await client.connect();
-          await verifyCoordinationSchema(client, 'authority', this.config);
+          await verifySelectedCoordinationSchema(
+            client,
+            'authority',
+            this.config,
+            this.profile,
+          );
           if (timedOut) throw new ApplicationPgError('TIMEOUT');
           return work(client, () => {
             committing = true;
@@ -103,7 +119,9 @@ export class IsolatedAuthority {
   async snapshot(): Promise<Readonly<CoordinationSnapshot>> {
     return this.connection(async (client) => {
       const { rows } = await client.query<CoordinationSnapshot>(
-        'SELECT * FROM timeline_authority.coordination_state',
+        this.profile === 'm4c-resume'
+          ? 'SELECT *,timeline_authority.m4c_open_gate_valid() AS resume_gate_valid,timeline_authority.m4c_admission() AS resume_admission FROM timeline_authority.coordination_state'
+          : 'SELECT * FROM timeline_authority.coordination_state',
       );
       const s = rows[0];
       const counters = [
@@ -137,9 +155,22 @@ export class IsolatedAuthority {
         s.issued_count !== s.generation ||
         s.audit_count !== s.revision ||
         !s.application_storage_identity ||
+        (this.profile === 'm4c-resume' && s.resume_gate_valid !== true) ||
         !s.application_database_instance_id
       )
         throw new IsolatedCoordinationError('AUTHORITY_STATE_INVALID');
+      if (this.profile === 'm4c-resume' && s.mode === 'OPEN') {
+        const a = s.resume_admission;
+        if (
+          !a ||
+          !/^[-a-f0-9]{36}$/.test(a.intentId) ||
+          !/^[-a-f0-9]{36}$/.test(a.appEventId) ||
+          !/^[a-f0-9]{64}$/.test(a.requestSha256) ||
+          !/^(0|[1-9][0-9]{0,15})$/.test(a.controlVersion)
+        )
+          throw new IsolatedCoordinationError('AUTHORITY_STATE_INVALID');
+        Object.freeze(a);
+      }
       return Object.freeze({ ...s });
     });
   }
@@ -222,6 +253,118 @@ export class IsolatedAuthority {
         [captured.intentId],
       );
       return rows.length === 0 ? null : this.intent(rows[0].result, captured);
+    });
+  }
+  private resumeIntent(value: ResumeIntent, plan: ResumePlan) {
+    const request = captureResumePlan(value?.request),
+      phases = { PREPARED: 2, APP_COMMITTED: 3, VERIFIED: 4, COMPLETE: 5 };
+    if (
+      value.intentId !== plan.intentId ||
+      JSON.stringify(request) !== JSON.stringify(plan) ||
+      value.actor !== 'timeline_operator' ||
+      value.beginRevision !== (BigInt(plan.expectedRevision) + 1n).toString() ||
+      !Object.hasOwn(phases, value.phase) ||
+      value.nextStep !== phases[value.phase] ||
+      !/^[a-f0-9]{64}$/.test(value.requestSha256)
+    )
+      throw new IsolatedCoordinationError('COORDINATION_CONFLICT');
+    return Object.freeze({ ...value, request });
+  }
+  private requireResume() {
+    if (
+      this.profile !== 'm4c-resume' ||
+      this.config.role !== 'timeline_operator'
+    )
+      throw new ApplicationPgError('DISABLED');
+  }
+  async inspectResume(input: ResumePlan) {
+    this.requireResume();
+    const plan = captureResumePlan(input);
+    return this.connection(async (client) => {
+      const { rows } = await client.query<{ result: ResumeIntent }>(
+        `SELECT jsonb_build_object('intentId',intent_id,'request',request,'requestSha256',request_sha256,'beginRevision',begin_revision::text,'phase',phase,'nextStep',next_step,'actor',actor) AS result FROM timeline_authority.coordination_intents WHERE intent_id=$1`,
+        [plan.intentId],
+      );
+      return rows.length ? this.resumeIntent(rows[0].result, plan) : null;
+    });
+  }
+  async latestClose() {
+    this.requireResume();
+    return this.connection(async (client) => {
+      const { rows } = await client.query<{ request: ClosePlan }>(
+        `SELECT i.request FROM timeline_authority.coordination_intents i CROSS JOIN timeline_authority.coordination_state s JOIN timeline_authority.coordination_steps p ON p.intent_id=i.intent_id AND p.step_no=4 WHERE i.phase='COMPLETE' AND i.request->>'kind'='CLOSE' AND s.mode='CLOSED' AND s.last_event=p.event_id AND s.revision=i.begin_revision+1`,
+      );
+      if (rows.length !== 1)
+        throw new IsolatedCoordinationError('ADOPTION_REQUIRED');
+      return captureClosePlan(rows[0].request);
+    });
+  }
+  async sourceClose(input: ResumePlan) {
+    this.requireResume();
+    const plan = captureResumePlan(input);
+    return this.connection(async (client) => {
+      const { rows } = await client.query<{ request: ClosePlan }>(
+        "SELECT request FROM timeline_authority.coordination_intents WHERE intent_id=$1 AND phase='COMPLETE' AND request->>'kind'='CLOSE'",
+        [plan.sourceCloseIntentId],
+      );
+      if (rows.length !== 1)
+        throw new IsolatedCoordinationError('INCONSISTENT_EVIDENCE');
+      const source = captureClosePlan(rows[0].request);
+      if (
+        source.appEventId !== plan.sourceCloseAppEventId ||
+        source.generation !== plan.generation ||
+        source.dataTimelineId !== plan.dataTimelineId
+      )
+        throw new IsolatedCoordinationError('INCONSISTENT_EVIDENCE');
+      return source;
+    });
+  }
+  async effectsPlan() {
+    this.requireResume();
+    return this.connection(
+      async (client) =>
+        (
+          await client.query<{ result: Record<string, unknown> }>(
+            'SELECT timeline_authority.m4c_effects_plan() AS result',
+          )
+        ).rows[0].result,
+    );
+  }
+  async resumeMutation(
+    input: ResumePlan,
+    operation: 'begin' | 'record' | 'complete',
+    step?: 2 | 3,
+    evidence?: unknown,
+  ) {
+    this.requireResume();
+    const plan = captureResumePlan(input);
+    return this.connection(async (client, commit) => {
+      await client.query('BEGIN');
+      try {
+        await client.query(
+          "SELECT set_config('lock_timeout','500ms',true),set_config('transaction_timeout','3s',true),set_config('synchronous_commit','on',true)",
+        );
+        const sql =
+          operation === 'begin'
+            ? 'SELECT timeline_authority.begin_resume($1::jsonb) AS result'
+            : operation === 'complete'
+              ? 'SELECT timeline_authority.complete_resume($1::jsonb) AS result'
+              : 'SELECT timeline_authority.record_resume_step($1::jsonb,$2::int,$3::jsonb) AS result';
+        const { rows } = await client.query<{ result: ResumeIntent }>(
+          sql,
+          operation === 'record'
+            ? [JSON.stringify(plan), step, JSON.stringify(evidence)]
+            : [JSON.stringify(plan)],
+        );
+        const result = this.resumeIntent(rows[0].result, plan);
+        commit();
+        if ((await client.query('COMMIT')).command !== 'COMMIT')
+          throw new ApplicationPgError('ABORTED');
+        return result;
+      } catch (error) {
+        await client.query('ROLLBACK').catch(() => undefined);
+        throw error;
+      }
     });
   }
   async close() {

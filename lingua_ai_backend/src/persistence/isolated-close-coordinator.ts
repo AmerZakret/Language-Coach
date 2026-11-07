@@ -1,7 +1,12 @@
 import { ApplicationDatabase } from './application-database';
 import { ApplicationPgError } from './pg-errors';
-import { verifyCoordinationSchema } from './coordination-migrations';
+import {
+  checkedCoordinationProfile,
+  verifySelectedCoordinationSchema,
+  type CoordinationProfile,
+} from './resume-migrations';
 import { IsolatedAuthority, isIsolatedAuthority } from './isolated-authority';
+import { coordinationEventId, type RecoveryDecision } from './resume-contract';
 import {
   captureClosePlan,
   coordinationError,
@@ -16,6 +21,7 @@ export class IsolatedCloseCoordinator {
     private readonly authority: IsolatedAuthority,
     private readonly application: ApplicationDatabase,
     confirmation?: 'synthetic-m4b-tests',
+    private readonly profile: CoordinationProfile = 'm4b',
   ) {
     if (
       confirmation !== 'synthetic-m4b-tests' ||
@@ -23,6 +29,7 @@ export class IsolatedCloseCoordinator {
       application.config.role !== 'lc_app_operator'
     )
       throw new ApplicationPgError('DISABLED');
+    checkedCoordinationProfile(profile);
   }
   begin(input: ClosePlan) {
     return this.authority.begin(captureClosePlan(input));
@@ -45,10 +52,11 @@ export class IsolatedCloseCoordinator {
     return this.application.withClient(async (client) => {
       let committing = false;
       try {
-        await verifyCoordinationSchema(
+        await verifySelectedCoordinationSchema(
           client,
           'application',
           this.application.config,
+          this.profile,
         );
         await client.query('BEGIN');
         await client.query(
@@ -89,10 +97,11 @@ export class IsolatedCloseCoordinator {
   async observe(input: ClosePlan) {
     const plan = captureClosePlan(input);
     return this.application.withClient(async (client) => {
-      await verifyCoordinationSchema(
+      await verifySelectedCoordinationSchema(
         client,
         'application',
         this.application.config,
+        this.profile,
       );
       await client.query('BEGIN READ ONLY');
       try {
@@ -134,5 +143,78 @@ export class IsolatedCloseCoordinator {
       throw new IsolatedCoordinationError('RECOVERY_REQUIRED');
     await this.observe(plan); // no global success from a local completion alone
     return intent;
+  }
+  /** Read-only diagnosis; absent/possibly unapplied work is never called aborted.
+   * Exact replay remains the only supported progress mechanism. */
+  async recover(input: ClosePlan): Promise<RecoveryDecision> {
+    if (this.profile !== 'm4c-resume') throw new ApplicationPgError('DISABLED');
+    let plan: ClosePlan;
+    try {
+      plan = captureClosePlan(input);
+    } catch {
+      return { outcome: 'VERIFIED_REJECTED_ABORTED', reason: 'INVALID_INPUT' };
+    }
+    try {
+      const i = await this.inspect(plan);
+      if (!i)
+        return {
+          outcome: 'PENDING_RECOVERY',
+          reason: 'NO_DURABLE_INTENT_OBSERVED',
+        };
+      const valid = async () => {
+        const s = await this.authority.snapshot();
+        if (
+          s.mode !== 'CLOSED' ||
+          s.generation !== plan.generation ||
+          s.timeline_id !== plan.dataTimelineId ||
+          s.revision !==
+            (
+              BigInt(i.beginRevision) + (i.phase === 'COMPLETE' ? 1n : 0n)
+            ).toString() ||
+          s.last_event !==
+            coordinationEventId(plan.intentId, i.phase === 'COMPLETE' ? 4 : 1)
+        )
+          throw new IsolatedCoordinationError('INCONSISTENT_EVIDENCE');
+      };
+      await valid();
+      try {
+        await this.observe(plan);
+      } catch (error) {
+        if (
+          i.phase === 'PREPARED' &&
+          coordinationError(error) instanceof IsolatedCoordinationError
+        ) {
+          await valid();
+          return {
+            outcome: 'PENDING_RECOVERY',
+            reason: 'APPLICATION_COMMIT_NOT_VERIFIED',
+            phase: i.phase,
+          };
+        }
+        throw error;
+      }
+      await valid();
+      return {
+        outcome:
+          i.phase === 'COMPLETE' ? 'VERIFIED_COMMITTED' : 'PENDING_RECOVERY',
+        reason: 'MATCHING_DURABLE_EVIDENCE',
+        phase: i.phase,
+      };
+    } catch (error) {
+      const safe = coordinationError(error),
+        reason =
+          safe instanceof IsolatedCoordinationError ? safe.code : safe.category;
+      return {
+        outcome: [
+          'COORDINATION_CONFLICT',
+          'INCONSISTENT_EVIDENCE',
+          'AUTHORITY_STATE_INVALID',
+          'SCHEMA_MISMATCH',
+        ].includes(reason)
+          ? 'INCONSISTENT_MANUAL_INTERVENTION'
+          : 'PENDING_RECOVERY',
+        reason,
+      };
+    }
   }
 }

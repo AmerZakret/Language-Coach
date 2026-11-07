@@ -1,0 +1,10 @@
+{
+  "format": 1,
+  "store": "application",
+  "id": "0001_same_lineage_open",
+  "sha256": "2dadb435a23778860faa784d4208d177fb50a40c6a7e93efabff4c7f364c283f",
+  "baseCatalogSha256": "252fb0cb806e8a2a662e507c0647a73fdcbbc02adcae950af1ef6e06ff3e0d86",
+  "catalogSha256": "00f727d579b9331add020ee56d46fdf5a7e7bc9ce042de1f12506d59a4ee27d0",
+  "predecessorSha256": "7dc8025d6e5154d6c3ffb672a416bf622ec5048839c7793a0b106159bef1b43e",
+  "baseline": "M4-B-1faf33e"
+}

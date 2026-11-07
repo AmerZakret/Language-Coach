@@ -2,6 +2,9 @@ import { ApplicationPgError, pgError, type PgFailure } from './pg-errors';
 import { IDENTITY_V4 } from './pg-config';
 
 export type CoordinationCode =
+  | 'ADOPTION_REQUIRED'
+  | 'INCONSISTENT_EVIDENCE'
+  | 'EFFECTS_RECONCILIATION_REQUIRED'
   | 'INVALID_COORDINATION_PLAN'
   | 'COORDINATION_CONFLICT'
   | 'RECOVERY_REQUIRED'
@@ -24,6 +27,9 @@ export class IsolatedCoordinationError extends ApplicationPgError {
   }
 }
 const sqlCodes: CoordinationCode[] = [
+  'ADOPTION_REQUIRED',
+  'INCONSISTENT_EVIDENCE',
+  'EFFECTS_RECONCILIATION_REQUIRED',
   'INVALID_COORDINATION_PLAN',
   'COORDINATION_CONFLICT',
   'RECOVERY_REQUIRED',
@@ -153,6 +159,14 @@ export interface CoordinationIntent {
   actor: string;
 }
 export interface CoordinationSnapshot {
+  last_event: string;
+  resume_gate_valid?: boolean;
+  resume_admission?: {
+    intentId: string;
+    appEventId: string;
+    requestSha256: string;
+    controlVersion: string;
+  };
   environment: string;
   storage_identity: string;
   timeline_id: string;

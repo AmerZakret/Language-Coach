@@ -1,0 +1,11 @@
+{
+  "services": {
+    "tests": {
+      "volumes": [
+        "../../lingua_ai_backend/migrations/coordination-resume:/workspace/lingua_ai_backend/migrations/coordination-resume:ro",
+        "./jest.resume.config.cjs:/workspace/deployment/application-postgres/jest.resume.config.cjs:ro"
+      ],
+      "command": ["node", "/opt/m3a/node_modules/jest/bin/jest.js", "--runInBand", "--config", "/workspace/deployment/application-postgres/jest.resume.config.cjs"]
+    }
+  }
+}

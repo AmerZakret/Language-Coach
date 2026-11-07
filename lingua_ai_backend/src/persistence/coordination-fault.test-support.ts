@@ -123,9 +123,17 @@ export interface WorkerMessage {
   code?: string;
   category?: string;
 }
-export function startCoordinationWorker(input: Record<string, unknown>) {
+export function startCoordinationWorker(
+  input: Record<string, unknown>,
+  profile?: 'resume',
+) {
   const child = fork(
-    resolve(__dirname, 'coordination-process.test-support.ts'),
+    resolve(
+      __dirname,
+      profile === 'resume'
+        ? 'resume-process.test-support.ts'
+        : 'coordination-process.test-support.ts',
+    ),
     [],
     {
       execArgv: ['-r', '/opt/m3a/node_modules/ts-node/register/transpile-only'],

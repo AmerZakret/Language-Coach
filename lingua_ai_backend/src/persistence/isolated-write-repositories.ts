@@ -1,3 +1,4 @@
+import type { CoordinationProfile } from './resume-migrations';
 import { ApplicationDatabase } from './application-database';
 import { IsolatedAuthority } from './isolated-authority';
 import {
@@ -18,11 +19,13 @@ export function createIsolatedWriteRepositories(
   database: ApplicationDatabase,
   authority: IsolatedAuthority,
   confirmation?: 'synthetic-m4b-tests',
+  profile: CoordinationProfile = 'm4b',
 ) {
   const transactions = new IsolatedWriteTransactions(
     database,
     authority,
     confirmation,
+    profile,
   );
   const scope = isolatedWriteRepositoryScope(transactions, confirmation);
   const users = new PgUsersRepository(scope),

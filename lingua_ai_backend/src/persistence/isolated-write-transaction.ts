@@ -7,7 +7,11 @@ import {
 import type { FoundationTx } from './application-transaction';
 import { ApplicationPgError } from './pg-errors';
 import { captureFenceMetadata } from './coordination-contract';
-import { verifyCoordinationSchema } from './coordination-migrations';
+import {
+  checkedCoordinationProfile,
+  verifySelectedCoordinationSchema,
+  type CoordinationProfile,
+} from './resume-migrations';
 import { IsolatedAuthority, isIsolatedAuthority } from './isolated-authority';
 import {
   coordinationError,
@@ -45,6 +49,7 @@ export class IsolatedWriteTransactions {
     private readonly database: ApplicationDatabase,
     private readonly authority: IsolatedAuthority,
     confirmation?: 'synthetic-m4b-tests',
+    private readonly profile: CoordinationProfile = 'm4b',
   ) {
     if (
       confirmation !== 'synthetic-m4b-tests' ||
@@ -53,6 +58,7 @@ export class IsolatedWriteTransactions {
       !isIsolatedAuthority(authority)
     )
       throw new ApplicationPgError('DISABLED');
+    checkedCoordinationProfile(profile);
     managers.add(this);
   }
   private check(
@@ -244,10 +250,11 @@ export class IsolatedWriteTransactions {
         if (signal?.aborted) cancel();
         const operation = async () => {
           try {
-            await verifyCoordinationSchema(
+            await verifySelectedCoordinationSchema(
               client,
               'application',
               this.database.config,
+              this.profile,
             );
             if (cancelled || Date.now() >= deadline)
               throw new ApplicationPgError('TIMEOUT');
@@ -278,11 +285,16 @@ export class IsolatedWriteTransactions {
                 admission.snapshot.application_database_instance_id,
             });
             await client.query(
-              'SELECT lc_app.m4b_touch_fence($1::jsonb,$2::text,$3::text)',
+              this.profile === 'm4c-resume'
+                ? 'SELECT lc_app.m4c_touch_fence($1::jsonb,$2::text,$3::text,$4::jsonb)'
+                : 'SELECT lc_app.m4b_touch_fence($1::jsonb,$2::text,$3::text)',
               [
                 JSON.stringify(m),
                 admission.snapshot.environment,
                 admission.snapshot.storage_identity,
+                ...(this.profile === 'm4c-resume'
+                  ? [JSON.stringify(admission.snapshot.resume_admission)]
+                  : []),
               ],
             );
             state.fenced = true;

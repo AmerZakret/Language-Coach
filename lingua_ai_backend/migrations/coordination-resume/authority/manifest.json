@@ -1,0 +1,10 @@
+{
+  "format": 1,
+  "store": "authority",
+  "id": "0001_same_lineage_open",
+  "sha256": "0e10f245c91f9ef6307030c48caec7feefa9c00204f6af210523f27dba56d82d",
+  "baseCatalogSha256": "a51c406a102f50f6b35079342e1d7a18ccadbdc11dd4b506af9790cb2e8a0404",
+  "catalogSha256": "de109118a393cad25efbd56106d177845b57cd2b0ade5ce2a5b2bdfebcb785c5",
+  "predecessorSha256": "21040f0235b49ea03fe73e4858b801fde86c6bb6fbda15af581debaea44bc3c4",
+  "baseline": "M4-B-1faf33e"
+}

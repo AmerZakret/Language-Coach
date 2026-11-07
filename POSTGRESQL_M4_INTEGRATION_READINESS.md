@@ -1,4 +1,66 @@
-# PostgreSQL integration readiness — M4-A
+# PostgreSQL integration readiness — M4-C
+
+## Current inactive coordination assessment
+
+M4-C baseline `1faf33e64c137663e548f1f486877e58bc53bb8a`, branch
+`migration/postgresql-primary`. M3 domain coverage remains **PARTIAL** as recorded
+below. M4-B's real two-database CLOSE and principal-bound WriteTx subset is retained.
+M4-C adds **same-lineage resume adoption**, not converted/restored-store IMPORT or
+new-generation rollout. Exact implementation/state transitions are in
+[POSTGRESQL_M4C_PROTOCOL.md](POSTGRESQL_M4C_PROTOCOL.md); M4-B history is in
+[POSTGRESQL_M4B_COORDINATION.md](POSTGRESQL_M4B_COORDINATION.md).
+
+The two PostgreSQL services are independent transaction/restore boundaries.
+Authority H0 is released before acquiring application A0. OPEN persists authority
+authorization while CLOSED, adopts the application under A0, verifies durable
+application evidence, then opens authority last. The new transaction-local guard
+requires the application's exact adoption identity/hash/event/control version to
+match fresh authority metadata, in addition to generation/revision/store checks.
+Admissions from before CLOSE remain invalid after reopening the same generation.
+An in-flight commit may precede the completed application CLOSE barrier; this is
+not instantaneous global revocation or an atomic cross-database transaction.
+
+All new code requires explicit synthetic configuration/confirmation and a new
+sealed schema profile. Original consumers reject the successor catalog. No Nest
+provider, HTTP path, active MongoDB safety code or active authority SQL is changed.
+Only newly provisioned disposable databases receive the versioned extensions.
+Applied M3/M4-B migration bytes, manifests and existing commit history are retained.
+
+| Invariant | Test method | Result | Limitation |
+| --- | --- | --- | --- |
+| CLOSE orders authority CLOSED before A0 and preserves evidence | Actual two-DB operations, blocked separate-process writer, immutable audit failure | Verified for inactive subset | No production coordinators or old deployment isolation |
+| OPEN requires latest completed CLOSE and opens authority last | Durable phases, conflicts, duplicate delivery, privilege denials | Verified same-lineage subset | No issuance, restored-store adoption, SEAL/INSTALL/IMPORT |
+| Supported WriteTx matches current adoption before effects | Real old-event rewind regression, stale admissions, direct SQL token rejection, owner tests | Verified subset | me/profile/completion/reset/recovery only; no all-domain provider |
+| Unknown commits do not return success | Wire proxy drops real COMMIT responses; fresh durable recovery | Verified tested boundaries | No cross-store atomic commit; unkeyed writes stay ambiguous |
+| Recovery survives process/database restart | SIGKILL at durable phases, separate service restarts, exact-plan replay | Verified tested boundaries | No cancellation, takeover, corruption repair or deployment orchestrator |
+| Multi-instance stale admission cannot survive CLOSE/reopen | Separate worker process admitted before CLOSE, released after OPEN | Verified tested subset; overall PARTIAL | New-generation, production topology and all writers unvalidated |
+| External media/effects remain fail closed | Read-only obligations planner, metadata reference rejection, revoked effect admission | PARTIAL; external recovery DEFERRED | Empty metadata is not storage proof; no byte mutation or storage reconciliation |
+
+Recovery outcomes are `VERIFIED_COMMITTED`, `VERIFIED_REJECTED_ABORTED` (invalid
+input only), `PENDING_RECOVERY`, and `INCONSISTENT_MANUAL_INTERVENTION`. Valid absent
+intents/receipts remain pending. Contradictory or superseded evidence is retained
+and blocked. Recovery reads and exact retries have bounded database operations;
+there is no automatic indefinite retry. Historical owner/key/timeline reset
+inspection is a separate read-only diagnostic, not a new authentication boundary
+or a replacement for the fenced business recovery endpoint.
+
+The new manifests seal full catalogs, roles/ACLs and immutable migration histories,
+and bind exact M4-B predecessor digests. The deliberately bounded adoption inventory
+hashes twelve business/evidence tables (10,000 rows / 4 MiB JSON, statement timeout),
+returns no row payload, and requires no application media references or authority
+object/effect obligations. Completed replay permits subsequent legitimate business
+writes; incomplete adoption must still match its pre-open inventory.
+
+Validation and adversarial **SELF-REVIEW**, including failing reproductions and
+corrections, are recorded in `.release-validation/migration-m4-c/REPORT.md` with
+detailed local logs. This is not external independent validation. Additional gates
+before any business activation: reviewed generation/store import and restore
+adoption, old-process/coordinator hard isolation, production-role rollout and
+topology failure tests, all-domain/provider/HTTP adapters, capacity/pagination and
+legacy ordering decisions, media version/reconciliation proof, and independent
+review. No PostgreSQL cutover readiness is claimed.
+
+## Historical M4-A assessment (scope and evidence at that checkpoint)
 
 Baseline: `migration/postgresql-primary`,
 `a54e0be61f1dca353b6f07cd3988209dd8365c80`. M3 readiness is **PARTIAL**.
