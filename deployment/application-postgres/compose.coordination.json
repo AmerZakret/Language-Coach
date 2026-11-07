@@ -1,0 +1,17 @@
+{
+  "services": {
+    "tests": {
+      "volumes": [
+        "./coordination.fixture.sql:/workspace/deployment/application-postgres/coordination.fixture.sql:ro",
+        "./jest.coordination.config.cjs:/workspace/deployment/application-postgres/jest.coordination.config.cjs:ro"
+      ],
+      "command": [
+        "node",
+        "/opt/m3a/node_modules/jest/bin/jest.js",
+        "--runInBand",
+        "--config",
+        "/workspace/deployment/application-postgres/jest.coordination.config.cjs"
+      ]
+    }
+  }
+}

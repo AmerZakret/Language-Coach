@@ -1,0 +1,207 @@
+# PostgreSQL integration readiness — M4-A
+
+Baseline: `migration/postgresql-primary`,
+`a54e0be61f1dca353b6f07cd3988209dd8365c80`. M3 readiness is **PARTIAL**.
+This is a fresh source/contract review by the implementing agent, followed by an
+adversarial **self-review**, not external independent validation. The M2 design
+and its unresolved acceptance gates remain applicable. MongoDB is still the only
+business database. No provider wiring, active Mongo implementation, authority
+implementation, applied migration bytes, grants or manifest has changed.
+
+## M3 coverage and compatibility review
+
+Compared the M3-A/B1–B5 adapters, SQL, actual service/schema/receipt/transaction
+contracts, authority/recovery implementation and B5 evidence. M2 inventories 13
+source families, 14 domain/control tables and three operational tables. All 17
+tables now have an explicit column mapping inventory checked against sealed DDL.
+Implemented below means isolated persistence; **every production write remains
+unsupported**. No passing repository was rewritten.
+
+| Source → target | Completed isolated operations | Missing operations / dependencies / compatibility |
+| --- | --- | --- |
+| users → users | Exact ID/email lookup, create, profile patch; progress XP/epoch/revision updates | Authentication-derived owner and runtime WriteTx required; no account-delete contract exists |
+| lessons → lessons | Logical ID detail, filtered list/projections | Privileged catalog replacement/write workflow, tied/natural order disposition; no startup seeding |
+| progresses → progresses | Repeatable snapshot, owner reads, completion, score improvement/one award | Integrated admission, epoch errors, malformed historical award/owner disposition |
+| progressresets → progress_resets | Atomic reset, permanent receipt, recovery GET/replay | Fenced recovery retains barrier even on GET; cannot infer provenance or replay a missing reset |
+| flashcards → flashcards | Owner CRUD, due/all, SRS review/history and matching-word update | Real context/provider deadlines, raw-language alias/natural/tied winners; preserve JS calendar/timezone |
+| flashcardoperations → flashcard_operations | Permanent complete owner/type/key receipts, current-resource/tombstone replay | Integrated receipt provenance/recovery; no TTL/cascade or fabricated legacy timeline |
+| communityposts → community_posts | Read/feed/create/edit/delete/CAS; synthetic media; least-privilege reference existence | Real prepare/delete-intent/cleanup, reserved reference pool, ordering/capacity; arbitrary old media cannot be destructively changed |
+| communityposts.likes → community_likes | Unique desired membership, parent serialization, derived count, ordinals | Actual Mongo set-array order differs; malformed/duplicate members and stored count drift require import disposition |
+| mutationreceipts → mutation_receipts | All six Chat/Community types, atomic frozen completion/replay | Incomplete/corrupt legacy results, real effects, global timeline and HTTP error integration |
+| chatmessages → chat_messages | Atomic pair, filtered history/latest-50, clear | Provider invocation/cancellation and final authority check; legacy half-pairs remain evidence, not repaired |
+| chatbarriers → chat_barriers | Owner/canonical-language upsert/lock/revision, send/clear ordering | Runtime F before owner/barrier; unsupported numeric/type history requires disposition |
+| timelinecontrol → application_timeline_control | Sealed DDL/inspection; M4-A experimental app-local touch/CLOSE | No production function migration, generation binding, WriteTx, initialization/OPEN/SEAL/INSTALL/IMPORT |
+| timelinecontrolevents → application_timeline_events | Immutable DDL; M4-A experimental atomic CLOSE event/exact replay | Durable authority intent/step binding and all other production operator transitions |
+| progressauditrepairs → progress_audit_repairs | Owner-scoped audit reader under audit role | Apply/rollback needs maintenance, fingerprints and epoch/write-revision CAS; Mongo mutates receipt status, PG evidence is immutable. INSERT alone is insufficient |
+| new → database_identity | Explicit synthetic provisioning and verification | Independent production storage/topology/restore attestations |
+| new → schema_migrations | Sealed six-step transactional runner/history | Reviewed forward migrations only; no automatic repair/startup migration |
+| new → cutover_receipts | Immutable schema/constraints | Authorized conversion/adoption writer and complete backup/object/schema evidence |
+
+Known cutover decisions: retain exact binary identifiers/emails and typed owner
+membership; never case-fold ownership or fabricate absent/null/default provenance.
+LC-PG-TEXT-1 preserves payload NUL/backslashes; arbitrary malformed BSON is not
+silently admitted. Chat's timestamp/ID ordering is measured. Lesson/flashcard/feed
+natural or tied winners require an approved deterministic policy before conversion.
+For likes, select either an explicitly approved membership-only API contract with
+retained original arrays or implement measured ordering parity; current ordinals
+are not asserted to match Mongo set order. Current decision is **block cutover**
+on these unresolved cases, not invent a legacy contract. Large-owner filtering,
+query pushdown, pagination movement and production capacity remain review gates.
+
+M3 writes use their composition's single live FoundationTx, owner locks and
+permanent receipts. They have no authority admission and must not be promoted by
+type aliasing. Callers must let domain failures abort; catching a business error
+and committing a multi-operation callback is outside the supported transaction
+contract. SQL errors poison the transaction even if swallowed. Database-only
+retry applies only to known-aborted SERIALIZATION/DEADLOCK, with one absolute
+deadline; provider/media work and unknown COMMIT cannot be retried that way.
+
+## Read-only catalog and coverage diagnostics
+
+`application-readiness.ts` maintains explicit source/table/repository/column
+coverage, unsupported operations and legacy decisions. Offline validation checks
+all six immutable SQL snapshots, predecessor/checksum/manifest requirements and
+17 exact column sets. The synthetic catalog mode additionally uses a bounded
+READ ONLY REPEATABLE READ transaction and the existing full catalog seal:
+required constraints, defaults, domain checks, owners/ACLs, role memberships,
+index validity, seven history triggers, 40 indexes and eight domains. Unknown
+objects, unexpected permissions or history drift fail closed. No domain rows or
+credentials are included in diagnostics. Mapping coverage is an inventory, not a
+proof of every repository query's semantics; actual integration/differential tests
+provide the latter evidence.
+
+After a backend build:
+
+```powershell
+node lingua_ai_backend/dist/src/tooling/application-readiness-cli.js --offline
+```
+
+`--synthetic-catalog` requires the existing explicit disposable foundation config;
+there is no production target mode. CLI errors emit only a sanitized category.
+Machine-readable local output is retained with the M4-A evidence report.
+
+## Exact coordination invariants and lock order
+
+1. Timeline IDs are independently issued immutable opaque UUIDv4 values. Authority
+   generation and revision are independent bounded counters, never derived from
+   app control/fence versions, timestamps, environment defaults or receipt IDs.
+   The metadata capture requires exact own data fields, canonical decimal strings,
+   positive authority counters, safe bounds and immutable copies. Metadata is an
+   **untrusted observation**, never an authority capability.
+2. Future admission pins timeline/generation/store identity against a fresh primary
+   independent authority snapshot before A0, and checks again before commit and on
+   each retry. Missing/incompatible/unavailable authority denies work. The only
+   present live-coordination entry point always throws
+   `AUTHORITY_INTEGRATION_REQUIRED`; no mock OPEN callback/fallback exists.
+3. App order is **A0 global fence → A1 authenticated actor/owner → receipt identity
+   → canonical-language barrier → resource IDs in binary order → child rows**.
+   `orderedApplicationLocks` captures/freeze/sorts/deduplicates a bounded local
+   plan; it does not acquire locks or grant authorization. Existing M3 adapters
+   remain one-owner units. Missing-row identity relies on UNIQUE, not row locks.
+4. Experimental SQL touch takes A0 `FOR UPDATE`, rechecks current OPEN/timeline/
+   control version/store identity/revision floor, and validates the referenced
+   immutable event's timeline/state/version/intent/revision. It increments only
+   fence_version within the caller's transaction; overflow refuses. It does not
+   increment control version or authority revision and does not validate an
+   independently advanced generation. Production manager/SQL role enforcement
+   still needs a reviewed migration and private active WriteTx registry.
+5. CLOSE/SEAL must first close authority admissions in a committed authority-local
+   intent, release authority locks, then wait for A0 and commit the exact app
+   barrier/event. A writer holding A0 either commits before that barrier or aborts;
+   a waiter rechecks the row after acquiring it. No maintenance/restore advances
+   until the barrier and independent effect drain/isolation are proved. App-only
+   CLOSED is not a completed authority CLOSE.
+6. Experimental CLOSE binds exact metadata/event/intent, atomically appends event
+   and closes control at version+1, raises the floor and retains fence_version.
+   Exact latest-event retry returns the same result; altered/superseded requests
+   refuse. Failed event or control writes roll back both. Events stay immutable.
+   Its privileged caller has no function to OPEN/INSTALL/allocate a timeline.
+7. Authority order is H0 advisory `(110013,1)` → H1 authority state/intent/effect
+   rows, with short local commits. **H→A is forbidden**, including connection
+   acquisition and app observation under authority locks. M2 permits A→H for
+   owner-validated C2 deletion intent only, with no remote bytes or subsequent
+   app reads under H locks. Current Mongo `AuthorityOperator.exclusive` spans
+   cross-store work: retain it unchanged for Mongo, but never reuse it for PG.
+8. Operator uses a dedicated app connection. Reference existence uses a reserved
+   nonlocking primary pool; effect owners never wait for the saturated domain
+   pool. Capacity limits must fail fast; role limits alone do not reserve slots.
+   No authority call, remote I/O or provider callback exists in experimental SQL.
+9. Known aborted SQL may retry the full database-only unit within bounded attempts
+   and its original deadline. Unknown COMMIT/connection loss requires fresh fenced
+   receipt/control inspection with the original event/key; never regenerate IDs,
+   infer rollback or issue compensating media deletion. Restart does not clear
+   durable pending effects/intents or authorize reopening.
+10. Future PREPARED → APP_COMMITTED → VERIFIED → COMPLETE records belong to the
+    independent authority. Partial failure stays CLOSED/MAINTENANCE; OPEN commits
+    app OPEN while authority is CLOSED and opens authority **last**. Distinct
+    SEAL/INSTALL/IMPORT/RECONCILE plans, exact CAS and administrator isolation are
+    required. The narrow resolve-effect revision-rebind exception in M2 §6.2
+    remains a deferred protocol requirement, not a general retry permission.
+11. App PG, authority PG and object storage have separate transaction/restore
+    boundaries. No cross-database transaction, FK, shared snapshot or global
+    instantaneous revocation exists. App rollback cannot roll back authority.
+    Reference false is an observation, never deletion authority. Unknown remote
+    PUT/DELETE outcomes retain evidence/permits and bytes for reconciliation.
+
+## Implemented and deliberately deferred
+
+Implemented: strict observation validation/capture; bounded deterministic local
+lock planning; an always-denying live-coordination boundary; read-only coverage/
+catalog diagnostics; experimental least-privilege SQL touch/CLOSE; real PG races,
+faults, replay, immutable-evidence and permission tests.
+
+`deployment/application-postgres/coordination.fixture.sql` is **test-only**, outside
+the six-file manifest and bootstrap. Only the explicit test runner installs it in
+a generated `lc_app_test_*` database after verifying the original schema. Existing
+FoundationTx health refuses this altered catalog, which is tested. It is not a
+deployable function upgrade or an alternate transaction manager. Tests use raw
+synthetic clients to examine SQL statements; raw clients do not enter repositories
+or production services. Existing role grants in migrated application databases
+remain unchanged. Compose publishes no database port, uses a new private network
+and retains its evidence volume. No existing database/container is reset/deleted.
+
+Deferred: production SQL migration/seal/grants, WriteTx admission/final checks,
+durable authority intents/steps/pending guards (including legacy entry points),
+generation/store binding, CLOSE recovery and OPEN/SEAL/INSTALL/IMPORT/RECONCILE,
+audit maintenance/CAS/append-only rollback evidence, catalog writer, conversion,
+cutover receipts, C2 generic-key operation bindings, media reference inventory/
+pool isolation/recovery, provider/HTTP/offline routing and multi-instance tests.
+These require one reviewed authority/app protocol rollout with old coordinators
+hard-isolated; no piecemeal live activation is authorized.
+
+## Evidence boundaries and self-review
+
+Real PostgreSQL tests cover app A0 waits in both CLOSE orders, concurrent writers,
+old timeline/revision/store rejection, missing/bad metadata, rollback, permission
+denials, exact/changed/restarted CLOSE replay, failed event INSERT and control
+UPDATE, timeout, terminated connection recovery, and a real 40P01 deadlock when
+intentionally violating owner order. The original M3 suites additionally exercise
+owner reset races, cross-user isolation, duplicate mutations, serialization retries,
+transaction capability escape, unknown COMMIT and immutable history. The restart
+probe interrupts an observed real in-flight query and checks reconnection without
+leaked clients. Exact results/logs are in the local report.
+
+The authority/app partial-failure and advanced-generation cases are explicitly
+**simulations with one real app database**, not two-cluster integration. They show
+that app OPEN can persist while a simulated authority is CLOSED and that a valid
+shape with a forged newer generation is not independently checked. Therefore no
+production writer can consume these primitives. No global stale-writer fencing,
+cross-database lock order, recovery isolation or production topology is validated.
+
+Self-review reproduced a control/evidence mismatch that initially passed touch;
+the correction checks immutable event consistency for both touch and CLOSE.
+Deterministic metadata key validation now uses C collation. Lock planning rejects
+accessor fields without evaluating them or disclosing thrown values. The offline
+DDL parser's timestamp-column boundary was corrected. Regression tests retain
+these cases; preliminary failures are preserved rather than called green.
+
+Required acceptance includes real PG, Mongo differentials, full backend/e2e,
+production source typecheck/build, security scanner/tests and release/hygiene.
+Pre-existing all-spec/lint debt must be compared with the baseline, not hidden.
+Unchanged web/Flutter/pronunciation evidence may be reused only with byte-equality
+proof. A local checkpoint is conditional on all implemented supported operations
+passing and no new diagnostics/security findings. No remote push is authorized.
+
+Safety: application PG business traffic DISABLED; real data migrated NO; MongoDB
+removal NO; full multi-instance fencing validated NO; external auto-deploy safety
+UNKNOWN; remote push NO; production release NO.
