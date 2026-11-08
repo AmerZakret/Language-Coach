@@ -7,6 +7,8 @@
 /lingua_ai_backend/migrations/coordination/**/manifest.json text eol=lf
 /lingua_ai_backend/migrations/coordination-resume/**/*.sql text eol=lf
 /lingua_ai_backend/migrations/coordination-resume/**/manifest.json text eol=lf
+/lingua_ai_backend/migrations/coordination-recovery/**/*.sql text eol=lf
+/lingua_ai_backend/migrations/coordination-recovery/**/manifest.json text eol=lf
 /deployment/application-postgres/m4b-authority-provision.sh text eol=lf
 /deployment/application-postgres/m4b-authority-entrypoint.sh text eol=lf
 /deployment/application-postgres/provision.sh text eol=lf

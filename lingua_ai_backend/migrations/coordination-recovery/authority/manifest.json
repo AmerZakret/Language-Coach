@@ -1,0 +1,10 @@
+{
+  "format": 1,
+  "store": "authority",
+  "id": "0001_recovery_deliveries",
+  "sha256": "6e2ace9921d6ae7de7911a0dabcf7165018f84260b208cb3ff3a717eb6408947",
+  "baseCatalogSha256": "de109118a393cad25efbd56106d177845b57cd2b0ade5ce2a5b2bdfebcb785c5",
+  "catalogSha256": "9cdae240d5481dc2022ee88c1b020a7a56548621a5a4bd22d4f19c112301636a",
+  "predecessorSha256": "d080a92f479c7f10faa569acdb43eb2e629639ee09d033a150a97c738ec31d10",
+  "baseline": "M4-C-6c0aa09"
+}

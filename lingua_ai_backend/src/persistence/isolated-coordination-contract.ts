@@ -2,6 +2,10 @@ import { ApplicationPgError, pgError, type PgFailure } from './pg-errors';
 import { IDENTITY_V4 } from './pg-config';
 
 export type CoordinationCode =
+  | 'INVALID_RECOVERY_DELIVERY'
+  | 'STALE_RECOVERY_WORKER'
+  | 'RECOVERY_EXHAUSTED'
+  | 'INVALID_IMPORT_ASSESSMENT'
   | 'ADOPTION_REQUIRED'
   | 'INCONSISTENT_EVIDENCE'
   | 'EFFECTS_RECONCILIATION_REQUIRED'
@@ -27,6 +31,10 @@ export class IsolatedCoordinationError extends ApplicationPgError {
   }
 }
 const sqlCodes: CoordinationCode[] = [
+  'INVALID_RECOVERY_DELIVERY',
+  'STALE_RECOVERY_WORKER',
+  'RECOVERY_EXHAUSTED',
+  'INVALID_IMPORT_ASSESSMENT',
   'ADOPTION_REQUIRED',
   'INCONSISTENT_EVIDENCE',
   'EFFECTS_RECONCILIATION_REQUIRED',

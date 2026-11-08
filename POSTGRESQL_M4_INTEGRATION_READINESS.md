@@ -1,6 +1,62 @@
-# PostgreSQL integration readiness — M4-C
+# PostgreSQL integration readiness — M4-D
 
-## Current inactive coordination assessment
+## M4-D inactive recovery and import assessment
+
+Baseline `6c0aa094f41529ccc87fd00f80899cc16d01c101`. Supported CLOSE and
+same-lineage OPEN now have durable pending-request discovery and an explicit,
+bounded recovery orchestrator. The authority stores append-only delivery epochs,
+attempts and outcomes. A newer delivery fences older authority progression in the
+same H0 transaction, including an original executor without a delivery token.
+Each delivery retains the original intent/coordinator authorization; there is no
+lease expiry, ownership transfer or automatic startup/background worker.
+
+All app operations remain exact-plan idempotent actions. An older local app commit
+may finish before a newer recovery pass observes the barrier; it cannot finalize
+authority after its epoch is superseded. Authority epochs do not cancel remote SQL.
+Application fencing and fresh final authority checks remain required. Attempt and
+outcome commits are independent from app and authority timeline transactions;
+unknown acknowledgments require durable same-delivery inspection. No transaction
+or shared snapshot spans the databases. Eight new deliveries per intent is a hard
+bound; exhaustion preserves evidence and requires manual review.
+
+Generation/store work is **PARTIAL: assessment/provenance only; adoption DEFERRED**.
+Read-only source inspection and immutable authority assessment bind actual source
+generation/timeline/control/inventory/schema and current independent authority.
+Authorization is literal boolean false. No method issues a generation, installs a
+lineage, changes binding or reports an import committed. M2's independently retained
+high-water and process/credential/network isolation cannot be inferred from internal
+SQL counts or a supplied hash. SEAL, INSTALL, IMPORT and RECONCILE require their own
+sequential intents, physical restore/conversion and object evidence before adoption.
+Synthetic administrator generation changes exercise refusal, not an implemented
+generation-allocation/import protocol or authority anti-rollback witness.
+
+| Invariant | Implemented | Real test | Limitation |
+| --- | --- | --- | --- |
+| CLOSE / OPEN | Retained M4-B/C steps with fenced recovery progression | Real two-store operations, stale epochs and original executor rejection | Same lineage/store only |
+| Generation/store import | Read-only inspection plus immutable BLOCKED provenance | Actual source/authority generation mismatch and strict evidence validation | No issuance, SEAL/INSTALL/import/adoption or physical restoration |
+| WriteTx fencing | Existing single-client A0/adoption/owner contract | M3/M4-A/B/C regressions and post-recovery stale admission | Principal-bound profile/completion/reset subset |
+| Recovery orchestration | Durable discovery, exact request, delivery epochs, append-only outcomes, bounded pass | Competing workers/processes, SIGKILL, lost app/authority/outcome COMMIT response, database restart | No ownership transfer, repair, unkeyed business replay or general job system |
+| Multi-instance fencing | Same-authorized-plan delivery progression fenced under H0 | Paused stale process; overlapping app commit and newer recoverer | Overall PARTIAL; no production/HA/global revocation proof |
+| Media / full domain | Read-only no-effects boundary; domain adapter register | Existing media-reference/permission failures and repository regressions | External effects and remaining runtime domains deferred |
+
+The authority extension is a separately sealed opt-in successor; applied M3/M4-B/C
+SQL/manifests and app schema remain unchanged. Old authority consumers reject the
+new catalog. All constructors still require explicit synthetic configuration;
+production providers, HTTP routes, Mongo safety and active authority code stay
+unchanged. Exact invariants, lock order, domain adapter inventory and unsupported
+transitions: [POSTGRESQL_M4D_RECOVERY.md](POSTGRESQL_M4D_RECOVERY.md).
+
+Detailed accepted evidence and adversarial **SELF-REVIEW**, not external independent
+validation: `.release-validation/migration-m4-d/REPORT.md`. Before application PG
+activation: implement reviewed sequential generation/store adoption with independent
+high-water/isolation evidence, physical restore and media/version reconciliation;
+complete remaining domain/provider/HTTP/authentication adapters; validate production
+durability/failover and old-actor isolation; resolve M3 compatibility/capacity gates
+and obtain independent review. Global fencing and cutover readiness remain unproven.
+
+## Historical M4-C assessment (scope at that checkpoint)
+
+### Retained M4-C coordination foundation
 
 M4-C baseline `1faf33e64c137663e548f1f486877e58bc53bb8a`, branch
 `migration/postgresql-primary`. M3 domain coverage remains **PARTIAL** as recorded

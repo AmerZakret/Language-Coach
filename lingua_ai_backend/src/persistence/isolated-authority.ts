@@ -1,4 +1,6 @@
 import { Client } from 'pg';
+import { IDENTITY_V4 } from './pg-config';
+import type { RecoveryDecision } from './resume-contract';
 import { ApplicationPgError } from './pg-errors';
 import {
   checkedIsolatedAuthorityConfig,
@@ -23,6 +25,14 @@ import {
   type CoordinationSnapshot,
 } from './isolated-coordination-contract';
 const authorities = new WeakSet<IsolatedAuthority>();
+export interface RecoveryDelivery {
+  readonly intentId: string;
+  readonly deliveryId: string;
+  readonly workerId: string;
+  readonly epoch: string;
+  readonly requestSha256: string;
+}
+const deliveries = new WeakMap<RecoveryDelivery, IsolatedAuthorityConfig>();
 export const isIsolatedAuthority = (value: IsolatedAuthority) =>
   authorities.has(value) &&
   Object.getPrototypeOf(value) === IsolatedAuthority.prototype;
@@ -34,6 +44,7 @@ export class IsolatedAuthority {
   private closed = false;
   private readonly clients = new Set<Client>();
   private readonly config: IsolatedAuthorityConfig;
+  private delivery?: RecoveryDelivery;
   constructor(
     config: IsolatedAuthorityConfig,
     confirmation?: 'synthetic-m4b-tests',
@@ -119,7 +130,7 @@ export class IsolatedAuthority {
   async snapshot(): Promise<Readonly<CoordinationSnapshot>> {
     return this.connection(async (client) => {
       const { rows } = await client.query<CoordinationSnapshot>(
-        this.profile === 'm4c-resume'
+        this.profile !== 'm4b'
           ? 'SELECT *,timeline_authority.m4c_open_gate_valid() AS resume_gate_valid,timeline_authority.m4c_admission() AS resume_admission FROM timeline_authority.coordination_state'
           : 'SELECT * FROM timeline_authority.coordination_state',
       );
@@ -155,11 +166,11 @@ export class IsolatedAuthority {
         s.issued_count !== s.generation ||
         s.audit_count !== s.revision ||
         !s.application_storage_identity ||
-        (this.profile === 'm4c-resume' && s.resume_gate_valid !== true) ||
+        (this.profile !== 'm4b' && s.resume_gate_valid !== true) ||
         !s.application_database_instance_id
       )
         throw new IsolatedCoordinationError('AUTHORITY_STATE_INVALID');
-      if (this.profile === 'm4c-resume' && s.mode === 'OPEN') {
+      if (this.profile !== 'm4b' && s.mode === 'OPEN') {
         const a = s.resume_admission;
         if (
           !a ||
@@ -205,20 +216,31 @@ export class IsolatedAuthority {
           "SELECT set_config('lock_timeout','500ms',true),set_config('statement_timeout','1s',true),set_config('transaction_timeout','3s',true),set_config('synchronous_commit','on',true)",
         );
         const result =
-          operation === 'begin'
+          this.profile === 'm4d-recovery'
             ? await client.query<{ result: CoordinationIntent }>(
-                'SELECT timeline_authority.begin_coordination($1::jsonb) AS result',
-                [JSON.stringify(captured)],
+                'SELECT timeline_authority.m4d_progress($1::jsonb,$2::text,$3::int,$4::jsonb,$5::jsonb) AS result',
+                [
+                  JSON.stringify(captured),
+                  operation,
+                  step ?? null,
+                  evidence === undefined ? null : JSON.stringify(evidence),
+                  this.delivery ? JSON.stringify(this.delivery) : null,
+                ],
               )
-            : operation === 'complete'
+            : operation === 'begin'
               ? await client.query<{ result: CoordinationIntent }>(
-                  'SELECT timeline_authority.complete_coordination($1::jsonb) AS result',
+                  'SELECT timeline_authority.begin_coordination($1::jsonb) AS result',
                   [JSON.stringify(captured)],
                 )
-              : await client.query<{ result: CoordinationIntent }>(
-                  'SELECT timeline_authority.record_coordination_step($1::jsonb,$2::int,$3::jsonb) AS result',
-                  [JSON.stringify(captured), step, JSON.stringify(evidence)],
-                );
+              : operation === 'complete'
+                ? await client.query<{ result: CoordinationIntent }>(
+                    'SELECT timeline_authority.complete_coordination($1::jsonb) AS result',
+                    [JSON.stringify(captured)],
+                  )
+                : await client.query<{ result: CoordinationIntent }>(
+                    'SELECT timeline_authority.record_coordination_step($1::jsonb,$2::int,$3::jsonb) AS result',
+                    [JSON.stringify(captured), step, JSON.stringify(evidence)],
+                  );
         const intent = this.intent(result.rows[0].result, captured);
         commit();
         const committed = await client.query('COMMIT');
@@ -271,10 +293,7 @@ export class IsolatedAuthority {
     return Object.freeze({ ...value, request });
   }
   private requireResume() {
-    if (
-      this.profile !== 'm4c-resume' ||
-      this.config.role !== 'timeline_operator'
-    )
+    if (this.profile === 'm4b' || this.config.role !== 'timeline_operator')
       throw new ApplicationPgError('DISABLED');
   }
   async inspectResume(input: ResumePlan) {
@@ -345,16 +364,26 @@ export class IsolatedAuthority {
           "SELECT set_config('lock_timeout','500ms',true),set_config('transaction_timeout','3s',true),set_config('synchronous_commit','on',true)",
         );
         const sql =
-          operation === 'begin'
-            ? 'SELECT timeline_authority.begin_resume($1::jsonb) AS result'
-            : operation === 'complete'
-              ? 'SELECT timeline_authority.complete_resume($1::jsonb) AS result'
-              : 'SELECT timeline_authority.record_resume_step($1::jsonb,$2::int,$3::jsonb) AS result';
+          this.profile === 'm4d-recovery'
+            ? 'SELECT timeline_authority.m4d_progress($1::jsonb,$2::text,$3::int,$4::jsonb,$5::jsonb) AS result'
+            : operation === 'begin'
+              ? 'SELECT timeline_authority.begin_resume($1::jsonb) AS result'
+              : operation === 'complete'
+                ? 'SELECT timeline_authority.complete_resume($1::jsonb) AS result'
+                : 'SELECT timeline_authority.record_resume_step($1::jsonb,$2::int,$3::jsonb) AS result';
         const { rows } = await client.query<{ result: ResumeIntent }>(
           sql,
-          operation === 'record'
-            ? [JSON.stringify(plan), step, JSON.stringify(evidence)]
-            : [JSON.stringify(plan)],
+          this.profile === 'm4d-recovery'
+            ? [
+                JSON.stringify(plan),
+                operation,
+                step ?? null,
+                evidence === undefined ? null : JSON.stringify(evidence),
+                this.delivery ? JSON.stringify(this.delivery) : null,
+              ]
+            : operation === 'record'
+              ? [JSON.stringify(plan), step, JSON.stringify(evidence)]
+              : [JSON.stringify(plan)],
         );
         const result = this.resumeIntent(rows[0].result, plan);
         commit();
@@ -365,6 +394,166 @@ export class IsolatedAuthority {
         await client.query('ROLLBACK').catch(() => undefined);
         throw error;
       }
+    });
+  }
+  private requireRecovery() {
+    if (
+      this.profile !== 'm4d-recovery' ||
+      this.config.role !== 'timeline_operator'
+    )
+      throw new ApplicationPgError('DISABLED');
+  }
+  async recoveryRead(intentId?: string) {
+    this.requireRecovery();
+    if (
+      intentId !== undefined &&
+      (typeof intentId !== 'string' || !IDENTITY_V4.test(intentId))
+    )
+      throw new IsolatedCoordinationError('INVALID_RECOVERY_DELIVERY');
+    return this.connection(async (client) => {
+      const { rows } = await client.query<{
+        request: ClosePlan | ResumePlan;
+        phase: string;
+        request_sha256: string;
+        actor: string;
+      }>(
+        intentId
+          ? 'SELECT request,phase,request_sha256,actor FROM timeline_authority.coordination_intents WHERE intent_id=$1'
+          : "SELECT i.request,i.phase,i.request_sha256,i.actor FROM timeline_authority.coordination_intents i WHERE i.phase<>'COMPLETE' OR (EXISTS(SELECT 1 FROM timeline_authority.recovery_deliveries d WHERE d.intent_id=i.intent_id) AND NOT EXISTS(SELECT 1 FROM timeline_authority.recovery_deliveries d JOIN timeline_authority.recovery_outcomes o ON o.delivery_id=d.delivery_id WHERE d.intent_id=i.intent_id AND o.outcome='VERIFIED_COMMITTED') AND EXISTS(SELECT 1 FROM timeline_authority.coordination_state s JOIN timeline_authority.coordination_steps p ON p.event_id=s.last_event WHERE p.intent_id=i.intent_id AND p.step_no=4 AND s.revision=i.begin_revision+1)) ORDER BY i.begin_revision LIMIT 2",
+        intentId ? [intentId] : [],
+      );
+      if (rows.length > 1)
+        throw new IsolatedCoordinationError('INCONSISTENT_EVIDENCE');
+      return rows.map((r) => {
+        if (r.actor !== 'timeline_operator')
+          throw new IsolatedCoordinationError('INCONSISTENT_EVIDENCE');
+        const plan =
+          r.request.kind === 'CLOSE'
+            ? captureClosePlan(r.request)
+            : captureResumePlan(r.request);
+        return Object.freeze({
+          plan,
+          phase: r.phase,
+          requestSha256: r.request_sha256,
+        });
+      });
+    });
+  }
+  private recoverySql(sql: string, values: unknown[]) {
+    this.requireRecovery();
+    return this.connection(async (client, commit) => {
+      await client.query('BEGIN');
+      try {
+        await client.query(
+          "SELECT set_config('lock_timeout','500ms',true),set_config('transaction_timeout','3s',true),set_config('synchronous_commit','on',true)",
+        );
+        const r = await client.query<{ result: unknown }>(sql, values);
+        commit();
+        if ((await client.query('COMMIT')).command !== 'COMMIT')
+          throw new ApplicationPgError('ABORTED');
+        return r.rows[0]?.result;
+      } catch (error) {
+        await client.query('ROLLBACK').catch(() => undefined);
+        throw error;
+      }
+    });
+  }
+  async recoveryStart(intentId: string, deliveryId: string, workerId: string) {
+    this.requireRecovery();
+    if (
+      [intentId, deliveryId, workerId].some(
+        (v) => typeof v !== 'string' || !IDENTITY_V4.test(v),
+      )
+    )
+      throw new IsolatedCoordinationError('INVALID_RECOVERY_DELIVERY');
+    const t = (await this.recoverySql(
+      'SELECT timeline_authority.m4d_start($1::jsonb) AS result',
+      [JSON.stringify({ intentId, deliveryId, workerId })],
+    )) as RecoveryDelivery;
+    if (
+      !t ||
+      Object.keys(t).length !== 5 ||
+      t.intentId !== intentId ||
+      t.deliveryId !== deliveryId ||
+      t.workerId !== workerId ||
+      !/^[1-8]$/.test(t.epoch) ||
+      !/^[a-f0-9]{64}$/.test(t.requestSha256)
+    )
+      throw new IsolatedCoordinationError('INVALID_RECOVERY_DELIVERY');
+    Object.freeze(t);
+    deliveries.set(t, this.config);
+    return t;
+  }
+  usingDelivery(token: RecoveryDelivery) {
+    this.requireRecovery();
+    if (deliveries.get(token) !== this.config)
+      throw new IsolatedCoordinationError('INVALID_RECOVERY_DELIVERY');
+    const a = new IsolatedAuthority(
+      this.config,
+      'synthetic-m4b-tests',
+      'm4d-recovery',
+    );
+    a.delivery = token;
+    return a;
+  }
+  async recoveryFinish(
+    token: RecoveryDelivery,
+    outcome: RecoveryDecision['outcome'],
+    reason:
+      | 'MATCHING_DURABLE_EVIDENCE'
+      | 'DATABASE_UNAVAILABLE'
+      | 'EVIDENCE_CONFLICT'
+      | 'RETRY_REQUIRED'
+      | 'UNKNOWN_COMMIT',
+  ) {
+    this.requireRecovery();
+    if (deliveries.get(token) !== this.config)
+      throw new IsolatedCoordinationError('INVALID_RECOVERY_DELIVERY');
+    await this.recoverySql(
+      'SELECT timeline_authority.m4d_finish($1::jsonb,$2::text,$3::text) AS result',
+      [JSON.stringify(token), outcome, reason],
+    );
+  }
+  async recoveryOutcome(deliveryId: string) {
+    this.requireRecovery();
+    if (typeof deliveryId !== 'string' || !IDENTITY_V4.test(deliveryId))
+      throw new IsolatedCoordinationError('INVALID_RECOVERY_DELIVERY');
+    return this.connection(async (client) => {
+      const r = await client.query<{
+        outcome: RecoveryDecision['outcome'];
+        reason: string;
+      }>(
+        'SELECT outcome,reason FROM timeline_authority.recovery_outcomes WHERE delivery_id=$1',
+        [deliveryId],
+      );
+      return r.rows[0] ?? null;
+    });
+  }
+  async recordImportAssessment(
+    assessmentId: string,
+    evidence: Record<string, string | boolean>,
+  ) {
+    this.requireRecovery();
+    if (typeof assessmentId !== 'string' || !IDENTITY_V4.test(assessmentId))
+      throw new IsolatedCoordinationError('INVALID_IMPORT_ASSESSMENT');
+    await this.recoverySql(
+      'SELECT timeline_authority.m4d_assess_import($1::jsonb,$2::jsonb) AS result',
+      [
+        JSON.stringify({ kind: 'ASSESS_IMPORT', assessmentId }),
+        JSON.stringify(evidence),
+      ],
+    );
+  }
+  async recoveryDelivery(deliveryId: string) {
+    this.requireRecovery();
+    if (typeof deliveryId !== 'string' || !IDENTITY_V4.test(deliveryId))
+      throw new IsolatedCoordinationError('INVALID_RECOVERY_DELIVERY');
+    return this.connection(async (client) => {
+      const r = await client.query<{ token: RecoveryDelivery }>(
+        'SELECT token FROM timeline_authority.recovery_deliveries WHERE delivery_id=$1 AND actor=session_user',
+        [deliveryId],
+      );
+      return r.rows[0]?.token ?? null;
     });
   }
   async close() {

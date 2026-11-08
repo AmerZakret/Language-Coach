@@ -147,7 +147,7 @@ export class IsolatedCloseCoordinator {
   /** Read-only diagnosis; absent/possibly unapplied work is never called aborted.
    * Exact replay remains the only supported progress mechanism. */
   async recover(input: ClosePlan): Promise<RecoveryDecision> {
-    if (this.profile !== 'm4c-resume') throw new ApplicationPgError('DISABLED');
+    if (this.profile === 'm4b') throw new ApplicationPgError('DISABLED');
     let plan: ClosePlan;
     try {
       plan = captureClosePlan(input);

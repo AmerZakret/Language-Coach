@@ -1,4 +1,5 @@
 import type { ClientBase } from 'pg';
+import { verifyRecoveryAuthoritySchema } from './recovery-migrations';
 import { readFileSync, readdirSync, lstatSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
@@ -22,9 +23,9 @@ import {
   type IsolatedAuthorityConfig,
 } from './coordination-migrations';
 
-export type CoordinationProfile = 'm4b' | 'm4c-resume';
+export type CoordinationProfile = 'm4b' | 'm4c-resume' | 'm4d-recovery';
 export function checkedCoordinationProfile(value: CoordinationProfile) {
-  if (!['m4b', 'm4c-resume'].includes(value))
+  if (!['m4b', 'm4c-resume', 'm4d-recovery'].includes(value))
     throw new ApplicationPgError('DISABLED');
   return value;
 }
@@ -119,6 +120,14 @@ export async function verifyResumeSchema(
     loaded.manifest.catalogSha256
   )
     throw new ApplicationPgError('SCHEMA_MISMATCH');
+  await verifyResumeHistory(client, store, config);
+}
+export async function verifyResumeHistory(
+  client: ClientBase,
+  store: CoordinationStore,
+  config: ApplicationPgConfig | IsolatedAuthorityConfig,
+) {
+  const loaded = loadResumeMigration(store);
   await verifyCoordinationHistory(client, store, config);
   const table =
     store === 'application'
@@ -148,6 +157,14 @@ export function verifySelectedCoordinationSchema(
   config: ApplicationPgConfig | IsolatedAuthorityConfig,
   profile: CoordinationProfile,
 ) {
+  if (
+    checkedCoordinationProfile(profile) === 'm4d-recovery' &&
+    store === 'authority'
+  )
+    return verifyRecoveryAuthoritySchema(
+      client,
+      config as IsolatedAuthorityConfig,
+    );
   return checkedCoordinationProfile(profile) === 'm4b'
     ? verifyCoordinationSchema(client, store, config)
     : verifyResumeSchema(client, store, config);

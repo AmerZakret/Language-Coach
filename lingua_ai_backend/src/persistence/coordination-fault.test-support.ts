@@ -7,6 +7,7 @@ import { resolve } from 'node:path';
 export class CommitBoundaryProxy {
   private readonly sockets = new Set<Socket>();
   private armed = false;
+  private queryMarker?: 'm4c_apply_open' | 'm4d_finish';
   private releaseCommit: (() => void) | undefined;
   private reachedResolve: () => void = () => undefined;
   readonly reached = new Promise<void>((resolve) => {
@@ -43,6 +44,14 @@ export class CommitBoundaryProxy {
         if (front.length < length) return;
         const frame = front.subarray(0, length);
         front = front.subarray(length);
+        if (
+          this.queryMarker &&
+          [80, 81].includes(frame[0]) &&
+          frame.toString('utf8').includes(this.queryMarker)
+        ) {
+          this.armed = true;
+          this.queryMarker = undefined;
+        }
         const commit =
           !startup &&
           frame[0] === 81 &&
@@ -103,6 +112,9 @@ export class CommitBoundaryProxy {
   arm() {
     this.armed = true;
   }
+  armOnQuery(marker: 'm4c_apply_open' | 'm4d_finish') {
+    this.queryMarker = marker;
+  }
   resume() {
     this.releaseCommit?.();
   }
@@ -125,14 +137,16 @@ export interface WorkerMessage {
 }
 export function startCoordinationWorker(
   input: Record<string, unknown>,
-  profile?: 'resume',
+  profile?: 'resume' | 'recovery',
 ) {
   const child = fork(
     resolve(
       __dirname,
-      profile === 'resume'
-        ? 'resume-process.test-support.ts'
-        : 'coordination-process.test-support.ts',
+      profile === 'recovery'
+        ? 'recovery-process.test-support.ts'
+        : profile === 'resume'
+          ? 'resume-process.test-support.ts'
+          : 'coordination-process.test-support.ts',
     ),
     [],
     {

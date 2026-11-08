@@ -285,14 +285,14 @@ export class IsolatedWriteTransactions {
                 admission.snapshot.application_database_instance_id,
             });
             await client.query(
-              this.profile === 'm4c-resume'
+              this.profile !== 'm4b'
                 ? 'SELECT lc_app.m4c_touch_fence($1::jsonb,$2::text,$3::text,$4::jsonb)'
                 : 'SELECT lc_app.m4b_touch_fence($1::jsonb,$2::text,$3::text)',
               [
                 JSON.stringify(m),
                 admission.snapshot.environment,
                 admission.snapshot.storage_identity,
-                ...(this.profile === 'm4c-resume'
+                ...(this.profile !== 'm4b'
                   ? [JSON.stringify(admission.snapshot.resume_admission)]
                   : []),
               ],
