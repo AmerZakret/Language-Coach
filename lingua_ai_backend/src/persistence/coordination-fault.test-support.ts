@@ -7,7 +7,11 @@ import { resolve } from 'node:path';
 export class CommitBoundaryProxy {
   private readonly sockets = new Set<Socket>();
   private armed = false;
-  private queryMarker?: 'm4c_apply_open' | 'm4d_finish';
+  private queryMarker?:
+    | 'm4c_apply_open'
+    | 'm4d_finish'
+    | 'm4e_apply_seal'
+    | 'append_checkpoint';
   private releaseCommit: (() => void) | undefined;
   private reachedResolve: () => void = () => undefined;
   readonly reached = new Promise<void>((resolve) => {
@@ -98,7 +102,10 @@ export class CommitBoundaryProxy {
     });
   });
   constructor(
-    private readonly host: 'app-postgres' | 'authority-postgres',
+    private readonly host:
+      | 'app-postgres'
+      | 'authority-postgres'
+      | 'witness-postgres',
     private readonly mode: 'drop-after-commit' | 'pause-before-commit',
   ) {}
   async listen() {
@@ -112,7 +119,13 @@ export class CommitBoundaryProxy {
   arm() {
     this.armed = true;
   }
-  armOnQuery(marker: 'm4c_apply_open' | 'm4d_finish') {
+  armOnQuery(
+    marker:
+      | 'm4c_apply_open'
+      | 'm4d_finish'
+      | 'm4e_apply_seal'
+      | 'append_checkpoint',
+  ) {
     this.queryMarker = marker;
   }
   resume() {
@@ -137,16 +150,18 @@ export interface WorkerMessage {
 }
 export function startCoordinationWorker(
   input: Record<string, unknown>,
-  profile?: 'resume' | 'recovery',
+  profile?: 'resume' | 'recovery' | 'generation',
 ) {
   const child = fork(
     resolve(
       __dirname,
-      profile === 'recovery'
-        ? 'recovery-process.test-support.ts'
-        : profile === 'resume'
-          ? 'resume-process.test-support.ts'
-          : 'coordination-process.test-support.ts',
+      profile === 'generation'
+        ? 'generation-process.test-support.ts'
+        : profile === 'recovery'
+          ? 'recovery-process.test-support.ts'
+          : profile === 'resume'
+            ? 'resume-process.test-support.ts'
+            : 'coordination-process.test-support.ts',
     ),
     [],
     {

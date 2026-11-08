@@ -1,0 +1,10 @@
+{
+  "format": 1,
+  "store": "application",
+  "id": "0001_seal_source",
+  "sha256": "f8bbcc186f69145313eb07a6d279ec346836206c50df0bf486d1caf3e9c97669",
+  "baseCatalogSha256": "00f727d579b9331add020ee56d46fdf5a7e7bc9ce042de1f12506d59a4ee27d0",
+  "catalogSha256": "292fc99d3fdadeaa9750e0c4f891a99c8d1eff88a88e216109cda87cd1a8b0b7",
+  "predecessorSha256": "e255027c12c2ddc8e6a6919ae5bd440f67a20f980910f3cc7903f6c55c82d622",
+  "baseline": "M4-D-853ad7a"
+}

@@ -1,4 +1,10 @@
 import { Client } from 'pg';
+import { IsolatedHighWater, isIsolatedHighWater } from './isolated-high-water';
+import {
+  captureSealPlan,
+  type SealPlan,
+  type SealIntent,
+} from './generation-contract';
 import { IDENTITY_V4 } from './pg-config';
 import type { RecoveryDecision } from './resume-contract';
 import { ApplicationPgError } from './pg-errors';
@@ -49,11 +55,17 @@ export class IsolatedAuthority {
     config: IsolatedAuthorityConfig,
     confirmation?: 'synthetic-m4b-tests',
     private readonly profile: CoordinationProfile = 'm4b',
+    private readonly highWater?: IsolatedHighWater,
   ) {
     if (confirmation !== 'synthetic-m4b-tests')
       throw new ApplicationPgError('DISABLED');
     this.config = checkedIsolatedAuthorityConfig(config);
     checkedCoordinationProfile(profile);
+    if (
+      profile === 'm4e-generation' &&
+      (!highWater || !isIsolatedHighWater(highWater))
+    )
+      throw new ApplicationPgError('DISABLED');
     authorities.add(this);
   }
   private async connection<T>(
@@ -127,7 +139,9 @@ export class IsolatedAuthority {
       this.active--;
     }
   }
-  async snapshot(): Promise<Readonly<CoordinationSnapshot>> {
+  async checkpointObservation(): Promise<
+    Readonly<CoordinationSnapshot & { authorityDatabase: string }>
+  > {
     return this.connection(async (client) => {
       const { rows } = await client.query<CoordinationSnapshot>(
         this.profile !== 'm4b'
@@ -182,8 +196,25 @@ export class IsolatedAuthority {
           throw new IsolatedCoordinationError('AUTHORITY_STATE_INVALID');
         Object.freeze(a);
       }
-      return Object.freeze({ ...s });
+      return Object.freeze({ ...s, authorityDatabase: this.config.database });
     });
+  }
+  async snapshot(): Promise<Readonly<CoordinationSnapshot>> {
+    const observed = await this.checkpointObservation();
+    if (this.profile === 'm4e-generation')
+      await this.highWater!.assertObservation(observed);
+    const { authorityDatabase, ...s } = observed;
+    void authorityDatabase;
+    return Object.freeze(s);
+  }
+  async reconcileHighWater() {
+    if (
+      this.profile !== 'm4e-generation' ||
+      this.config.role !== 'timeline_operator'
+    )
+      throw new ApplicationPgError('DISABLED');
+    await this.highWater!.checkpoint(this);
+    return this.snapshot();
   }
   private intent(value: CoordinationIntent, plan: ClosePlan) {
     const request = captureClosePlan(value?.request);
@@ -215,32 +246,31 @@ export class IsolatedAuthority {
         await client.query(
           "SELECT set_config('lock_timeout','500ms',true),set_config('statement_timeout','1s',true),set_config('transaction_timeout','3s',true),set_config('synchronous_commit','on',true)",
         );
-        const result =
-          this.profile === 'm4d-recovery'
+        const result = ['m4d-recovery', 'm4e-generation'].includes(this.profile)
+          ? await client.query<{ result: CoordinationIntent }>(
+              'SELECT timeline_authority.m4d_progress($1::jsonb,$2::text,$3::int,$4::jsonb,$5::jsonb) AS result',
+              [
+                JSON.stringify(captured),
+                operation,
+                step ?? null,
+                evidence === undefined ? null : JSON.stringify(evidence),
+                this.delivery ? JSON.stringify(this.delivery) : null,
+              ],
+            )
+          : operation === 'begin'
             ? await client.query<{ result: CoordinationIntent }>(
-                'SELECT timeline_authority.m4d_progress($1::jsonb,$2::text,$3::int,$4::jsonb,$5::jsonb) AS result',
-                [
-                  JSON.stringify(captured),
-                  operation,
-                  step ?? null,
-                  evidence === undefined ? null : JSON.stringify(evidence),
-                  this.delivery ? JSON.stringify(this.delivery) : null,
-                ],
+                'SELECT timeline_authority.begin_coordination($1::jsonb) AS result',
+                [JSON.stringify(captured)],
               )
-            : operation === 'begin'
+            : operation === 'complete'
               ? await client.query<{ result: CoordinationIntent }>(
-                  'SELECT timeline_authority.begin_coordination($1::jsonb) AS result',
+                  'SELECT timeline_authority.complete_coordination($1::jsonb) AS result',
                   [JSON.stringify(captured)],
                 )
-              : operation === 'complete'
-                ? await client.query<{ result: CoordinationIntent }>(
-                    'SELECT timeline_authority.complete_coordination($1::jsonb) AS result',
-                    [JSON.stringify(captured)],
-                  )
-                : await client.query<{ result: CoordinationIntent }>(
-                    'SELECT timeline_authority.record_coordination_step($1::jsonb,$2::int,$3::jsonb) AS result',
-                    [JSON.stringify(captured), step, JSON.stringify(evidence)],
-                  );
+              : await client.query<{ result: CoordinationIntent }>(
+                  'SELECT timeline_authority.record_coordination_step($1::jsonb,$2::int,$3::jsonb) AS result',
+                  [JSON.stringify(captured), step, JSON.stringify(evidence)],
+                );
         const intent = this.intent(result.rows[0].result, captured);
         commit();
         const committed = await client.query('COMMIT');
@@ -363,17 +393,16 @@ export class IsolatedAuthority {
         await client.query(
           "SELECT set_config('lock_timeout','500ms',true),set_config('transaction_timeout','3s',true),set_config('synchronous_commit','on',true)",
         );
-        const sql =
-          this.profile === 'm4d-recovery'
-            ? 'SELECT timeline_authority.m4d_progress($1::jsonb,$2::text,$3::int,$4::jsonb,$5::jsonb) AS result'
-            : operation === 'begin'
-              ? 'SELECT timeline_authority.begin_resume($1::jsonb) AS result'
-              : operation === 'complete'
-                ? 'SELECT timeline_authority.complete_resume($1::jsonb) AS result'
-                : 'SELECT timeline_authority.record_resume_step($1::jsonb,$2::int,$3::jsonb) AS result';
+        const sql = ['m4d-recovery', 'm4e-generation'].includes(this.profile)
+          ? 'SELECT timeline_authority.m4d_progress($1::jsonb,$2::text,$3::int,$4::jsonb,$5::jsonb) AS result'
+          : operation === 'begin'
+            ? 'SELECT timeline_authority.begin_resume($1::jsonb) AS result'
+            : operation === 'complete'
+              ? 'SELECT timeline_authority.complete_resume($1::jsonb) AS result'
+              : 'SELECT timeline_authority.record_resume_step($1::jsonb,$2::int,$3::jsonb) AS result';
         const { rows } = await client.query<{ result: ResumeIntent }>(
           sql,
-          this.profile === 'm4d-recovery'
+          ['m4d-recovery', 'm4e-generation'].includes(this.profile)
             ? [
                 JSON.stringify(plan),
                 operation,
@@ -398,7 +427,7 @@ export class IsolatedAuthority {
   }
   private requireRecovery() {
     if (
-      this.profile !== 'm4d-recovery' ||
+      !['m4d-recovery', 'm4e-generation'].includes(this.profile) ||
       this.config.role !== 'timeline_operator'
     )
       throw new ApplicationPgError('DISABLED');
@@ -491,7 +520,8 @@ export class IsolatedAuthority {
     const a = new IsolatedAuthority(
       this.config,
       'synthetic-m4b-tests',
-      'm4d-recovery',
+      this.profile,
+      this.highWater,
     );
     a.delivery = token;
     return a;
@@ -555,6 +585,84 @@ export class IsolatedAuthority {
       );
       return r.rows[0]?.token ?? null;
     });
+  }
+  private requireGeneration() {
+    this.requireRecovery();
+    if (this.profile !== 'm4e-generation')
+      throw new ApplicationPgError('DISABLED');
+  }
+  private sealIntent(v: SealIntent, p: SealPlan) {
+    const r = captureSealPlan(v?.request),
+      phases = { PREPARED: 2, APP_COMMITTED: 3, VERIFIED: 4, COMPLETE: 5 };
+    if (
+      v.intentId !== p.intentId ||
+      JSON.stringify(r) !== JSON.stringify(p) ||
+      v.actor !== 'timeline_operator' ||
+      v.beginRevision !== (BigInt(p.expectedRevision) + 1n).toString() ||
+      !Object.hasOwn(phases, v.phase) ||
+      v.nextStep !== phases[v.phase] ||
+      !/^[a-f0-9]{64}$/.test(v.requestSha256)
+    )
+      throw new IsolatedCoordinationError('INCONSISTENT_EVIDENCE');
+    return Object.freeze({ ...v, request: r });
+  }
+  async sealInspect(input: SealPlan) {
+    this.requireGeneration();
+    const p = captureSealPlan(input);
+    return this.connection(async (c) => {
+      const r = await c.query<{ result: SealIntent }>(
+        "SELECT jsonb_build_object('intentId',intent_id,'request',request,'requestSha256',request_sha256,'beginRevision',begin_revision::text,'phase',phase,'nextStep',next_step,'actor',actor) AS result FROM timeline_authority.coordination_intents WHERE intent_id=$1",
+        [p.intentId],
+      );
+      return r.rows.length ? this.sealIntent(r.rows[0].result, p) : null;
+    });
+  }
+  async sealPending() {
+    this.requireGeneration();
+    const rows = await this.connection(async (c) => {
+      const r = await c.query<{
+        request: SealPlan;
+        phase: string;
+        unfinished: boolean;
+      }>(
+        `SELECT i.request,i.phase,EXISTS(SELECT 1 FROM timeline_authority.recovery_deliveries d WHERE d.intent_id=i.intent_id AND d.epoch=(SELECT max(x.epoch) FROM timeline_authority.recovery_deliveries x WHERE x.intent_id=i.intent_id) AND NOT EXISTS(SELECT 1 FROM timeline_authority.recovery_outcomes o WHERE o.delivery_id=d.delivery_id AND o.outcome='VERIFIED_COMMITTED')) AS unfinished
+        FROM timeline_authority.coordination_intents i WHERE i.request->>'kind'='SEAL' AND (i.phase<>'COMPLETE' OR EXISTS(SELECT 1 FROM timeline_authority.coordination_state s JOIN timeline_authority.coordination_steps p ON p.event_id=s.last_event WHERE p.intent_id=i.intent_id AND p.step_no=4 AND s.revision=i.begin_revision+1)) ORDER BY i.begin_revision LIMIT 2`,
+      );
+      if (r.rows.length > 1)
+        throw new IsolatedCoordinationError('INCONSISTENT_EVIDENCE');
+      return r.rows;
+    });
+    const row = rows[0];
+    if (!row) return [];
+    if (row.phase === 'COMPLETE' && !row.unfinished) {
+      try {
+        await this.snapshot();
+        return [];
+      } catch {
+        /* Actual completion may lack its independent checkpoint. Recover exact evidence. */
+      }
+    }
+    return [captureSealPlan(row.request)];
+  }
+  async sealMutation(
+    input: SealPlan,
+    operation: 'begin' | 'record' | 'complete',
+    step?: 2 | 3,
+    evidence?: unknown,
+  ) {
+    this.requireGeneration();
+    const p = captureSealPlan(input);
+    const r = (await this.recoverySql(
+      'SELECT timeline_authority.m4d_progress($1::jsonb,$2::text,$3::integer,$4::jsonb,$5::jsonb) AS result',
+      [
+        JSON.stringify(p),
+        operation,
+        step ?? null,
+        evidence === undefined ? null : JSON.stringify(evidence),
+        this.delivery ? JSON.stringify(this.delivery) : null,
+      ],
+    )) as SealIntent;
+    return this.sealIntent(r, p);
   }
   async close() {
     this.closed = true;

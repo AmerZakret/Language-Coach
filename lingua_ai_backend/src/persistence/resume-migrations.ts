@@ -1,5 +1,6 @@
 import type { ClientBase } from 'pg';
 import { verifyRecoveryAuthoritySchema } from './recovery-migrations';
+import { verifyGenerationSchema } from './generation-migrations';
 import { readFileSync, readdirSync, lstatSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
@@ -23,9 +24,13 @@ import {
   type IsolatedAuthorityConfig,
 } from './coordination-migrations';
 
-export type CoordinationProfile = 'm4b' | 'm4c-resume' | 'm4d-recovery';
+export type CoordinationProfile =
+  | 'm4b'
+  | 'm4c-resume'
+  | 'm4d-recovery'
+  | 'm4e-generation';
 export function checkedCoordinationProfile(value: CoordinationProfile) {
-  if (!['m4b', 'm4c-resume', 'm4d-recovery'].includes(value))
+  if (!['m4b', 'm4c-resume', 'm4d-recovery', 'm4e-generation'].includes(value))
     throw new ApplicationPgError('DISABLED');
   return value;
 }
@@ -157,6 +162,8 @@ export function verifySelectedCoordinationSchema(
   config: ApplicationPgConfig | IsolatedAuthorityConfig,
   profile: CoordinationProfile,
 ) {
+  if (checkedCoordinationProfile(profile) === 'm4e-generation')
+    return verifyGenerationSchema(client, store, config);
   if (
     checkedCoordinationProfile(profile) === 'm4d-recovery' &&
     store === 'authority'

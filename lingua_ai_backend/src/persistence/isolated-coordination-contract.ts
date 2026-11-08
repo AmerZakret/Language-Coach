@@ -2,6 +2,9 @@ import { ApplicationPgError, pgError, type PgFailure } from './pg-errors';
 import { IDENTITY_V4 } from './pg-config';
 
 export type CoordinationCode =
+  | 'HIGH_WATER_REQUIRED'
+  | 'HIGH_WATER_CONFLICT'
+  | 'INSTALL_ISOLATION_REQUIRED'
   | 'INVALID_RECOVERY_DELIVERY'
   | 'STALE_RECOVERY_WORKER'
   | 'RECOVERY_EXHAUSTED'
@@ -31,6 +34,9 @@ export class IsolatedCoordinationError extends ApplicationPgError {
   }
 }
 const sqlCodes: CoordinationCode[] = [
+  'HIGH_WATER_REQUIRED',
+  'HIGH_WATER_CONFLICT',
+  'INSTALL_ISOLATION_REQUIRED',
   'INVALID_RECOVERY_DELIVERY',
   'STALE_RECOVERY_WORKER',
   'RECOVERY_EXHAUSTED',

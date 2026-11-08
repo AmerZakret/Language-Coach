@@ -95,6 +95,13 @@ export async function verifyRecoveryAuthoritySchema(
     m.manifest.catalogSha256
   )
     throw new ApplicationPgError('SCHEMA_MISMATCH');
+  await verifyRecoveryHistory(client, config);
+}
+export async function verifyRecoveryHistory(
+  client: ClientBase,
+  config: IsolatedAuthorityConfig,
+) {
+  const m = loadRecoveryMigration();
   await verifyResumeHistory(client, 'authority', config);
   const h = await client.query<{
     migration_id: string;

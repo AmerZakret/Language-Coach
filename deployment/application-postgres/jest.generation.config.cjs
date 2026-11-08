@@ -1,0 +1,1 @@
+module.exports={...require('./jest.recovery.config.cjs'),testRegex:'application-(postgres|users-lessons|progress|flashcards|chat|community|coordination|intents|resumption|recovery|generation).integration.ts$'};

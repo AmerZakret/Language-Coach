@@ -1,0 +1,10 @@
+{
+  "format": 1,
+  "store": "witness",
+  "id": "0001_checkpoint_floor",
+  "sha256": "706329fc19b504c781d7cb588dc1bacfd6c84c3f93b2b843b9076c8feb6a8143",
+  "baseCatalogSha256": "2198baa2a1af38034c2e64782384f991657f79c2f78190b5bf9dbbc72208667c",
+  "catalogSha256": "616a90d7dfff26d26bebf9f043886b35dc8beb63b8abc4ff416907988c6831e0",
+  "predecessorSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+  "baseline": "M4-D-853ad7a"
+}

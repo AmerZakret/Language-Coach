@@ -1,0 +1,12 @@
+{
+ "services": {
+  "witness-postgres": {
+   "image":"postgres:17.9-bookworm","environment":{"POSTGRES_USER":"lc_m4e_witness_bootstrap","POSTGRES_DB":"lc_witness_m4e"},
+   "env_file":[".env.example"],"entrypoint":["/bin/bash","/fixture/m4e-witness-entrypoint.sh"],
+   "volumes":["m4e-witness-data:/var/lib/postgresql/data","./m4e-witness-entrypoint.sh:/fixture/m4e-witness-entrypoint.sh:ro","./m4e-witness-provision.sh:/docker-entrypoint-initdb.d/010-witness.sh:ro"],
+   "networks":["application"],"command":["postgres","-c","max_connections=40","-c","shared_buffers=64MB","-c","fsync=on","-c","full_page_writes=on","-c","synchronous_commit=on"],
+   "healthcheck":{"test":["CMD-SHELL","pg_isready -U lc_m4e_witness_bootstrap -d lc_witness_m4e"],"interval":"2s","timeout":"2s","retries":30},"mem_limit":"384m","cpus":1,"restart":"no"
+  },
+  "tests": {"volumes":["../../lingua_ai_backend/migrations/coordination-generation:/workspace/lingua_ai_backend/migrations/coordination-generation:ro","./jest.generation.config.cjs:/workspace/deployment/application-postgres/jest.generation.config.cjs:ro"],"depends_on":{"witness-postgres":{"condition":"service_healthy"}},"command":["node","/opt/m3a/node_modules/jest/bin/jest.js","--runInBand","--config","/workspace/deployment/application-postgres/jest.generation.config.cjs"]}
+ },"volumes":{"m4e-witness-data":{}}
+}

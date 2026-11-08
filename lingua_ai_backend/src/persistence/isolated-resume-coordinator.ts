@@ -6,7 +6,12 @@ import {
   coordinationError,
   IsolatedCoordinationError,
 } from './isolated-coordination-contract';
-import { loadResumeMigration, verifyResumeSchema } from './resume-migrations';
+import {
+  loadResumeMigration,
+  verifySelectedCoordinationSchema,
+  checkedCoordinationProfile,
+  type CoordinationProfile,
+} from './resume-migrations';
 import {
   captureResumePlan,
   coordinationEventId,
@@ -21,6 +26,7 @@ export class IsolatedResumeCoordinator {
     private readonly authority: IsolatedAuthority,
     private readonly application: ApplicationDatabase,
     confirmation?: 'synthetic-m4c-resume-tests',
+    private readonly profile: CoordinationProfile = 'm4c-resume',
   ) {
     if (
       confirmation !== 'synthetic-m4c-resume-tests' ||
@@ -28,15 +34,17 @@ export class IsolatedResumeCoordinator {
       application.config.role !== 'lc_app_operator'
     )
       throw new ApplicationPgError('DISABLED');
+    checkedCoordinationProfile(profile);
   }
   private async app(sql: string, values: unknown[], write = false) {
     return this.application.withClient(async (client) => {
       let committing = false;
       try {
-        await verifyResumeSchema(
+        await verifySelectedCoordinationSchema(
           client,
           'application',
           this.application.config,
+          this.profile,
         );
         await client.query(
           write ? 'BEGIN' : 'BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY',

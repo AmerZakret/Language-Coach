@@ -1,4 +1,60 @@
-# PostgreSQL integration readiness — M4-D
+# PostgreSQL integration readiness — M4-E
+
+## M4-E inactive witnessed SEAL and physical restore safety
+
+Baseline `853ad7a30aec468af128631af1ef4aba1d1b7464`. The new synthetic profile
+adds a third PostgreSQL checkpoint store outside the app and authority restore
+sets. Authenticated authority observations form an append-only, checksum-linked
+floor; reader configuration requires an explicit minimum checkpoint ID. Supported
+writers require fresh authority state to match the latest retained checkpoint.
+Missing/stale/unavailable/contradictory evidence fails closed. There is no app-data
+fallback or automatic checkpoint bootstrap from a restored application.
+
+SEAL now has durable authorization, exact source/target expectations, atomic app
+CLOSED barrier/immutable receipt, monotonic authority steps, delivery-fenced recovery
+and independent authorization/completion checkpoints. It keeps source A and all
+business/receipt evidence while authority remains MAINTENANCE on witnessed B.
+Already-CLOSED source is observed without a fabricated close or version increment.
+No authority lock/client spans app or checkpoint SQL; no distributed transaction
+is claimed. Unknown commits require fresh retained evidence, never guessed success.
+
+INSTALL and generation/store import remain **DEFERRED and explicitly denied**.
+The checkpoint proves retained observations in the test topology. It does not prove
+fleet/process/credential/network isolation, loss approval, irreversible retention
+or production authority restore authorization. These are required before INSTALL,
+binding/import and RECONCILE can safely precede OPEN. Synthetic B allocation uses
+the existing administrator fixture and is not a new validated issuance protocol.
+
+| Invariant | Implementation status | Test type | Result | Limitation | Activation blocker |
+| --- | --- | --- | --- | --- | --- |
+| High-water isolation | Independent checkpoint, pinned minimum, strict writer checks | Real three-store and physical older-authority copy | Verified scoped scenario; overall PARTIAL | Trust anchor/config must remain retained independently | Production trust owner, retention, quorum and restore proof |
+| SEAL | Durable intent/steps, exact A/B tuple, unchanged source lineage and evidence | Real DB, separate processes and physical restored OPEN A | Supported subset verified | No generation/store rebinding | Independent operational isolation before subsequent installation |
+| INSTALL | Explicit denial; no mutation/success path | Real profile refusal | DEFERRED | No approved external isolation witness | Design and validate authorized isolation + INSTALL intent |
+| Store import | Explicit denial; M4-D assessment retained | Real mismatch/refusal, physical copy provenance | DEFERRED | Physical copy is not adopted generation import | Complete INSTALL/IMPORT/RECONCILE and conversion proof |
+| Physical restore | pg_basebackup/WAL/manifest, pg_verifybackup, new empty volumes | Actual app/older-authority copies, partial-copy SIGKILL, corrupt manifest, server restart | Verified disposable scope | No real backup or production RPO/RTO/HA | Authorized physical restore/cutover rehearsal |
+| Recovery | SEAL discovery, exact replay, M4-D execution epochs and checkpoint recovery | Real uncertain authority/app/checkpoint COMMIT, SIGKILL and restart | Verified tested subset | No ownership takeover or unkeyed business recovery | Operational manual-state procedures and remaining protocol kinds |
+| Multi-instance fencing | Cooperating execution and writer fences | Separate workers, stale process, actual generation mismatch | PARTIAL | Shared trusted operator, no global instantaneous revocation | Fleet isolation and full production topology tests |
+| All-domain adapters | Existing profile/learning/reset subset | Full applicable repository/coordination regressions | PARTIAL | Catalog/flashcards/Community/Chat/provider/maintenance adapters missing | Complete authenticated transaction/effect integration |
+| Media/effects reconciliation | No-effects guard and read-only planning | Existing reference/role negatives rerun | DEFERRED external effects | No storage inventory/version reconciliation | Retained-version proof and media operation binding |
+
+The physical negative control demonstrates that a coherent old app SQL fence can
+accept its old metadata. The supported witnessed transaction path rejects restored
+writers using independent current evidence. No hostile-holder-of-DB-credentials
+guarantee or app-metadata-only anti-rollback claim is made. A coherent rewind of
+every trusted anchor/configuration remains outside the validated boundary.
+
+Only freshly labeled disposable clusters/volumes are backed up or copied; original
+authority/checkpoint data are preserved outside app restore. Failed partial/corrupt
+copies and all evidence volumes remain retained. Active Mongo/authority code,
+providers, HTTP routes, credentials and applied M3/M4-A/B/C/D migration bytes stay
+unchanged. No new path is installed by startup or enabled for business traffic.
+
+Exact protocol: [POSTGRESQL_M4E_RESTORE_SAFETY.md](POSTGRESQL_M4E_RESTORE_SAFETY.md).
+Accepted evidence, detailed failure matrix and dedicated **SELF-REVIEW** (not
+external independent verification): `.release-validation/migration-m4-e/REPORT.md`.
+Application PostgreSQL traffic remains DISABLED; cutover readiness is not claimed.
+
+## Historical M4-D assessment (scope at that checkpoint)
 
 ## M4-D inactive recovery and import assessment
 

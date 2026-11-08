@@ -1,0 +1,10 @@
+{
+  "format": 1,
+  "store": "authority",
+  "id": "0001_seal_intents",
+  "sha256": "c553df529cfa84c79874d590f6c2b11289508d5253272f0a47435777d140d167",
+  "baseCatalogSha256": "9cdae240d5481dc2022ee88c1b020a7a56548621a5a4bd22d4f19c112301636a",
+  "catalogSha256": "535c6aba1a908c11424cfc6aec46876effa66d2f32a148fcec361c84c7938ff7",
+  "predecessorSha256": "cfe06380764831abbbff8ece2505ccb23a079a61b2518e2ad510a4d60899b956",
+  "baseline": "M4-D-853ad7a"
+}
