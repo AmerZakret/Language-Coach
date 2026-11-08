@@ -33,6 +33,7 @@ interface State {
   client: PoolClient;
   active: boolean;
   busy: boolean;
+  inOperation: boolean;
   failed: boolean;
   fenced: boolean;
   deadline: number;
@@ -136,11 +137,18 @@ export class IsolatedWriteTransactions {
   }
   async operation<T>(tx: IsolatedWriteTx, work: () => Promise<T>) {
     const state = this.state(tx);
+    if (state.inOperation) {
+      state.failed = true;
+      throw new ApplicationPgError('TRANSACTION_USAGE');
+    }
+    state.inOperation = true;
     try {
       return await work();
     } catch (error) {
       state.failed = true;
       throw error;
+    } finally {
+      state.inOperation = false;
     }
   }
   run<T>(
@@ -218,6 +226,7 @@ export class IsolatedWriteTransactions {
           client,
           active: false,
           busy: false,
+          inOperation: false,
           failed: false,
           fenced: false,
           deadline,
@@ -306,7 +315,8 @@ export class IsolatedWriteTransactions {
               work(tx),
             );
             if (state.failed) throw new ApplicationPgError('ABORTED');
-            if (state.busy) throw new ApplicationPgError('TRANSACTION_USAGE');
+            if (state.busy || state.inOperation)
+              throw new ApplicationPgError('TRANSACTION_USAGE');
             state.active = false;
             this.check(await this.authority.snapshot(), admission.snapshot);
             if (cancelled || signal?.aborted || Date.now() >= deadline)

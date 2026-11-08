@@ -150,18 +150,20 @@ export interface WorkerMessage {
 }
 export function startCoordinationWorker(
   input: Record<string, unknown>,
-  profile?: 'resume' | 'recovery' | 'generation',
+  profile?: 'resume' | 'recovery' | 'generation' | 'media',
 ) {
   const child = fork(
     resolve(
       __dirname,
-      profile === 'generation'
-        ? 'generation-process.test-support.ts'
-        : profile === 'recovery'
-          ? 'recovery-process.test-support.ts'
-          : profile === 'resume'
-            ? 'resume-process.test-support.ts'
-            : 'coordination-process.test-support.ts',
+      profile === 'media'
+        ? 'media-process.test-support.ts'
+        : profile === 'generation'
+          ? 'generation-process.test-support.ts'
+          : profile === 'recovery'
+            ? 'recovery-process.test-support.ts'
+            : profile === 'resume'
+              ? 'resume-process.test-support.ts'
+              : 'coordination-process.test-support.ts',
     ),
     [],
     {

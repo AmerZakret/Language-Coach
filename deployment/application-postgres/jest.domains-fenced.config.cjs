@@ -1,0 +1,1 @@
+module.exports={...require('./jest.generation.config.cjs'),testRegex:'application-(postgres|users-lessons|progress|flashcards|chat|community|coordination|intents|resumption|recovery|generation|domains-fenced|media-recovery).integration.ts$'};

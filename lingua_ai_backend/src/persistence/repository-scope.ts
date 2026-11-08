@@ -18,6 +18,18 @@ const scopes = new WeakMap<
   Pick<ApplicationTransactions, 'query'>
 >();
 
+/** A domain composition must retain the exact manager that owns this scope. */
+export function assertIsolatedRepositoryScope(
+  scope: DisposableRepositoryScope,
+  transactions: IsolatedWriteTransactions,
+) {
+  if (
+    !isIsolatedWriteTransactions(transactions) ||
+    scopes.get(scope) !== transactions
+  )
+    throw new ApplicationPgError('DISABLED');
+}
+
 // A different, real fenced registry for M4-B. No callback/duck-typed query
 // adapter can register. Original disposable M3 factories remain unchanged.
 export function isolatedWriteRepositoryScope(

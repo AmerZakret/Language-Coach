@@ -1,0 +1,1 @@
+{"services":{"tests":{"volumes":["./jest.domains-fenced.config.cjs:/workspace/deployment/application-postgres/jest.domains-fenced.config.cjs:ro"],"command":["node","/opt/m3a/node_modules/jest/bin/jest.js","--runInBand","--config","/workspace/deployment/application-postgres/jest.domains-fenced.config.cjs"]}}}

@@ -6,6 +6,7 @@ import {
   type IsolatedWriteTx,
 } from './isolated-write-transaction';
 import { isolatedWriteRepositoryScope } from './repository-scope';
+import { isolatedDatabaseDomains } from './isolated-domain-repositories';
 import { PgUsersRepository, type ProfilePatch } from './users.repository';
 import {
   PgProgressesRepository,
@@ -33,6 +34,7 @@ export function createIsolatedWriteRepositories(
     resets = new PgProgressResetsRepository(scope);
   return Object.freeze({
     transactions,
+    ...isolatedDatabaseDomains(transactions, scope),
     me: (tx: IsolatedWriteTx) =>
       transactions.operation(tx, () =>
         users.findById(tx, transactions.owner(tx)),

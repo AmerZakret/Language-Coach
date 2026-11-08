@@ -1,5 +1,6 @@
 import { Client } from 'pg';
 import { IsolatedHighWater, isIsolatedHighWater } from './isolated-high-water';
+import type { MediaLedgerEvidence } from './media-recovery-contract';
 import {
   captureSealPlan,
   type SealPlan,
@@ -378,6 +379,41 @@ export class IsolatedAuthority {
           )
         ).rows[0].result,
     );
+  }
+  /** Read-only existing C2 journal. No effect claim/finish/adoption or SQL grants. */
+  async mediaEvidence(id: string) {
+    if (
+      this.config.role !== 'timeline_operator' ||
+      typeof id !== 'string' ||
+      !IDENTITY_V4.test(id)
+    )
+      throw new ApplicationPgError('DISABLED');
+    await this.snapshot();
+    return this.connection(async (c) => {
+      const r = await c.query<MediaLedgerEvidence>(
+        `SELECT o.id,o.public_name,o.environment,o.namespace,o.bucket,o.storage_identity,o.object_key,
+        o.timeline_id,o.generation::text,o.verified_timeline,o.verified_generation::text,o.owner_hash,o.sha256,o.bytes,o.content_type,o.version_id,o.status,
+        o.create_effect,o.delete_effect,o.delete_operation,ce.status AS create_status,de.status AS delete_status,
+        (ce.environment=o.environment AND ce.storage_identity=$2 AND ce.timeline_id=o.timeline_id AND ce.generation=o.generation AND ce.kind='upload-store'
+          AND EXISTS(SELECT 1 FROM timeline_authority.file_effect_events e WHERE e.effect_id=ce.effect_id AND e.status='ACTIVE' AND e.actor='timeline_reader')
+          AND EXISTS(SELECT 1 FROM timeline_authority.file_effect_events e WHERE e.effect_id=ce.effect_id AND e.status=ce.status)
+          AND ((ce.status='ACTIVE' AND ce.finished_at IS NULL) OR (ce.status<>'ACTIVE' AND ce.finished_at IS NOT NULL))
+          AND EXISTS(SELECT 1 FROM timeline_authority.object_binding b WHERE b.environment=o.environment AND b.namespace=o.namespace AND b.bucket=o.bucket AND b.storage_identity=o.storage_identity)) AS create_valid,
+        (de.environment=o.environment AND de.storage_identity=$2 AND de.timeline_id=o.verified_timeline AND de.generation=o.verified_generation AND de.kind='upload-remove'
+          AND EXISTS(SELECT 1 FROM timeline_authority.file_effect_events e WHERE e.effect_id=de.effect_id AND e.status='ACTIVE' AND e.actor='timeline_reader')
+          AND EXISTS(SELECT 1 FROM timeline_authority.file_effect_events e WHERE e.effect_id=de.effect_id AND e.status=de.status)
+          AND ((de.status='ACTIVE' AND de.finished_at IS NULL) OR (de.status<>'ACTIVE' AND de.finished_at IS NOT NULL))) AS delete_valid,
+        (SELECT event FROM timeline_authority.object_events WHERE object_id=o.id ORDER BY sequence DESC LIMIT 1) AS last_event,
+        (SELECT count(*)::text FROM (SELECT 1 FROM timeline_authority.object_events WHERE object_id=o.id LIMIT 10001) e) AS events_count,
+        (SELECT encode(sha256(convert_to(jsonb_agg(to_jsonb(e) ORDER BY sequence)::text,'UTF8')),'hex') FROM (SELECT * FROM timeline_authority.object_events WHERE object_id=o.id ORDER BY sequence LIMIT 10001) e) AS events_sha256
+        FROM timeline_authority.objects o JOIN timeline_authority.file_effects ce ON ce.effect_id=o.create_effect
+        LEFT JOIN timeline_authority.file_effects de ON de.effect_id=o.delete_effect WHERE o.id=$1`,
+        [id, this.config.storageIdentity],
+      );
+      if (r.rows[0] && Number(r.rows[0].events_count) > 10000)
+        throw new ApplicationPgError('TIMEOUT');
+      return r.rows[0] ? Object.freeze(r.rows[0]) : null;
+    });
   }
   async resumeMutation(
     input: ResumePlan,

@@ -1,4 +1,37 @@
-# PostgreSQL integration readiness — M4-F
+# PostgreSQL integration readiness — M4-G
+
+## M4-G inactive domain fencing and media assessment
+
+Baseline `28c5c3483813f7f959dc45f11e30db291a40f6c6`. Existing WriteTx now also
+composes flashcard review/delete, Chat clear, and Community text create/edit/delete
+and desired reactions. All seven operations require the existing private fenced
+transaction/principal/timeline and keyed permanent receipts. Context-generating
+flashcard create/update, Chat send, image upload/replace/remove, registration/auth
+and destructive maintenance remain unsupported. No runtime provider is switched.
+
+The manager rejects unawaited/overlapping facade operations between SQL calls and
+the domain factory binds the exact real manager to its repository scope. Existing
+authority checks, A0/owner/receipt/resource order, whole-transaction rollback and
+unknown-COMMIT rules are retained. M3 repositories remain isolated test components;
+raw DB credentials/hostile code are outside cooperating facade guarantees.
+
+New media reconciliation is **PARTIAL: read-only assessment** of existing durable
+C2 object/effect/event evidence plus authority-bound PG references and explicitly
+synthetic retained-version observations. PENDING/UNKNOWN/INCONSISTENT never authorize
+actions; COMPLETE means only observed consistent evidence. Every result denies
+deletion and authority completion. No object dispatch, permit release, storage
+mutation, adoption, orphan reaping or PG/S3 atomicity is introduced.
+
+Exact write-path matrix/protocol/review:
+[POSTGRESQL_M4G_DOMAIN_MEDIA.md](POSTGRESQL_M4G_DOMAIN_MEDIA.md).
+Operational trust requirements:
+[POSTGRESQL_M4_TRUST_DECISION.md](POSTGRESQL_M4_TRUST_DECISION.md).
+Production high-water trust remains UNVERIFIED; INSTALL remains DISABLED.
+Detailed validation and Codex SELF-REVIEW, not external independent verification:
+`.release-validation/migration-m4-g/REPORT.md`. Application PG business traffic
+DISABLED; real data migrated NO; MongoDB removal/push/production release NOT authorized.
+
+## Historical M4-F assessment (scope at that checkpoint)
 
 ## M4-F inactive INSTALL assessment and quarantine native import
 
