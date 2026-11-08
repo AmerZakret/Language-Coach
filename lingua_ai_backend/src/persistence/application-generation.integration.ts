@@ -6,6 +6,10 @@ import { IsolatedAuthority } from './isolated-authority';
 import { M4B_OWNER } from './coordination-test-support';
 import { captureSealPlan } from './generation-contract';
 import {
+  inspectQuarantineInventory,
+  verifyQuarantineCandidate,
+} from './quarantine-import.test-support';
+import {
   CommitBoundaryProxy,
   startCoordinationWorker,
   stopCoordinationWorker,
@@ -19,6 +23,120 @@ describe('M4-E real isolated checkpoint and SEAL', () => {
   });
   afterEach(async () => {
     await f?.dispose();
+  });
+  test('SELF-REVIEW: quarantine inventory uses one real snapshot across concurrent table changes', async () => {
+    await f.appRoot.query(
+      "INSERT INTO lc_app.chat_barriers(id,user_id,target_language,revision) VALUES('444444444444444444444444',$1,'en',0)",
+      [M4B_OWNER],
+    );
+    const before = await inspectQuarantineInventory(f.appRoot);
+    const other = await f.appClient('admin');
+    let changed = false;
+    const interleaved = new Proxy(f.appRoot, {
+      get(target, key) {
+        if (key !== 'query') return Reflect.get(target, key) as unknown;
+        return async (sql: string, values?: unknown[]) => {
+          const result = await target.query(sql, values);
+          if (!changed && sql.includes('FROM lc_app.chat_barriers t')) {
+            changed = true;
+            await other.query('BEGIN');
+            await other.query('UPDATE lc_app.chat_barriers SET revision=1');
+            await other.query(
+              "UPDATE lc_app.users SET name='atomic-paired-change' WHERE id=$1",
+              [M4B_OWNER],
+            );
+            await other.query('COMMIT');
+          }
+          return result;
+        };
+      },
+    });
+    const observed = await inspectQuarantineInventory(interleaved);
+    expect(changed).toBe(true);
+    expect(observed).toEqual(before);
+    expect(await inspectQuarantineInventory(f.appRoot)).not.toEqual(before);
+  });
+  test('INSTALL assessment requires complete current witnessed SEAL and never authorizes adoption', async () => {
+    await f.allocateFixture();
+    const p = await f.coordinator.planSeal();
+    await expect(f.coordinator.assessInstall(p)).rejects.toBeDefined();
+    await f.coordinator.beginSeal(p);
+    await f.coordinator.applySeal(p);
+    await expect(f.coordinator.assessInstall(p)).rejects.toMatchObject({
+      code: 'RECOVERY_REQUIRED',
+    });
+    await f.coordinator.seal(p);
+    const before = await f.reader.snapshot();
+    const a = await f.coordinator.assessInstall(p);
+    expect(a).toMatchObject({
+      status: 'BLOCKED_EXTERNAL_TRUST',
+      installAuthorized: false,
+      importBindingAuthorized: false,
+      sealIntentId: p.intentId,
+    });
+    expect(Object.isFrozen(a.evidence)).toBe(true);
+    expect(await f.reader.snapshot()).toEqual(before);
+    expect(() => f.coordinator.install()).toThrow('INSTALL_ISOLATION_REQUIRED');
+    expect(() => f.coordinator.importGeneration()).toThrow(
+      'INSTALL_ISOLATION_REQUIRED',
+    );
+    await expect(
+      f.coordinator.assessInstall({ ...p, coordinatorId: randomUUID() }),
+    ).rejects.toBeDefined();
+  });
+  test('INSTALL assessment refuses unavailable independent checkpoint and changed source evidence', async () => {
+    await f.allocateFixture();
+    const p = await f.coordinator.planSeal();
+    await f.coordinator.seal(p);
+    const bad = new IsolatedHighWater(
+      f.w.config('reader', randomUUID()),
+      'synthetic-m4e-generation-tests',
+    );
+    const c = new IsolatedGenerationCoordinator(
+      f.authority('operator', undefined, bad),
+      f.application,
+      'synthetic-m4e-generation-tests',
+    );
+    await expect(c.assessInstall(p)).rejects.toMatchObject({
+      code: 'HIGH_WATER_REQUIRED',
+    });
+    await f.appRoot.query(
+      "UPDATE lc_app.users SET name='changed-sealed-inventory' WHERE id=$1",
+      [M4B_OWNER],
+    );
+    await expect(f.coordinator.assessInstall(p)).rejects.toMatchObject({
+      code: 'INCONSISTENT_EVIDENCE',
+    });
+  });
+  test('quarantine inventory includes immutable and schema evidence; active source cannot masquerade as candidate', async () => {
+    const a = await inspectQuarantineInventory(f.appRoot);
+    expect(a.tables.some((t) => t.name === 'lc_app.progress_resets')).toBe(
+      true,
+    );
+    expect(
+      a.tables.some((t) => t.name === 'lc_meta.generation_migrations'),
+    ).toBe(true);
+    await expect(
+      verifyQuarantineCandidate(
+        f.appRoot,
+        'lc_import_test_' + randomUUID().replaceAll('-', ''),
+        randomUUID(),
+        a,
+      ),
+    ).rejects.toMatchObject({ category: 'IDENTITY' });
+    await f.appRoot.query(
+      "UPDATE lc_app.users SET name='changed-synthetic-row' WHERE id=$1",
+      [M4B_OWNER],
+    );
+    const b = await inspectQuarantineInventory(f.appRoot);
+    expect(b.catalogSha256).toBe(a.catalogSha256);
+    expect(b.tables.find((t) => t.name === 'lc_app.users')?.sha256).not.toBe(
+      a.tables.find((t) => t.name === 'lc_app.users')?.sha256,
+    );
+    await f.appRoot.query('CREATE TABLE public.untrusted_import(id int)');
+    await expect(inspectQuarantineInventory(f.appRoot)).rejects.toMatchObject({
+      category: 'SCHEMA_MISMATCH',
+    });
   });
   test('actual independent checkpoint requires pinned floor, matching scope and exact authority state', async () => {
     const before = await f.reader.snapshot();

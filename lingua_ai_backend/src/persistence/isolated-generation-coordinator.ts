@@ -351,6 +351,35 @@ export class IsolatedGenerationCoordinator {
   install(): never {
     throw new IsolatedCoordinationError('INSTALL_ISOLATION_REQUIRED');
   }
+  /** Read-only prerequisites, never an INSTALL authorization or completion. */
+  async assessInstall(input: SealPlan) {
+    const p = captureSealPlan(input),
+      before = await this.current(p);
+    if (before.phase !== 'COMPLETE')
+      throw new IsolatedCoordinationError('RECOVERY_REQUIRED');
+    const evidence = await this.observeSeal(p),
+      after = await this.current(p);
+    if (
+      after.phase !== 'COMPLETE' ||
+      after.requestSha256 !== before.requestSha256
+    )
+      throw new IsolatedCoordinationError('INCONSISTENT_EVIDENCE');
+    return Object.freeze({
+      status: 'BLOCKED_EXTERNAL_TRUST' as const,
+      installAuthorized: false as const,
+      importBindingAuthorized: false as const,
+      sealIntentId: p.intentId,
+      sealRequestSha256: after.requestSha256,
+      sourceSchemaSha256: p.sourceSchemaSha256,
+      evidence: Object.freeze({ ...evidence }),
+      blockers: Object.freeze([
+        'PRODUCTION_HIGH_WATER_RETENTION_UNPROVED',
+        'OLD_ACTOR_PROCESS_CREDENTIAL_NETWORK_ISOLATION_UNPROVED',
+        'INSTALL_IMPORT_RECONCILE_INTENTS_NOT_IMPLEMENTED',
+        'EXTERNAL_OBJECT_VERSION_RECONCILIATION_UNPROVED',
+      ]),
+    });
+  }
   importGeneration(): never {
     throw new IsolatedCoordinationError('INSTALL_ISOLATION_REQUIRED');
   }

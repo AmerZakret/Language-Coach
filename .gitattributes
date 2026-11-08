@@ -12,6 +12,7 @@
 /lingua_ai_backend/migrations/coordination-generation/**/*.sql text eol=lf
 /lingua_ai_backend/migrations/coordination-generation/**/manifest.json text eol=lf
 /deployment/application-postgres/m4e-*.sh text eol=lf
+/deployment/application-postgres/m4f-*.sh text eol=lf
 /deployment/application-postgres/m4e-physical-hba.conf text eol=lf
 /deployment/application-postgres/m4b-authority-provision.sh text eol=lf
 /deployment/application-postgres/m4b-authority-entrypoint.sh text eol=lf

@@ -1,4 +1,39 @@
-# PostgreSQL integration readiness — M4-E
+# PostgreSQL integration readiness — M4-F
+
+## M4-F inactive INSTALL assessment and quarantine native import
+
+Baseline `d989c2c5c7e074e5175b410533443cb9c7a13e1e`. INSTALL and authority IMPORT
+binding remain **DEFERRED and unconditionally denied**. A new read-only assessment
+requires the exact completed/current witnessed SEAL and intact source evidence;
+its frozen result always denies INSTALL/import authorization. Independent
+production high-water retention and old-actor process/credential/network isolation
+remain **BLOCKED BY EXTERNAL TRUST**. App metadata and checksums do not prove them.
+
+The optional physical harness now rehearses native PostgreSQL transport of the
+synthetic sealed restored store into fresh quarantined candidate databases. It
+preserves original lineage/immutable evidence, verifies artifact provenance,
+native constraints, all-table counts/content and full reviewed catalog, tests real
+interrupted transaction rollback/restart, and denies runtime connections. This is
+**PARTIAL generation/store import: quarantine transport only**, never generation
+installation/adoption, store binding, conversion, reconciliation or OPEN.
+
+| Invariant | Status / evidence scope | Remaining activation blocker |
+| --- | --- | --- |
+| Highest generation/revision | Independent M4-E checkpoint plus pinned minimum; fresh real/physical tests | Retained production trust owner/quorum/restore authorization and maximum acknowledged history |
+| INSTALL prerequisites | Read-only exact complete witnessed SEAL assessment; all mutators denied | External isolation proof plus reviewed durable INSTALL intent/SQL/recovery |
+| Native store transport | Quarantined synthetic pg_dump/transactional restore, strict catalog/content verification | No authority IMPORT binding, M2 converter, production artifact authorization or promotion |
+| Restore/recovery | Actual older app/authority copies; unchanged source lineage; SEAL restart and quarantine rollback/replay | INSTALL-specific lost-response, ownership transfer and promotion not implemented |
+| Concurrent workers/writers | Existing real separate-process CLOSE/OPEN/SEAL fences; same-run import worker refusal | Global fleet fencing and all runtime adapters unproved |
+| Domain/media | Existing me/profile/completion/reset subset; all M3 repositories inventoried | Flashcards/Community/Chat/catalog/auth/maintenance providers and durable external-effect/version reconciliation |
+
+No applied migration bytes, active providers, Mongo authority logic, deployment
+configuration or application traffic mode change. Full protocol/trust/failure
+model: [POSTGRESQL_M4F_INSTALL_IMPORT.md](POSTGRESQL_M4F_INSTALL_IMPORT.md).
+Current evidence and deliberate **SELF-REVIEW**, not independent external review:
+`.release-validation/migration-m4-f/REPORT.md`. Application PG traffic DISABLED;
+real data migrated NO; MongoDB removal, push and production release NOT authorized.
+
+## Historical M4-E assessment (scope at that checkpoint)
 
 ## M4-E inactive witnessed SEAL and physical restore safety
 

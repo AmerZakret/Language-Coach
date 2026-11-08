@@ -1,12 +1,13 @@
-param([string]$RunId=([guid]::NewGuid().ToString()))
+param([string]$RunId=([guid]::NewGuid().ToString()),[switch]$WithQuarantineImport)
 $ErrorActionPreference='Stop'
 if($RunId -cnotmatch '^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$'){throw 'Invalid physical run identity'}
 $m4Root=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
-$m4Evidence=[IO.Path]::GetFullPath((Join-Path $m4Root ".release-validation/migration-m4-e/physical-$RunId"))
-$m4EvidenceRoot=[IO.Path]::GetFullPath((Join-Path $m4Root '.release-validation/migration-m4-e'))+[IO.Path]::DirectorySeparatorChar
+$m4Phase=if($WithQuarantineImport){'migration-m4-f'}else{'migration-m4-e'}
+$m4Evidence=[IO.Path]::GetFullPath((Join-Path $m4Root ".release-validation/$m4Phase/physical-$RunId"))
+$m4EvidenceRoot=[IO.Path]::GetFullPath((Join-Path $m4Root ".release-validation/$m4Phase"))+[IO.Path]::DirectorySeparatorChar
 if(-not $m4Evidence.StartsWith($m4EvidenceRoot,[StringComparison]::OrdinalIgnoreCase) -or (Test-Path -LiteralPath $m4Evidence)){throw 'Unsafe or retained evidence directory'}
 $null=New-Item -ItemType Directory -Path $m4Evidence
-$m4Project='language-coach-m4-e-physical-'+$RunId.Replace('-','').Substring(0,12)
+$m4Project=if($WithQuarantineImport){'language-coach-m4-f-physical-'+$RunId.Replace('-','').Substring(0,12)}else{'language-coach-m4-e-physical-'+$RunId.Replace('-','').Substring(0,12)}
 $m4Compose=@('compose','--project-name',$m4Project,'--env-file','deployment/application-postgres/.env.example')
 foreach($m4File in @('compose.json','compose.community.json','compose.coordination.json','compose.intents.json','compose.resume.json','compose.recovery.json','compose.generation.json','compose.physical.json')){$m4Compose+=@('-f',"deployment/application-postgres/$m4File")}
 $m4Volumes=[Collections.Generic.List[string]]::new();$m4Containers=[Collections.Generic.List[string]]::new()
@@ -32,6 +33,7 @@ try{
   $m4Name="$m4Project-$m4Service-1";$m4Inspect=& docker --context desktop-linux inspect $m4Name|ConvertFrom-Json;$m4Expected=if($m4Service -eq 'app-postgres'){"${m4Project}_app-data"}elseif($m4Service -eq 'authority-postgres'){"${m4Project}_m4b-authority-data"}else{"${m4Project}_m4e-witness-data"};$m4Mount=@($m4Inspect.Mounts|Where-Object{$_.Destination -eq '/var/lib/postgresql/data'});if($m4Inspect.Config.Labels.'com.docker.compose.project' -ne $m4Project -or $m4Mount.Count -ne 1 -or $m4Mount[0].Name -ne $m4Expected){throw 'Unsafe physical source storage'};$m4Inspect|ConvertTo-Json -Depth 20|Set-Content (Join-Path $m4Evidence "$m4Service-source.json") -Encoding utf8
  }
  $m4Probe="$m4Project-probe";$m4Args=@('--context','desktop-linux')+$m4Compose+@('run','--rm','--no-deps','--name',$m4Probe,'-v',"${m4Evidence}:/evidence",'tests','node','-r','/opt/m3a/node_modules/ts-node/register/transpile-only','/workspace/lingua_ai_backend/src/persistence/generation-physical.test-support.ts',$RunId)
+ if($WithQuarantineImport){$m4Args+='m4f-quarantine'}
  $m4Process=Start-Process -FilePath (Get-Command docker).Source -ArgumentList $m4Args -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $m4Evidence 'probe.stdout.log') -RedirectStandardError (Join-Path $m4Evidence 'probe.stderr.log');$null=$m4Process.Handle
  $m4Ready=Wait-M4File 'backup-ready.json'
  $m4Backups=@{};foreach($m4Store in @('application','authority')){
@@ -61,6 +63,26 @@ try{
   $m4Deadline=[DateTime]::UtcNow.AddSeconds(30);do{$null=& docker --context desktop-linux exec $m4Source pg_isready -U $m4User -d $m4Database;if($LASTEXITCODE -eq 0){break};if([DateTime]::UtcNow -gt $m4Deadline){throw 'Independent server readiness failed'};Start-Sleep -Milliseconds 50}while($true)
  }
  Signal-M4File 'restart-done.json'
+ if($WithQuarantineImport){
+  $m4Import=Wait-M4File 'import-ready.json' 90
+  if($m4Import.source -ne $m4Ready.appName -or $m4Import.assessment.installAuthorized -ne $false -or $m4Import.assessment.status -ne 'BLOCKED_EXTERNAL_TRUST'){throw 'Missing completed-SEAL quarantine assessment'}
+  $m4Import | ConvertTo-Json -Depth 20 | Set-Content -LiteralPath (Join-Path $m4Evidence 'import-intent.json') -Encoding utf8
+  Assert-M4Container $m4Restore 'restored-application'
+  Invoke-M4Docker @('cp',(Join-Path $m4Root 'deployment/application-postgres/m4f-quarantine-import.sh'),"${m4Restore}:/tmp/m4f-quarantine-import.sh") 'import-copy-helper.log'
+  Invoke-M4Docker @('exec',$m4Restore,'/bin/bash','/tmp/m4f-quarantine-import.sh',$RunId,$m4Ready.appName) 'quarantine-import.log'
+  Invoke-M4Docker @('cp',"${m4Restore}:/tmp/m4f-import-result.json",(Join-Path $m4Evidence 'import-transport.json')) 'import-copy-result.log'
+  $m4Transport=Get-Content -LiteralPath (Join-Path $m4Evidence 'import-transport.json') -Raw | ConvertFrom-Json
+  if($m4Transport.runId -ne $RunId -or $m4Transport.source -ne $m4Ready.appName -or $m4Transport.artifactPath -cnotmatch '^/tmp/m4f-import-[a-zA-Z0-9]{8}/candidate\.sql$' -or $m4Transport.producerManifestPath -ne ($m4Transport.artifactPath.Replace('candidate.sql','producer.sha256'))){throw 'Invalid quarantine artifact provenance'}
+  Invoke-M4Docker @('cp',"${m4Restore}:$($m4Transport.artifactPath)",(Join-Path $m4Evidence 'native-candidate.sql')) 'import-retain-artifact.log'
+  Invoke-M4Docker @('cp',"${m4Restore}:$($m4Transport.producerManifestPath)",(Join-Path $m4Evidence 'producer.sha256')) 'import-retain-manifest.log'
+  if((Get-FileHash -LiteralPath (Join-Path $m4Evidence 'native-candidate.sql') -Algorithm SHA256).Hash.ToLowerInvariant() -ne $m4Transport.dumpSha256){throw 'Quarantine artifact transport mismatch'}
+  $m4DuplicateLog=Join-Path $m4Evidence 'duplicate-worker.log'
+  $ErrorActionPreference='Continue'
+  & docker --context desktop-linux exec $m4Restore /bin/bash /tmp/m4f-quarantine-import.sh $RunId $m4Ready.appName 2>&1 | Out-File -LiteralPath $m4DuplicateLog -Encoding utf8
+  $ErrorActionPreference='Stop'
+  if($LASTEXITCODE -eq 0 -or -not(Select-String -LiteralPath $m4DuplicateLog -SimpleMatch 'File exists' -Quiet)){throw 'Duplicate import worker did not refuse retained ownership'}
+  Copy-Item -LiteralPath (Join-Path $m4Evidence 'import-transport.json') -Destination (Join-Path $m4Evidence 'import-done.json')
+ }
  $m4Result=Wait-M4File 'result.json' 90;if(-not$m4Process.WaitForExit(15000) -or $m4Process.ExitCode -ne 0 -or -not$m4Result.accepted){throw 'Physical restore acceptance failed'}
  @{runId=$RunId;project=$m4Project;accepted=$true;newVolumes=@($m4Volumes);applicationManifestSha256=(Get-FileHash -LiteralPath (Join-Path $m4Evidence 'application-backup-manifest.json') -Algorithm SHA256).Hash.ToLowerInvariant();authorityManifestSha256=(Get-FileHash -LiteralPath (Join-Path $m4Evidence 'authority-backup-manifest.json') -Algorithm SHA256).Hash.ToLowerInvariant();result=$m4Result}|ConvertTo-Json -Depth 15|Set-Content (Join-Path $m4Evidence 'host-result.json') -Encoding utf8
  Write-Output "M4E_PHYSICAL_PASS $RunId $m4Evidence"
