@@ -1,4 +1,30 @@
-# PostgreSQL integration readiness — M4-G
+# PostgreSQL integration readiness — M4-H
+
+## M4-H inactive token-bound service and synthetic provider adapters
+
+Baseline `00dab9c8fc7ef526e13cca0f9f74db5a18c6b9ee`. Overall **PARTIAL**.
+Explicit synthetic configuration pins timeline/generation; each command verifies
+HS256 JWT/expiry/subject, reloads the principal and uses existing owner-bound M4
+WriteTx. Profile, completion/reset/recovery, Flashcards, Chat and Community text/
+reactions now have a token-bound inactive facade. Flashcard create/update and Chat
+send use pure synthetic generation only. Real provider work remains deferred.
+
+Media gains authenticated owner-scoped observation of the retained C2 journal,
+exact authority/app binding and existing PG reference/version assessment. Durable
+pending/unknown evidence is preserved across adapter reconstruction; every result
+denies deletion and authority completion. Upload/delete dispatch stays disabled.
+No real media object or external inference is accessed; no distributed atomicity
+or production cutover safety is claimed.
+
+Complete 23-boundary request/write/effect matrix, adapter contracts, scope labels
+and deployment trust checklist: [POSTGRESQL_M4H_ADAPTERS.md](POSTGRESQL_M4H_ADAPTERS.md).
+Detailed evidence, failures/corrections and self-review (not independent review):
+`.release-validation/migration-m4-h/REPORT.md`. Production high-water trust remains
+UNVERIFIED; INSTALL and PG business traffic remain DISABLED. No active Mongo
+behavior, runtime provider or HTTP routing changes. Real data migrated NO;
+MongoDB removal, push and production release remain unauthorized.
+
+## Historical M4-G assessment
 
 ## M4-G inactive domain fencing and media assessment
 
