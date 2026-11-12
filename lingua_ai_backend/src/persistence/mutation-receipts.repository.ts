@@ -195,6 +195,15 @@ export class PgMutationReceiptsRepository<
     });
     const hash = input.requestHash,
       payload = JSON.stringify(mapPayloadJson(input.result));
+    // pg decodes both JSON null and SQL NULL to JS null. Preserve the explicit
+    // result presence so row mapping does not reject a completed null result.
+    const metadata = JSON.stringify({
+      v: 1,
+      absent: [],
+      null: payload === 'null' ? ['result'] : [],
+      bsonTypes: {},
+      defaultProjection: [],
+    });
     if (typeof hash !== 'string' || !/^[0-9a-f]{64}$/.test(hash))
       return invalid();
     await repositoryQuery(
@@ -206,8 +215,8 @@ export class PgMutationReceiptsRepository<
     const result = await repositoryQuery<Record<string, unknown>>(
       this.scope,
       tx,
-      `INSERT INTO lc_app.mutation_receipts(id,user_id,operation_type,operation_id,request_hash,data_timeline_id,result)
-       VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING *`,
+      `INSERT INTO lc_app.mutation_receipts(id,user_id,operation_type,operation_id,request_hash,data_timeline_id,result,legacy_meta)
+       VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`,
       [
         nextChatId(),
         owner,
@@ -216,6 +225,7 @@ export class PgMutationReceiptsRepository<
         hash,
         admission.dataTimelineId,
         payload,
+        metadata,
       ],
     );
     return this.row(result.rows[0]);

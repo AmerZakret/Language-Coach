@@ -42,7 +42,8 @@ describe('synthetic actual Mongo Community contract', () => {
     posts: Model<CommunityPostDocument>,
     users: Model<User>,
     receipts: Model<MutationReceipt>,
-    service: CommunityService;
+    service: CommunityService,
+    mutations: MutationReceipts;
   let stores = 0;
   const mediaTrace: { kind: string; url: string }[] = [];
   const corpus: Record<string, unknown> = {
@@ -108,10 +109,14 @@ describe('synthetic actual Mongo Community contract', () => {
         return Promise.resolve();
       },
     };
+    mutations = new MutationReceipts(
+      receipts,
+      timeline as unknown as MutationTimeline,
+    );
     service = new CommunityService(
       posts,
       users,
-      new MutationReceipts(receipts, timeline as unknown as MutationTimeline),
+      mutations,
       media as unknown as CommunityImageStorage,
     );
     await users.create(
@@ -347,5 +352,32 @@ describe('synthetic actual Mongo Community contract', () => {
     const after = !!(await posts.exists({ imageUrl: url }));
     corpus.referenceStates = [before, shared, after];
     expect(corpus.referenceStates).toEqual([true, true, false]);
+  });
+  it('M5: actual Mongo receipts persist and replay an explicit null result once', async () => {
+    const key = 'm5-json-null-result';
+    let calls = 0;
+    const execute = () =>
+      mutations.execute(
+        COMMUNITY_OWNER,
+        key,
+        'community-delete',
+        { id: 'ffffffffffffffffffffffff', expectedRevision: 0 },
+        () => {
+          calls++;
+          return Promise.resolve(null);
+        },
+      );
+    expect(await execute()).toBeNull();
+    expect(await execute()).toBeNull();
+    expect(calls).toBe(1);
+    const stored = await receipts
+      .findOne({
+        userId: COMMUNITY_OWNER,
+        operationType: 'community-delete',
+        operationId: key,
+      })
+      .lean();
+    expect(stored).toHaveProperty('result', null);
+    expect(stored?.dataTimelineId).toBe(COMMUNITY_TIMELINE);
   });
 });

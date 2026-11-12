@@ -17,7 +17,10 @@ import { encodePayloadText } from './pg-row-mapping';
 import { nextChatId } from './chat-mapping';
 import { SyntheticCommunityMedia } from './community-media';
 import { createDisposableCommunityReferenceReader } from './community-references.repository';
-import { type MutationTestAdmission } from './mutation-receipts.repository';
+import {
+  mutationRequestHash,
+  type MutationTestAdmission,
+} from './mutation-receipts.repository';
 import {
   COMMUNITY_NOW,
   COMMUNITY_OWNER,
@@ -319,6 +322,60 @@ afterAll(async () => {
 
 describe('inactive Community repositories on real PostgreSQL', () => {
   jest.setTimeout(60000);
+  it('M5: preserves a completed JSON-null result through storage and keyed replay', async () => {
+    const r = repositories();
+    const key = 'm5-json-null-result';
+    const command = {
+      type: 'community-delete' as const,
+      id: 'ffffffffffffffffffffffff',
+      expectedRevision: 0,
+    };
+    const inserted = await r.transactions.run((tx) =>
+      r.receipts.insertComplete(tx, COMMUNITY_OWNER, {
+        operationType: command.type,
+        operationId: key,
+        requestHash: mutationRequestHash({
+          id: command.id,
+          expectedRevision: command.expectedRevision,
+        }),
+        dataTimelineId: COMMUNITY_TIMELINE,
+        result: null,
+      }),
+    );
+    expect(inserted.result).toBeNull();
+    expect(
+      (await receipt(r, COMMUNITY_OWNER, command.type, key))?.result,
+    ).toBeNull();
+    // Replay returns the original frozen result before looking up the deleted post.
+    expect(await mutate(r, COMMUNITY_OWNER, command, key)).toBeNull();
+    const stored = await admin.query<{
+      sql_null: boolean;
+      json_null: boolean;
+    }>(
+      `SELECT result IS NULL AS sql_null,result='null'::jsonb AS json_null
+       FROM lc_app.mutation_receipts WHERE user_id=$1 AND operation_type=$2 AND operation_id=$3`,
+      [COMMUNITY_OWNER, command.type, key],
+    );
+    expect(stored.rows).toEqual([{ sql_null: false, json_null: true }]);
+  });
+  it('M5: missing receipt result cannot become a completed JSON-null result', async () => {
+    const r = repositories();
+    const key = 'm5-missing-result';
+    await expect(
+      r.transactions.run((tx) =>
+        r.receipts.insertComplete(tx, COMMUNITY_OWNER, {
+          operationType: 'community-delete',
+          operationId: key,
+          requestHash: '0'.repeat(64),
+          dataTimelineId: COMMUNITY_TIMELINE,
+          result: undefined,
+        }),
+      ),
+    ).rejects.toMatchObject({ category: 'CHECK' });
+    expect(
+      await receipt(r, COMMUNITY_OWNER, 'community-delete', key),
+    ).toBeNull();
+  });
   it('matches actual Mongo CRUD, member sets/counts, frozen replay and synthetic media metadata', async () => {
     const r = repositories();
     const result = await communityContract({
