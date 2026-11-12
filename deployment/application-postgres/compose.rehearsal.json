@@ -1,0 +1,16 @@
+{
+  "services": {
+    "tests": {
+      "volumes": [
+        "./jest.rehearsal.config.cjs:/workspace/deployment/application-postgres/jest.rehearsal.config.cjs:ro"
+      ],
+      "command": [
+        "node",
+        "/opt/m3a/node_modules/jest/bin/jest.js",
+        "--runInBand",
+        "--config",
+        "/workspace/deployment/application-postgres/jest.rehearsal.config.cjs"
+      ]
+    }
+  }
+}
