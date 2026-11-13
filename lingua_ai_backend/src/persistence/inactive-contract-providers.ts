@@ -1,0 +1,360 @@
+// Inactive composition only. Never register these providers in application modules.
+import { AsyncLocalStorage } from 'node:async_hooks';
+import {
+  BadRequestException,
+  ForbiddenException,
+  HttpException,
+  NotFoundException,
+  ServiceUnavailableException,
+  UnauthorizedException,
+  type Provider,
+} from '@nestjs/common';
+import type { Request, Response, NextFunction } from 'express';
+import { AuthService } from '../auth/auth.service';
+import { UsersService } from '../users/users.service';
+import { ProgressService } from '../progress/progress.service';
+import { CommunityService } from '../community/community.service';
+import { MutationPersistenceError } from './mutation-receipts.repository';
+import type { TextCommunityMutation } from './isolated-domain-repositories';
+import {
+  mutationProtocol,
+  type TimelineHeaders,
+} from '../compatibility/protocol-validation';
+import { ServerTimelineError } from '../operations/mutation-timeline';
+import { ApplicationDatabase } from './application-database';
+import { IsolatedAuthority } from './isolated-authority';
+import { createIsolatedServiceAdapters } from './isolated-service-adapters';
+import { ProgressPersistenceError } from './progress.repositories';
+import { ApplicationPgError } from './pg-errors';
+import type { CoordinationProfile } from './resume-migrations';
+
+interface RequestBinding {
+  readonly bearer: string;
+  readonly headers: TimelineHeaders;
+  active: boolean;
+}
+export function createInactiveContractProviders(
+  database: ApplicationDatabase,
+  authority: IsolatedAuthority,
+  key: string,
+  pin: {
+    confirmation: 'synthetic-m4h-tests';
+    dataTimelineId: string;
+    generation: string;
+  },
+  profile: CoordinationProfile = 'm4b',
+) {
+  const commands = createIsolatedServiceAdapters(
+    database,
+    authority,
+    key,
+    pin,
+    profile,
+  );
+  const timeline = pin.dataTimelineId; // capture before caller can mutate configuration
+  const context = new AsyncLocalStorage<RequestBinding>();
+  const unsupported = (): never => {
+    throw new ServiceUnavailableException({
+      code: 'PG_OPERATION_UNSUPPORTED',
+      message: 'Operation is unavailable in this inactive adapter.',
+    });
+  };
+  const current = () => {
+    const binding = context.getStore();
+    if (!binding?.active)
+      throw new UnauthorizedException('User not found or session invalid');
+    return binding;
+  };
+  async function boundary<T>(
+    work: () => Promise<T>,
+    lessonId?: string,
+    operation = '',
+  ): Promise<T> {
+    try {
+      return await work();
+    } catch (e) {
+      if (e instanceof HttpException) throw e;
+      if (e instanceof ProgressPersistenceError) {
+        const messages: Record<string, string> = {
+          MISSING_PROGRESS_EPOCH:
+            operation === 'reset'
+              ? 'A valid expected epoch is required'
+              : 'A valid progress epoch is required',
+          INVALID_PROGRESS_EPOCH:
+            operation === 'reset'
+              ? 'A valid expected epoch is required'
+              : 'A valid progress epoch is required',
+          INVALID_OPERATION_ID: 'A valid X-Idempotency-Key is required',
+          STALE_PROGRESS_EPOCH: 'Progress was reset; this work is obsolete',
+          STALE_RESET_EPOCH: 'Progress was reset; this work is obsolete',
+          FUTURE_PROGRESS_EPOCH: 'Progress epoch is ahead of the server',
+          FUTURE_RESET_EPOCH: 'Progress epoch is ahead of the server',
+          RESET_IDEMPOTENCY_CONFLICT:
+            'Idempotency key was used for a different request',
+          RESET_NOT_COMMITTED: 'No committed reset receipt found',
+        };
+        if (e.code === 'LESSON_NOT_FOUND')
+          throw new NotFoundException(`Lesson with ID ${lessonId} not found`);
+        if (e.code === 'AUTHENTICATED_USER_NOT_FOUND')
+          throw new NotFoundException('Authenticated user not found');
+        if (
+          e.code === 'SERVER_TIMELINE_CHANGED' ||
+          e.code === 'RECEIPT_TIMELINE_UNVERIFIED'
+        )
+          throw new ServerTimelineError(e.code);
+        if (messages[e.code])
+          throw new HttpException(
+            { code: e.code, message: messages[e.code] },
+            e.status,
+          );
+      }
+      if (e instanceof MutationPersistenceError) {
+        if (e.code === 'INVALID_POST_ID')
+          throw new BadRequestException('Invalid post ID');
+        if (e.code === 'COMMUNITY_POST_NOT_FOUND')
+          throw new NotFoundException('Community post not found');
+        if (e.code === 'COMMUNITY_POST_FORBIDDEN')
+          throw new ForbiddenException("Cannot mutate another user's post");
+        if (
+          e.code === 'SERVER_TIMELINE_CHANGED' ||
+          e.code === 'RECEIPT_TIMELINE_UNVERIFIED'
+        )
+          throw new ServerTimelineError(e.code);
+        const messages: Record<string, string> = {
+          INVALID_OPERATION_ID: 'A valid X-Idempotency-Key is required',
+          IDEMPOTENCY_CONFLICT: 'Operation key payload changed',
+          INVALID_RESOURCE_REVISION: 'Expected revision is required',
+          STALE_RESOURCE_REVISION:
+            operation === 'community-delete'
+              ? 'Post changed. Refresh before deleting.'
+              : 'Post changed. Refresh before editing.',
+        };
+        if (e.code === 'POST_CONTENT_REQUIRED')
+          throw new BadRequestException(
+            operation === 'community-create'
+              ? 'Post must contain either text or an image'
+              : 'Post cannot be empty',
+          );
+        if (e.code === 'MEDIA_INTEGRATION_REQUIRED') return unsupported();
+        if (messages[e.code])
+          throw new HttpException(
+            { code: e.code, message: messages[e.code] },
+            e.status,
+          );
+      }
+      // An unknown COMMIT is never translated to a successful domain result.
+      if (e instanceof ApplicationPgError)
+        throw new ServiceUnavailableException({
+          code:
+            e.category === 'UNKNOWN_COMMIT'
+              ? 'PG_OUTCOME_UNKNOWN'
+              : 'BACKEND_NOT_READY',
+          message: 'Backend is temporarily unavailable.',
+        });
+      throw new ServiceUnavailableException({
+        code: 'BACKEND_NOT_READY',
+        message: 'Backend is temporarily unavailable.',
+      });
+    }
+  }
+  async function bound(id: string, mutation = false) {
+    const b = current();
+    const user = await boundary(() => commands.me(b.bearer));
+    if (typeof id !== 'string' || user.id !== id.toLowerCase())
+      throw new ForbiddenException();
+    // Recheck lifetime after asynchronous admission, before issuing another command.
+    if (!b.active)
+      throw new UnauthorizedException('User not found or session invalid');
+    if (mutation) {
+      mutationProtocol(b.headers, 'ENFORCE_MUTATIONS', 'synthetic-m6b');
+      if (b.headers['x-data-timeline'] === undefined)
+        throw new ServerTimelineError('SERVER_TIMELINE_REQUIRED');
+      if (b.headers['x-data-timeline'] !== timeline)
+        throw new ServerTimelineError('SERVER_TIMELINE_CHANGED');
+    }
+    return { bearer: b.bearer, user };
+  }
+  const users = Object.freeze({
+    findById: async (id: string) => {
+      const { user } = await bound(id);
+      // Existing JwtStrategy and serializeUser consume _id.toString(); no hash escapes.
+      return Object.freeze({ ...user, _id: user.id });
+    },
+    updateProfile: async (
+      id: string,
+      name?: string,
+      targetLanguage?: string,
+    ) => {
+      const { bearer } = await bound(id, true);
+      if (
+        name !== undefined &&
+        (typeof name !== 'string' || !name.length || name.length > 100)
+      )
+        throw new BadRequestException('Invalid profile name');
+      const user = await boundary(() =>
+        commands.updateProfile(bearer, { name, targetLanguage }),
+      );
+      return Object.freeze({ ...user, _id: user.id });
+    },
+    findByEmail: unsupported,
+    create: unsupported,
+  });
+  const progresses = Object.freeze({
+    completeLesson: async (
+      id: string,
+      lessonId: string,
+      score: number,
+      progressEpoch: number,
+    ) => {
+      const { bearer } = await bound(id, true);
+      return boundary(
+        () =>
+          commands.completeLesson(bearer, { lessonId, score, progressEpoch }),
+        lessonId,
+      );
+    },
+    resetProgress: async (
+      id: string,
+      expectedEpoch: number,
+      operationId: string,
+    ) => {
+      const { bearer } = await bound(id, true);
+      return boundary(
+        () => commands.resetProgress(bearer, expectedEpoch, operationId),
+        undefined,
+        'reset',
+      );
+    },
+    getResetReceipt: async (
+      id: string,
+      expectedEpoch: number,
+      operationId: string,
+    ) => {
+      const { bearer } = await bound(id, true);
+      return boundary(
+        () => commands.getResetReceipt(bearer, expectedEpoch, operationId),
+        undefined,
+        'reset',
+      );
+    },
+    // A snapshot cannot be implemented with the facade's READ COMMITTED WriteTx.
+    getUserProgress: unsupported,
+  });
+  async function community(
+    id: string,
+    command: TextCommunityMutation,
+    operationId: string | undefined,
+  ) {
+    const { bearer } = await bound(id, true);
+    return boundary(
+      () => commands.community(bearer, command, operationId as string),
+      undefined,
+      command.type,
+    );
+  }
+  const posts = Object.freeze({
+    create: (
+      id: string,
+      _name: string,
+      learningLanguage: string,
+      text?: string,
+      image?: Express.Multer.File,
+      operationId?: string,
+    ) => {
+      if (image) return unsupported();
+      if (!text)
+        throw new BadRequestException(
+          'Post must contain either text or an image',
+        );
+      return community(
+        id,
+        { type: 'community-create', learningLanguage, text },
+        operationId,
+      );
+    },
+    update: (
+      postId: string,
+      id: string,
+      text: string | undefined,
+      removeImage: boolean,
+      image?: Express.Multer.File,
+      operationId?: string,
+      expectedRevision?: number,
+    ) => {
+      if (image || removeImage || text === undefined) return unsupported();
+      return community(
+        id,
+        {
+          type: 'community-update',
+          id: postId,
+          text,
+          expectedRevision: expectedRevision as number,
+        },
+        operationId,
+      );
+    },
+    delete: (
+      postId: string,
+      id: string,
+      operationId: string,
+      expectedRevision?: number,
+    ) =>
+      community(
+        id,
+        {
+          type: 'community-delete',
+          id: postId,
+          expectedRevision: expectedRevision as number,
+        },
+        operationId,
+      ),
+    setLike: (
+      postId: string,
+      id: string,
+      liked: boolean,
+      operationId: string,
+    ) =>
+      community(
+        id,
+        { type: 'community-reaction', id: postId, liked },
+        operationId,
+      ),
+    findAll: unsupported,
+  });
+  const providers: Provider[] = [
+    { provide: UsersService, useValue: users },
+    { provide: ProgressService, useValue: progresses },
+    { provide: CommunityService, useValue: posts },
+    {
+      provide: AuthService,
+      useValue: Object.freeze({
+        login: unsupported,
+        register: unsupported,
+        guest: unsupported,
+      }),
+    },
+  ];
+  return Object.freeze({
+    providers,
+    middleware: (req: Request, res: Response, next: NextFunction) => {
+      const b: RequestBinding = {
+        bearer:
+          typeof req.headers.authorization === 'string'
+            ? req.headers.authorization
+            : '',
+        headers: Object.freeze({
+          'x-client-protocol': req.headers['x-client-protocol'],
+          'x-data-timeline': req.headers['x-data-timeline'],
+        }),
+        active: true,
+      };
+      res.once('finish', () => {
+        b.active = false;
+      });
+      res.once('close', () => {
+        b.active = false;
+      });
+      context.run(b, next);
+    },
+  });
+}
