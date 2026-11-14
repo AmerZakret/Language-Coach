@@ -66,11 +66,12 @@ async function run(request: Request) {
   try {
     if (request.action === 'writer') {
       const r = createIsolatedWriteRepositories(
-          db,
-          authority,
-          'synthetic-m4b-tests',
-        ),
-        admission = await r.transactions.admit(request.owner);
+        db,
+        authority,
+        'synthetic-m4b-tests',
+      );
+      process.send?.({ event: 'READY' });
+      const admission = await r.transactions.admit(request.owner);
       await r.transactions.run(admission, async (tx) => {
         await r.profile(tx, { name: request.name ?? 'worker' });
         process.send?.({ event: 'HELD' });

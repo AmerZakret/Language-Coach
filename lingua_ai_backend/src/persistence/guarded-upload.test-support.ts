@@ -29,6 +29,16 @@ const fail = (code: string): never => {
 };
 const format = 'LC-M6B-SYNTHETIC-UPLOAD-1';
 const fileStores = new WeakSet<object>();
+// A file fsync alone does not persist its newly created directory entry. This
+// local Linux/Docker fixture refuses a filesystem that cannot acknowledge both.
+function syncDirectory(directory: string) {
+  const fd = openSync(directory, 'r');
+  try {
+    fsyncSync(fd);
+  } finally {
+    closeSync(fd);
+  }
+}
 export const isSyntheticUploadFiles = (
   value: unknown,
 ): value is SyntheticUploadFiles =>
@@ -46,6 +56,14 @@ export class SyntheticUploadFiles {
       flag: 'wx',
       mode: 0o600,
     });
+    const marker = openSync(join(root, '.synthetic-format'), 'r');
+    try {
+      fsyncSync(marker);
+    } finally {
+      closeSync(marker);
+    }
+    syncDirectory(root);
+    syncDirectory(p);
     return new SyntheticUploadFiles(root);
   }
   constructor(readonly root: string) {
@@ -128,6 +146,7 @@ export class SyntheticUploadFiles {
       } finally {
         closeSync(fd);
       }
+      syncDirectory(this.root);
     }
     return this.observe(id);
   }

@@ -2,6 +2,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   HttpException,
   NotFoundException,
@@ -33,6 +34,16 @@ import { createIsolatedServiceAdapters } from './isolated-service-adapters';
 import { ProgressPersistenceError } from './progress.repositories';
 import { ApplicationPgError } from './pg-errors';
 import type { CoordinationProfile } from './resume-migrations';
+import {
+  FlashcardPersistenceError,
+  operationKey,
+} from './flashcard-operations.repository';
+import { maxLength } from 'class-validator';
+import type {
+  FlashcardMutation,
+  NewFlashcard,
+} from './flashcards.repositories';
+import { dataProperties } from './domain-row-mapping';
 
 interface RequestBinding {
   readonly bearer: string;
@@ -51,6 +62,7 @@ export function createInactiveContractProviders(
   },
   profile: CoordinationProfile = 'm4b',
   metadata?: ApplicationDatabase,
+  simulation?: 'synthetic-m6d-inference-only',
 ) {
   const commands = createIsolatedServiceAdapters(
     database,
@@ -158,6 +170,48 @@ export function createInactiveContractProviders(
             e.status,
           );
       }
+      if (e instanceof FlashcardPersistenceError) {
+        if (
+          e.code === 'SERVER_TIMELINE_CHANGED' ||
+          e.code === 'RECEIPT_TIMELINE_UNVERIFIED'
+        )
+          throw new ServerTimelineError(e.code);
+        if (e.code === 'INVALID_OPERATION_ID')
+          throw new BadRequestException('Invalid X-Idempotency-Key');
+        if (e.code === 'IDEMPOTENCY_CONFLICT')
+          throw new ConflictException(
+            'Idempotency key was used for a different request',
+          );
+        if (e.code === 'FLASHCARD_NOT_FOUND')
+          throw new NotFoundException('Flashcard not found');
+        if (e.code === 'FLASHCARD_OWNER_CHANGED')
+          throw new ForbiddenException(
+            'Access denied: Flashcard owner changed',
+          );
+        if (e.code === 'FLASHCARD_FORBIDDEN') {
+          const action =
+            operation === 'delete-flashcard'
+              ? 'delete'
+              : operation === 'review-flashcard'
+                ? 'review'
+                : 'edit';
+          throw new ForbiddenException(
+            `Access denied: Cannot ${action} another user's flashcards`,
+          );
+        }
+        const messages: Record<string, string> = {
+          INVALID_OPERATION_ID: 'Invalid X-Idempotency-Key',
+          IDEMPOTENCY_CONFLICT:
+            'Idempotency key was used for a different request',
+          FLASHCARD_NOT_FOUND: 'Flashcard not found',
+          FLASHCARD_FORBIDDEN: 'Access denied',
+          FLASHCARD_OWNER_CHANGED: 'Access denied: Flashcard owner changed',
+        };
+        throw new HttpException(
+          messages[e.code] ?? 'Flashcard operation refused',
+          e.status,
+        );
+      }
       // An unknown COMMIT is never translated to a successful domain result.
       if (e instanceof ApplicationPgError)
         throw new ServiceUnavailableException({
@@ -204,7 +258,7 @@ export function createInactiveContractProviders(
       const { bearer } = await bound(id, true);
       if (
         name !== undefined &&
-        (typeof name !== 'string' || !name.length || name.length > 100)
+        (typeof name !== 'string' || !name.length || !maxLength(name, 100))
       )
         throw new BadRequestException('Invalid profile name');
       const user = await boundary(() =>
@@ -410,7 +464,82 @@ export function createInactiveContractProviders(
     },
     {
       provide: FlashcardIdempotencyService,
-      useValue: Object.freeze({ execute: unsupported }),
+      useValue: Object.freeze({
+        // The controller callback carries a Mongo session contract. Never invoke
+        // it or leak a PG transaction into it; dispatch a captured domain command.
+        execute: async (
+          id: string,
+          operationId: string | undefined,
+          type: string,
+          input: Record<string, unknown>,
+        ) => {
+          dataProperties(
+            input,
+            type === 'create-flashcard'
+              ? [
+                  'userId',
+                  'targetWord',
+                  'turkishTranslation',
+                  'targetLanguage',
+                  'nativeLanguage',
+                  'nativeTranslation',
+                  'exampleSentence',
+                  'note',
+                ]
+              : type === 'update-flashcard'
+                ? [
+                    'id',
+                    'targetWord',
+                    'turkishTranslation',
+                    'targetLanguage',
+                    'nativeLanguage',
+                    'nativeTranslation',
+                    'exampleSentence',
+                    'note',
+                  ]
+                : type === 'review-flashcard'
+                  ? ['id', 'score']
+                  : ['id'],
+          );
+          input = Object.freeze({ ...input });
+          let command: FlashcardMutation;
+          if (type === 'delete-flashcard')
+            command = { type, id: input.id as string };
+          else if (type === 'review-flashcard')
+            command = {
+              type,
+              id: input.id as string,
+              score: input.score as number,
+            };
+          else if (
+            simulation === 'synthetic-m6d-inference-only' &&
+            type === 'create-flashcard'
+          ) {
+            const { userId, ...values } = input;
+            if (userId !== id) throw new ForbiddenException();
+            command = { type, input: values as unknown as NewFlashcard };
+          } else if (
+            simulation === 'synthetic-m6d-inference-only' &&
+            type === 'update-flashcard'
+          ) {
+            const { id: cardId, ...values } = input;
+            command = {
+              type,
+              id: cardId as string,
+              input: values,
+            };
+          } else return unsupported();
+          const { bearer } = await bound(id, true);
+          // Require durable identity even though the legacy API permits unkeyed
+          // card calls. Staging never guesses success after an uncertain commit.
+          return boundary(
+            () =>
+              commands.flashcard(bearer, command, operationKey(operationId)),
+            undefined,
+            type,
+          );
+        },
+      }),
     },
     {
       provide: AiCoachService,
@@ -429,7 +558,24 @@ export function createInactiveContractProviders(
             commands.clearHistory(bearer, language, operationId),
           );
         },
-        sendMessage: unsupported,
+        sendMessage: async (
+          id: string,
+          message: string,
+          language: 'en' | 'tr',
+          targetLanguage: string | undefined,
+          operationId: string,
+        ) => {
+          if (simulation !== 'synthetic-m6d-inference-only')
+            return unsupported();
+          const { bearer } = await bound(id, true);
+          return boundary(() =>
+            commands.sendMessage(
+              bearer,
+              { message, language, targetLanguage },
+              operationId,
+            ),
+          );
+        },
         checkWriting: unsupported,
       }),
     },

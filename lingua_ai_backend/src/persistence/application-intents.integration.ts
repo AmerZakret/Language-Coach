@@ -591,6 +591,8 @@ describe('real independent authority + application coordination', () => {
         authorityName: f.authorityName,
         appDatabaseInstanceId: f.appIdentity.databaseInstanceId,
       });
+      // Keep cold TypeScript startup outside the unchanged database-lock budget.
+      await second.wait('READY');
       await waitForDatabase(
         async () =>
           (

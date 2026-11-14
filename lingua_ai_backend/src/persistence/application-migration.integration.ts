@@ -31,6 +31,11 @@ import {
 import { createDisposableUsersLessons } from './users-lessons.repositories';
 import { createDisposableCommunity } from './community.repositories';
 import { mutationRequestHash } from './mutation-receipts.repository';
+import { randomBytes } from 'node:crypto';
+import request from 'supertest';
+import type { Server } from 'node:http';
+import { createInactiveContractProviders } from './inactive-contract-providers';
+import { inactiveContractHttp } from './inactive-contract-http.test-support';
 
 jest.setTimeout(60000);
 describe('M6-A real Mongo artifact to isolated PostgreSQL rehearsal', () => {
@@ -55,6 +60,42 @@ describe('M6-A real Mongo artifact to isolated PostgreSQL rehearsal', () => {
     await f?.dispose();
   });
   const run = () => importSynthetic(f.appConfig('migrator'), plan, options());
+  test('M6-D converted CLOSED target cannot be served by actual staging controllers without binding/adoption', async () => {
+    expect((await run()).complete).toBe(true);
+    await f.appRoot.query(
+      `GRANT CONNECT ON DATABASE ${f.appName} TO lc_app_runtime,lc_app_operator`,
+    );
+    const key = randomBytes(64).toString('base64');
+    const h = await inactiveContractHttp(
+      createInactiveContractProviders(
+        f.database(),
+        f.authority(),
+        key,
+        {
+          confirmation: 'synthetic-m4h-tests',
+          dataTimelineId: '11111111-1111-4111-8111-111111111111',
+          generation: '1',
+        },
+        'm4b',
+        f.database('operator'),
+      ),
+      key,
+    );
+    try {
+      await request(h.app.getHttpServer() as Server)
+        .get('/lessons')
+        .expect(503);
+    } finally {
+      await h.app.close();
+    }
+    expect(
+      (
+        await f.appRoot.query<{ write_state: string }>(
+          'SELECT write_state FROM lc_app.application_timeline_control',
+        )
+      ).rows[0].write_state,
+    ).toBe('CLOSED');
+  });
   async function empty() {
     for (const t of Object.keys(plan.tableCounts))
       expect(

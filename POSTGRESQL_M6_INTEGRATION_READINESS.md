@@ -1,16 +1,51 @@
-# M6-C inactive integration and cutover blocker tracker
+# M6-D local staging and cutover blocker tracker
 
-Baseline: `15ca09fca8e3b1501f7b512d2a84e5ce31c25a75`, branch
+M6-D baseline: `47be5e4b50b209df178533cd452a38c431c6dc6c`, branch
 `migration/postgresql-primary`. This is the authoritative current C1–C3 tracker;
 M5, M6-A and M6-B reports retain historical evidence. Review: **SELF-REVIEW**,
 not external independent audit. Current commands/results/corrections:
-`.release-validation/migration-m6-c/REPORT.md`.
+`.release-validation/migration-m6-d/REPORT.md`. M6-C evidence remains historical.
+
+## M6-D local staging scope
+
+[Local staging runbook](POSTGRESQL_LOCAL_STAGING.md) provides the reproducible opt-in
+runner. It creates a fresh random Docker namespace, isolated app/authority/witness
+containers, two NestJS instances and retained test-only object storage. No host ports,
+active dotenv, existing Mongo data, Atlas or SeaweedFS connection is used. Normal
+AppModule/feature providers, controllers, authentication and endpoints remain unchanged.
+
+The eighteen M6-C contracts are retained. Fenced flashcard review/delete add two
+database-only contracts. Card create/update and chat send exercise actual HTTP/PG
+persistence with explicit fixed synthetic inference, classified SIMULATED ONLY for
+provider behavior. Twenty database-only paths and three synthetic-inference paths
+are the supported staging scope; no production activation follows. Card mutation
+identity is mandatory; the legacy unkeyed variant refuses. All unsupported media,
+allocation, provider and INSTALL-dependent paths stay unavailable.
+
+Second-pass SELF-REVIEW corrected bootstrap volume ownership, metadata pool capacity,
+pre-admission card input capture, directory-entry durability, historical-fixture
+startup dependency and validation/teardown evidence checks. Actual tests and any
+failed attempts are distinguished in the M6-D report. This is not an independent audit.
+
+Media deletion remains DISABLED: the real privileged-SQL negative control still
+bypasses cooperating reference exclusion. C1, C2 and C3 retain their CRITICAL
+severity, with zero complete deployment closures. Local Docker's separate volumes
+never count as independent anti-rollback trust. Converted imports remain CLOSED;
+runtime HTTP refuses them without verified binding/adoption. No INSTALL was attempted.
 
 **PRODUCTION HIGH-WATER TRUST: UNVERIFIED. INSTALL: DISABLED. PG BUSINESS TRAFFIC:
 DISABLED. REAL DATA MIGRATED: NO. MONGODB REMOVAL AUTHORIZED: NO. REMOTE PUSH
 AUTHORIZED: NO. PRODUCTION RELEASE AUTHORIZED: NO.**
 
 ## Three-blocker closure matrix
+
+M6-D accepted local evidence: 616 unique real PostgreSQL cases across 19 suites,
+975 backend tests, 4 backend e2e tests and 15 cross-container staging cases.
+The accepted PG result combines 16 unchanged passing suites with three complete
+affected reruns; failed attempts are retained and excluded. Final source checks
+retain the same 121 historical all-spec diagnostics. Original Docker resources
+remain unchanged; owned staging services are stopped and all volumes retained.
+See the detailed M6-D report for checkpoint/security provenance and exact scope.
 
 Exact findings originate in the M5 severity register. All three remain CRITICAL;
 full closure is **0/3**. A synthetic pass does not close the deployment invariant.
@@ -31,7 +66,7 @@ All paths below are under `lingua_ai_backend/src/` unless stated otherwise.
 | C2 | `persistence/isolated-write-transaction.ts` A0 + owner + final authority observation; `isolated-close-coordinator.ts` durable CLOSE barrier; `isolated-resume-coordinator.ts`, `isolated-recovery-orchestrator.ts` delivery fencing; new inactive providers/read broker. `app.module.ts`, feature modules and `tooling/durable-control.ts` remain actual Mongo/legacy composition. | All deployed paths honor the same principal/store/generation/protocol; none can mutate after acknowledged CLOSE or revive legacy history. Full supported API/DTO/error/abuse/readiness/provider parity; bounded resources; supervised recovery identity/takeover; actual credential/session/network/restart negative tests. A delivery epoch cannot cancel arbitrary remote SQL. | NO for full fleet; coherent inactive subsets are testable locally. |
 | C3 | `persistence/isolated-media-recovery.ts`, `community-media.ts`; `community/shared-community.storage.ts` and `tooling/object-effects-cli.ts` actual storage paths. New `media-reference-coordinator.test-support.ts` binds C2 evidence and serializes cooperating attachment/exclusion under A0. | No authorized deletion while any valid reference exists or can concurrently appear; durable exact principal/store/object/version/effect identity; real storage authentication/retention; restart and uncertain outcomes never duplicate effects or invent success. All reference writers, privileged paths and restore/reconcile transitions covered by reviewed exclusion. | NO for full real-media guarantee. Cooperating protocol proven; raw SQL bypass explicitly reproduced; no deletion authority issued. |
 
-## Inactive runtime contract completion
+## M6-C baseline contract completion (extended by M6-D above)
 
 No AppModule, feature module, controller, guard or production provider is switched.
 `inactive-contract-http.test-support.ts` explicitly composes actual Auth, Users,
@@ -46,7 +81,7 @@ There is no activation flag, startup hook or automatic recovery worker.
 | Community text create/update/image-free delete/reaction/feed (5) | Author/current membership and safe pagination/serializer, CAS and permanent replay. Upload/remove/replace or omitted-text edit stays unsupported in HTTP. |
 | Login (1) | Actual inherited AuthService bcrypt/exact email/guest rejection/seven-day HS256 JWT/public serializer. Private lookup only during active login request; Nest case/trailing-slash routing preserved; authority checked again after signing; disconnected requests cannot receive tokens. Register/guest allocation stays 503. |
 | Public Lessons list/detail (2) | Real controller/filter/not-found contract; reads require current authority/store/generation even without bearer. |
-| Flashcards all/due; AI history/clear (4) | Authenticated owned snapshots; clear uses fenced existing permanent receipt/barrier. Card writes/idempotency and AI inference/writing remain explicit 503. |
+| Flashcards all/due; AI history/clear (4) | Authenticated owned snapshots; clear uses fenced existing permanent receipt/barrier. M6-C refused card writes/inference; M6-D adds review/delete and explicit SIMULATED ONLY context/chat paths as described above. Real inference/writing remains unavailable. |
 
 `inactive-contract-providers.ts` captures private request context, validates identity
 and mutation headers, maps existing errors and invalidates context on finish/close.

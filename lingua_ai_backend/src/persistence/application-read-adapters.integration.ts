@@ -226,7 +226,7 @@ describe('M6-C inactive authority-bound read-only snapshots and actual password 
     });
     await http().get('/community/posts?page=0').set(headers()).expect(400);
   });
-  test('real Flashcards/AiCoach controllers read only actor records and unsupported inference/writes refuse', async () => {
+  test('real Flashcards/AiCoach controllers read only actor records; inference refuses and supported missing-card deletion returns 404', async () => {
     const fixture = createIsolatedServiceAdapters(
       f.database(),
       f.reader,
@@ -292,11 +292,18 @@ describe('M6-C inactive authority-bound read-only snapshots and actual password 
       .set(headers())
       .send({ message: 'No inference', language: 'en' })
       .expect(503);
-    await http()
+    const missingCard = await http()
       .delete('/flashcards/777777777777777777777777')
       .set(headers())
       .set('x-idempotency-key', 'unsupported')
-      .expect(503);
+      .expect(404);
+    expect(missingCard.body).toMatchObject({
+      error: 'Not Found',
+      message: 'Flashcard not found',
+    });
+    expect(
+      (await http().get('/flashcards/all').set(headers()).expect(200)).body,
+    ).toHaveLength(1);
   });
   test('RR snapshot remains stable across another client reset and rejects actual SQL writes', async () => {
     const { transactions: t } = isolatedReadRepositoryScope(

@@ -1015,13 +1015,29 @@ describe('inactive chat repositories on real PostgreSQL', () => {
         },
       ),
       id = await owner();
+    // Separate cold connection/schema setup from the unchanged 120 ms delayed
+    // effect deadline; fail promptly if that effect was never reached.
+    expect(await r.db.health()).toBe(true);
     const pending = send(r, id, 'deadline');
     const checked = expect(pending).rejects.toMatchObject({
       category: 'TIMEOUT',
     });
-    await entered.promise;
-    await checked;
-    release.open();
+    try {
+      await Promise.race([
+        entered.promise,
+        pending.then(
+          () => {
+            throw Error('DELAYED_EFFECT_NOT_HELD');
+          },
+          () => {
+            throw Error('DEADLINE_SETUP_DID_NOT_REACH_EFFECT');
+          },
+        ),
+      ]);
+      await checked;
+    } finally {
+      release.open();
+    }
     await delay(40);
     expect(await history(r, id)).toEqual([]);
     expect(await receipt(r, id, 'deadline')).toBeNull();

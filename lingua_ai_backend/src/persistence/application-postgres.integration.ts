@@ -172,7 +172,7 @@ describe('real application PostgreSQL foundation', () => {
       PGHOST: 'authority',
       PGDATABASE: 'timeline_authority',
       PGUSER: 'timeline_operator',
-      PGPASSWORD: 'synthetic-m3a-invalid',
+      PGPASSWORD: randomUUID(),
       PGOPTIONS: '-c search_path=lc_meta,pg_catalog',
     };
     const original = Object.fromEntries(
@@ -449,7 +449,7 @@ describe('real application PostgreSQL foundation', () => {
     expect(await database(other).health()).toBe(false);
     const cfg = config(),
       url = new URL(cfg.connectionString!);
-    url.password = 'synthetic-m3a-invalid';
+    url.password = randomUUID();
     const invalid = new ApplicationDatabase({
       ...cfg,
       connectionString: url.toString(),
@@ -939,7 +939,7 @@ describe('real application PostgreSQL foundation', () => {
     const events: PgDiagnostic[] = [];
     const db = database(
       'lc_app_m3a',
-      { APPLICATION_PG_POOL_MAX: '1', APPLICATION_PG_ACQUIRE_MS: '60' },
+      { APPLICATION_PG_POOL_MAX: '1', APPLICATION_PG_ACQUIRE_MS: '1000' },
       events,
     );
     let release!: () => void;
@@ -954,15 +954,20 @@ describe('real application PostgreSQL foundation', () => {
       held();
       await gate;
     });
-    await holding;
+    // Cold TCP/authentication setup is not the queue-exhaustion assertion.
+    // Fail promptly if setup itself refuses; never wait forever for held().
+    await Promise.race([holding, first]);
     const start = Date.now();
-    await expect(
-      db.withClient(() => Promise.resolve(1)),
-    ).rejects.toBeInstanceOf(ApplicationPgError);
-    expect(Date.now() - start).toBeLessThan(2000);
-    expect(events.some((e) => e.event === 'acquire_failure')).toBe(true);
-    release();
-    await first;
+    try {
+      await expect(
+        db.withClient(() => Promise.resolve(1), { deadline: Date.now() + 60 }),
+      ).rejects.toBeInstanceOf(ApplicationPgError);
+      expect(Date.now() - start).toBeLessThan(2000);
+      expect(events.some((e) => e.event === 'acquire_failure')).toBe(true);
+    } finally {
+      release();
+      await first;
+    }
     expect(await db.health()).toBe(true);
   });
   it('N: unavailable endpoint fails boundedly without logging/fallback', async () => {

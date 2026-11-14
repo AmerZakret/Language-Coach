@@ -12,7 +12,14 @@ import {
 } from './coordination-test-support';
 import { createInactiveContractProviders } from './inactive-contract-providers';
 import { inactiveContractHttp } from './inactive-contract-http.test-support';
-import { CommitBoundaryProxy } from './coordination-fault.test-support';
+import {
+  CommitBoundaryProxy,
+  waitForDatabase,
+} from './coordination-fault.test-support';
+import { createIsolatedServiceAdapters } from './isolated-service-adapters';
+import { EventEmitter } from 'node:events';
+import type { Request, Response } from 'express';
+import { FlashcardIdempotencyService } from '../flashcards/flashcard-idempotency.service';
 
 jest.setTimeout(60000);
 describe('M6-B actual Nest controller/DTO/Passport/service tokens to fenced PG', () => {
@@ -80,6 +87,16 @@ describe('M6-B actual Nest controller/DTO/Passport/service tokens to fenced PG',
     await http()
       .patch('/users/profile')
       .set(headers())
+      .send({ name: '😀'.repeat(100) })
+      .expect(200);
+    await http()
+      .patch('/users/profile')
+      .set(headers())
+      .send({ name: '😀'.repeat(101) })
+      .expect(400);
+    await http()
+      .patch('/users/profile')
+      .set(headers())
       .send({ name: 'X', userId: M4B_OTHER })
       .expect(400);
     await http()
@@ -96,6 +113,228 @@ describe('M6-B actual Nest controller/DTO/Passport/service tokens to fenced PG',
       ).rows[0].name,
     ).toBe('Two');
   });
+  test('M6-D real card review/delete HTTP, foreign owner denial and permanent keyed tombstone', async () => {
+    const commands = createIsolatedServiceAdapters(
+      f.database(),
+      f.reader,
+      key,
+      pin(),
+    );
+    const card = (await commands.flashcard(
+      token,
+      {
+        type: 'create-flashcard',
+        input: {
+          targetWord: 'word',
+          turkishTranslation: 'kelime',
+          targetLanguage: 'en',
+        },
+      },
+      'card:m6d',
+    )) as { _id: string };
+    const review = () =>
+      http()
+        .put(`/flashcards/${card._id}/review`)
+        .set(headers())
+        .set('x-idempotency-key', 'review:m6d')
+        .send({ score: 5 });
+    const badKey = await http()
+      .put(`/flashcards/${card._id}/review`)
+      .set(headers())
+      .set('x-idempotency-key', 'invalid key')
+      .send({ score: 5 })
+      .expect(400);
+    expect(badKey.body).toMatchObject({
+      error: 'Bad Request',
+      message: 'Invalid X-Idempotency-Key',
+    });
+    expect((await review().expect(200)).body).toMatchObject({ reviewCount: 1 });
+    expect((await review().expect(200)).body).toMatchObject({ reviewCount: 1 });
+    const denied = await http()
+      .delete(`/flashcards/${card._id}`)
+      .set({
+        ...headers(),
+        Authorization: bearer(jwt.sign({ sub: M4B_OTHER })),
+      })
+      .set('x-idempotency-key', 'foreign')
+      .expect(403);
+    expect(denied.body).toMatchObject({
+      statusCode: 403,
+      error: 'Forbidden',
+      message: "Access denied: Cannot delete another user's flashcards",
+    });
+    await http()
+      .delete(`/flashcards/${card._id}`)
+      .set(headers())
+      .set('x-idempotency-key', 'delete:m6d')
+      .expect(200);
+    expect((await review().expect(200)).body).toEqual({ _id: card._id });
+    expect(
+      (
+        await f.appRoot.query<{ n: number }>(
+          'SELECT count(*)::int AS n FROM lc_app.flashcard_operations',
+        )
+      ).rows[0].n,
+    ).toBe(3);
+  });
+  test('M6-D SELF-REVIEW card payload is captured before asynchronous owner admission', async () => {
+    const commands = createIsolatedServiceAdapters(
+      f.database(),
+      f.reader,
+      key,
+      pin(),
+    );
+    const card = (await commands.flashcard(
+      token,
+      {
+        type: 'create-flashcard',
+        input: {
+          targetWord: 'capture',
+          turkishTranslation: 'yakala',
+          targetLanguage: 'en',
+        },
+      },
+      'capture:create',
+    )) as { _id: string };
+    const c = createInactiveContractProviders(
+      f.database(),
+      f.reader,
+      key,
+      pin(),
+      'm4b',
+      f.database('operator'),
+    );
+    const provider = c.providers.find(
+      (p) =>
+        typeof p === 'object' &&
+        'provide' in p &&
+        p.provide === FlashcardIdempotencyService,
+    ) as {
+      useValue: {
+        execute(
+          id: string,
+          key: string,
+          type: string,
+          input: Record<string, unknown>,
+        ): Promise<unknown>;
+      };
+    };
+    const response = new EventEmitter(),
+      input = { id: card._id, score: 5 };
+    let pending: Promise<unknown> | undefined;
+    c.middleware(
+      {
+        headers: {
+          authorization: token,
+          'x-client-protocol': '2',
+          'x-data-timeline': M4B_TIMELINE,
+        },
+        method: 'PUT',
+        path: '/flashcards/' + card._id + '/review',
+      } as unknown as Request,
+      response as unknown as Response,
+      () => {
+        pending = provider.useValue.execute(
+          M4B_OWNER,
+          'capture:review',
+          'review-flashcard',
+          input,
+        );
+        input.score = 0;
+      },
+    );
+    try {
+      const result = (await pending) as { history: { score: number }[] };
+      expect(result.history.at(-1)?.score).toBe(5);
+    } finally {
+      response.emit('finish');
+    }
+  });
+  test.each(['drop-after-commit', 'pause-before-commit'] as const)(
+    'M6-D card %s: real transaction outcome never escapes CLOSE or fabricates success',
+    async (mode) => {
+      const commands = createIsolatedServiceAdapters(
+        f.database(),
+        f.reader,
+        key,
+        pin(),
+      );
+      const card = (await commands.flashcard(
+        token,
+        {
+          type: 'create-flashcard',
+          input: {
+            targetWord: 'race',
+            turkishTranslation: 'yarış',
+            targetLanguage: 'en',
+          },
+        },
+        'race:create',
+      )) as { _id: string };
+      const proxy = new CommitBoundaryProxy('app-postgres', mode),
+        port = await proxy.listen();
+      try {
+        await h.app.close();
+        h = await inactiveContractHttp(
+          createInactiveContractProviders(
+            f.database('runtime', port),
+            f.reader,
+            key,
+            pin(),
+            'm4b',
+            f.database('operator'),
+          ),
+          key,
+        );
+        proxy.armOnQuery('INSERT INTO lc_app.flashcard_operations');
+        const pending = http()
+          .put(`/flashcards/${card._id}/review`)
+          .set(headers())
+          .set('x-idempotency-key', 'race:review')
+          .send({ score: 5 })
+          .then((r) => r);
+        await proxy.reached;
+        if (mode === 'pause-before-commit') {
+          const close = f.coordinator.close(await f.plan());
+          await waitForDatabase(
+            async () =>
+              (await f.reader.snapshot()).pending_intent_count === '1',
+          );
+          // The independently committed intent is now waiting for the held A0.
+          proxy.resume();
+          const r = await pending;
+          expect(r.status).toBe(200);
+          await close;
+          await http()
+            .put(`/flashcards/${card._id}/review`)
+            .set(headers())
+            .set('x-idempotency-key', 'late')
+            .send({ score: 5 })
+            .expect(503);
+        } else {
+          expect((await pending).status).toBe(503);
+          expect(
+            (
+              await f.appRoot.query<{ review_count: string }>(
+                'SELECT review_count FROM lc_app.flashcards WHERE id=$1',
+                [card._id],
+              )
+            ).rows[0].review_count,
+          ).toBe('1');
+          const replay = await http()
+            .put(`/flashcards/${card._id}/review`)
+            .set(headers())
+            .set('x-idempotency-key', 'race:review')
+            .send({ score: 5 })
+            .expect(200);
+          expect(replay.body).toMatchObject({ reviewCount: 1 });
+        }
+      } finally {
+        proxy.resume();
+        await proxy.close();
+      }
+    },
+  );
   test('actual progress route ignores foreign URL owner, awards once, resets/replays and recovers original receipt', async () => {
     const complete = () =>
       http()
