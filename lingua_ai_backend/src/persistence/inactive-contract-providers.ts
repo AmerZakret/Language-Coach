@@ -11,6 +11,12 @@ import {
 } from '@nestjs/common';
 import type { Request, Response, NextFunction } from 'express';
 import { AuthService } from '../auth/auth.service';
+import { JwtService } from '@nestjs/jwt';
+import { LessonsService } from '../lessons/lessons.service';
+import { FlashcardsService } from '../flashcards/flashcards.service';
+import { FlashcardIdempotencyService } from '../flashcards/flashcard-idempotency.service';
+import { AiCoachService } from '../ai-coach/ai-coach.service';
+import { createIsolatedReadAdapters } from './isolated-read-adapters';
 import { UsersService } from '../users/users.service';
 import { ProgressService } from '../progress/progress.service';
 import { CommunityService } from '../community/community.service';
@@ -32,6 +38,7 @@ interface RequestBinding {
   readonly bearer: string;
   readonly headers: TimelineHeaders;
   active: boolean;
+  readonly login: boolean;
 }
 export function createInactiveContractProviders(
   database: ApplicationDatabase,
@@ -43,6 +50,7 @@ export function createInactiveContractProviders(
     generation: string;
   },
   profile: CoordinationProfile = 'm4b',
+  metadata?: ApplicationDatabase,
 ) {
   const commands = createIsolatedServiceAdapters(
     database,
@@ -52,6 +60,14 @@ export function createInactiveContractProviders(
     profile,
   );
   const timeline = pin.dataTimelineId; // capture before caller can mutate configuration
+  const reads = createIsolatedReadAdapters(
+    database,
+    authority,
+    key,
+    pin,
+    profile,
+    metadata,
+  );
   const context = new AsyncLocalStorage<RequestBinding>();
   const unsupported = (): never => {
     throw new ServiceUnavailableException({
@@ -196,7 +212,15 @@ export function createInactiveContractProviders(
       );
       return Object.freeze({ ...user, _id: user.id });
     },
-    findByEmail: unsupported,
+    findByEmail: async (email: string) => {
+      const b = current();
+      if (!b.login)
+        throw new UnauthorizedException('User not found or session invalid');
+      const user = await boundary(() => reads.loginUser(email));
+      if (!b.active)
+        throw new UnauthorizedException('User not found or session invalid');
+      return user;
+    },
     create: unsupported,
   });
   const progresses = Object.freeze({
@@ -237,8 +261,10 @@ export function createInactiveContractProviders(
         'reset',
       );
     },
-    // A snapshot cannot be implemented with the facade's READ COMMITTED WriteTx.
-    getUserProgress: unsupported,
+    getUserProgress: async (id: string, language?: string) => {
+      const { bearer } = await bound(id);
+      return boundary(() => reads.progress(bearer, language));
+    },
   });
   async function community(
     id: string,
@@ -319,18 +345,92 @@ export function createInactiveContractProviders(
         { type: 'community-reaction', id: postId, liked },
         operationId,
       ),
-    findAll: unsupported,
+    findAll: async (id: string, page = 1, limit = 10, language?: string) => {
+      const { bearer } = await bound(id);
+      return boundary(() => reads.feed(bearer, page, limit, language));
+    },
   });
+  class InactivePasswordAuth extends AuthService {
+    register() {
+      return unsupported();
+    }
+    guest() {
+      return unsupported();
+    }
+    async login(email: string, password: string) {
+      const b = current();
+      if (!b.login)
+        throw new UnauthorizedException('User not found or session invalid');
+      const result = await super.login(email, password);
+      await boundary(() => reads.assertCurrent());
+      if (!b.active)
+        throw new UnauthorizedException('User not found or session invalid');
+      return result;
+    }
+  }
   const providers: Provider[] = [
     { provide: UsersService, useValue: users },
     { provide: ProgressService, useValue: progresses },
     { provide: CommunityService, useValue: posts },
     {
       provide: AuthService,
+      inject: [UsersService, JwtService],
+      useFactory: (users: UsersService, jwt: JwtService) =>
+        new InactivePasswordAuth(users, jwt),
+    },
+    {
+      provide: LessonsService,
       useValue: Object.freeze({
-        login: unsupported,
-        register: unsupported,
-        guest: unsupported,
+        findAll: (language?: string, level?: string) => {
+          current();
+          return boundary(() => reads.lessons(language, level));
+        },
+        findOne: (id: string) => {
+          current();
+          return boundary(() => reads.lesson(id));
+        },
+      }),
+    },
+    {
+      provide: FlashcardsService,
+      useValue: Object.freeze({
+        getAll: async (id: string, language?: string) => {
+          const { bearer } = await bound(id);
+          return boundary(() => reads.cards(bearer, false, language));
+        },
+        getDueCards: async (id: string, language?: string) => {
+          const { bearer } = await bound(id);
+          return boundary(() => reads.cards(bearer, true, language));
+        },
+        create: unsupported,
+        update: unsupported,
+        delete: unsupported,
+        review: unsupported,
+      }),
+    },
+    {
+      provide: FlashcardIdempotencyService,
+      useValue: Object.freeze({ execute: unsupported }),
+    },
+    {
+      provide: AiCoachService,
+      useValue: Object.freeze({
+        getHistory: async (id: string, language?: string) => {
+          const { bearer } = await bound(id);
+          return boundary(() => reads.history(bearer, language));
+        },
+        clearHistory: async (
+          id: string,
+          language: string | undefined,
+          operationId: string,
+        ) => {
+          const { bearer } = await bound(id, true);
+          return boundary(() =>
+            commands.clearHistory(bearer, language, operationId),
+          );
+        },
+        sendMessage: unsupported,
+        checkWriting: unsupported,
       }),
     },
   ];
@@ -347,6 +447,7 @@ export function createInactiveContractProviders(
           'x-data-timeline': req.headers['x-data-timeline'],
         }),
         active: true,
+        login: req.method === 'POST' && /^\/auth\/login\/?$/i.test(req.path),
       };
       res.once('finish', () => {
         b.active = false;

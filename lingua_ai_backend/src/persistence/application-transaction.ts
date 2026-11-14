@@ -7,6 +7,11 @@ import {
 } from './application-database';
 import { ApplicationPgError, pgError } from './pg-errors';
 import { verifyApplicationSchema } from './pg-schema';
+import {
+  checkedCoordinationProfile,
+  verifySelectedCoordinationSchema,
+  type CoordinationProfile,
+} from './resume-migrations';
 
 // This is deliberately NOT M2 WriteTx: no timeline admission/F or M4 claim.
 // Only explicit foundation-test mode can construct the underlying database.
@@ -19,6 +24,8 @@ export interface FoundationTransactionOptions {
   readOnly?: boolean;
   timeoutMs?: number;
   signal?: AbortSignal;
+  /** Internal M6-C snapshot broker only; never an HTTP input/write admission. */
+  snapshotId?: string;
 }
 interface State {
   client: PoolClient;
@@ -30,7 +37,24 @@ interface State {
 }
 export class ApplicationTransactions {
   private readonly states = new WeakMap<FoundationTx, State>();
-  constructor(private readonly database: ApplicationDatabase) {}
+  private readonly readProfile?: CoordinationProfile;
+  constructor(
+    private readonly database: ApplicationDatabase,
+    coordination?: {
+      confirmation: 'synthetic-m6c-read-only';
+      profile: CoordinationProfile;
+    },
+  ) {
+    if (coordination !== undefined) {
+      if (
+        coordination.confirmation !== 'synthetic-m6c-read-only' ||
+        database.config.role !== 'lc_app_runtime' ||
+        !database.config.identity?.environment.startsWith('synthetic-')
+      )
+        throw new ApplicationPgError('DISABLED');
+      this.readProfile = checkedCoordinationProfile(coordination.profile);
+    }
+  }
   async query<R extends QueryResultRow = QueryResultRow>(
     tx: FoundationTx,
     text: string,
@@ -115,6 +139,19 @@ export class ApplicationTransactions {
     options: FoundationTransactionOptions,
     deadline: number,
   ): Promise<T> {
+    if (
+      this.readProfile &&
+      (options.readOnly !== true || options.isolation !== 'REPEATABLE READ')
+    )
+      throw new ApplicationPgError('TRANSACTION_USAGE');
+    const snapshotId = options.snapshotId;
+    if (
+      snapshotId !== undefined &&
+      (!this.readProfile ||
+        typeof snapshotId !== 'string' ||
+        !/^[0-9A-Fa-f]{1,16}-[0-9A-Fa-f]{1,16}-[0-9]{1,12}$/.test(snapshotId))
+    )
+      throw new ApplicationPgError('TRANSACTION_USAGE');
     const isolation = options.isolation ?? 'READ COMMITTED';
     if (
       !['READ COMMITTED', 'REPEATABLE READ', 'SERIALIZABLE'].includes(
@@ -158,7 +195,14 @@ export class ApplicationTransactions {
         if (options.signal?.aborted) cancel();
         const operation = async () => {
           try {
-            await verifyApplicationSchema(client, this.database.config);
+            if (this.readProfile)
+              await verifySelectedCoordinationSchema(
+                client,
+                'application',
+                this.database.config,
+                this.readProfile,
+              );
+            else await verifyApplicationSchema(client, this.database.config);
             if (cancelled || Date.now() >= deadline)
               throw new ApplicationPgError('TIMEOUT');
             // Isolation is a closed enum, never client-supplied SQL.
@@ -166,6 +210,10 @@ export class ApplicationTransactions {
               `BEGIN ISOLATION LEVEL ${isolation}${state.readOnly ? ' READ ONLY' : ''}`,
             );
             began = true;
+            // SET SNAPSHOT cannot bind parameters; only this native allowlist
+            // token may be interpolated, before the first snapshot-using query.
+            if (snapshotId !== undefined)
+              await client.query(`SET TRANSACTION SNAPSHOT '${snapshotId}'`);
             await client.query(
               `SELECT set_config('lock_timeout',$1,true),
             set_config('statement_timeout',$2,true),set_config('idle_in_transaction_session_timeout',$3,true),

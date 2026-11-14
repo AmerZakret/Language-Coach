@@ -28,6 +28,14 @@ const fail = (code: string): never => {
   throw Error('SYNTHETIC_MEDIA_' + code);
 };
 const format = 'LC-M6B-SYNTHETIC-UPLOAD-1';
+const fileStores = new WeakSet<object>();
+export const isSyntheticUploadFiles = (
+  value: unknown,
+): value is SyntheticUploadFiles =>
+  !!value &&
+  typeof value === 'object' &&
+  fileStores.has(value) &&
+  Object.getPrototypeOf(value) === SyntheticUploadFiles.prototype;
 export class SyntheticUploadFiles {
   static create(parent: string) {
     if (process.env.APPLICATION_PG_DISPOSABLE !== 'true') fail('DISABLED');
@@ -53,6 +61,8 @@ export class SyntheticUploadFiles {
       readFileSync(join(root, '.synthetic-format'), 'utf8') !== format
     )
       fail('DIRECTORY');
+    fileStores.add(this);
+    Object.freeze(this);
   }
   private file(id: string, suffix: string) {
     if (typeof id !== 'string' || !IDENTITY_V4.test(id)) fail('ID');

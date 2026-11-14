@@ -1,0 +1,10 @@
+{
+  "services": {
+    "tests": {
+      "volumes": [
+        "./jest.integration-readiness.config.cjs:/workspace/deployment/application-postgres/jest.integration-readiness.config.cjs:ro",
+        "./jest.cutover-validation.config.cjs:/workspace/deployment/application-postgres/jest.cutover-validation.config.cjs:ro"
+      ]
+    }
+  }
+}

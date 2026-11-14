@@ -41,7 +41,14 @@ describe('M6-B actual Nest controller/DTO/Passport/service tokens to fenced PG',
     });
     token = bearer(jwt.sign({ sub: M4B_OWNER }));
     h = await inactiveContractHttp(
-      createInactiveContractProviders(f.database(), f.reader, key, pin()),
+      createInactiveContractProviders(
+        f.database(),
+        f.reader,
+        key,
+        pin(),
+        'm4b',
+        f.database('operator'),
+      ),
       key,
     );
   });
@@ -247,14 +254,14 @@ describe('M6-B actual Nest controller/DTO/Passport/service tokens to fenced PG',
         .completeLesson(M4B_OWNER, 'fixture-en-one', 90, 0),
     ).rejects.toMatchObject({ status: 401 });
   });
-  test('unsupported allocation/login and snapshot reads fail closed with no invented result', async () => {
+  test('unsupported allocation fails closed while snapshot reads use the new read-only contract', async () => {
     await http()
       .post('/auth/login')
       .send({
         email: 'one@example.invalid',
         password: randomBytes(24).toString('base64'),
       })
-      .expect(503);
+      .expect(401);
     await http()
       .post('/auth/register')
       .send({
@@ -267,7 +274,7 @@ describe('M6-B actual Nest controller/DTO/Passport/service tokens to fenced PG',
     await http()
       .get('/progress/ignored')
       .set('Authorization', token)
-      .expect(503);
+      .expect(200);
     expect(
       (
         await f.appRoot.query<{ n: number }>(
@@ -286,7 +293,14 @@ describe('M6-B actual Nest controller/DTO/Passport/service tokens to fenced PG',
       .expect(503);
     await h.app.close();
     h = await inactiveContractHttp(
-      createInactiveContractProviders(f.database(), f.reader, key, pin()),
+      createInactiveContractProviders(
+        f.database(),
+        f.reader,
+        key,
+        pin(),
+        'm4b',
+        f.database('operator'),
+      ),
       key,
     );
     await http().get('/users/me').set('Authorization', token).expect(503);
@@ -294,10 +308,17 @@ describe('M6-B actual Nest controller/DTO/Passport/service tokens to fenced PG',
   test('a configured stale generation cannot be refreshed from caller claims', async () => {
     await h.app.close();
     h = await inactiveContractHttp(
-      createInactiveContractProviders(f.database(), f.reader, key, {
-        ...pin(),
-        generation: '2',
-      }),
+      createInactiveContractProviders(
+        f.database(),
+        f.reader,
+        key,
+        {
+          ...pin(),
+          generation: '2',
+        },
+        'm4b',
+        f.database('operator'),
+      ),
       key,
     );
     await http()
@@ -311,7 +332,14 @@ describe('M6-B actual Nest controller/DTO/Passport/service tokens to fenced PG',
     try {
       await h.app.close();
       h = await inactiveContractHttp(
-        createInactiveContractProviders(other.database(), f.reader, key, pin()),
+        createInactiveContractProviders(
+          other.database(),
+          f.reader,
+          key,
+          pin(),
+          'm4b',
+          other.database('operator'),
+        ),
         key,
       );
       await http()
@@ -334,6 +362,8 @@ describe('M6-B actual Nest controller/DTO/Passport/service tokens to fenced PG',
           f.reader,
           key,
           pin(),
+          'm4b',
+          f.database('operator'),
         ),
         key,
       );
@@ -462,6 +492,6 @@ describe('M6-B actual Nest controller/DTO/Passport/service tokens to fenced PG',
     await http()
       .get('/community/posts')
       .set('Authorization', token)
-      .expect(503);
+      .expect(200);
   });
 });

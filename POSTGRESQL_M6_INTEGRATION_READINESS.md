@@ -1,116 +1,125 @@
-# M6-B inactive runtime integration and synthetic media recovery
+# M6-C inactive integration and cutover blocker tracker
 
-Baseline: `e09908764820689c882925519e60e8715cdcf63b`, branch
-`migration/postgresql-primary`. This delivery adds engineering and real disposable
-tests; it does not authorize adoption or cutover. Review is **SELF-REVIEW**, not
-external independent audit. Detailed evidence: `.release-validation/migration-m6-b/REPORT.md`.
+Baseline: `15ca09fca8e3b1501f7b512d2a84e5ce31c25a75`, branch
+`migration/postgresql-primary`. This is the authoritative current C1–C3 tracker;
+M5, M6-A and M6-B reports retain historical evidence. Review: **SELF-REVIEW**,
+not external independent audit. Current commands/results/corrections:
+`.release-validation/migration-m6-c/REPORT.md`.
 
 **PRODUCTION HIGH-WATER TRUST: UNVERIFIED. INSTALL: DISABLED. PG BUSINESS TRAFFIC:
 DISABLED. REAL DATA MIGRATED: NO. MONGODB REMOVAL AUTHORIZED: NO. REMOTE PUSH
 AUTHORIZED: NO. PRODUCTION RELEASE AUTHORIZED: NO.**
 
-## Three-blocker decision table
+## Three-blocker closure matrix
 
-| BLOCKER | BEFORE | AFTER | PROOF | NEXT ACTION |
-| --- | --- | --- | --- | --- |
-| C1 / CRITICAL: external high-water trust | Coherent rewind of authority, witness and pinned floor can forget acknowledged history; external retention/restore principals unverified. | **Remains CRITICAL / UNVERIFIED.** No additional trust root or INSTALL capability invented. | Existing witnessed-generation and physical-restore regressions; separate fixture stores remain on one host/admin. These prove scoped behavior only. | Assign independent retention/restore/data-loss/INSTALL owners. Verify actual immutable offsite high water, backup/WAL provenance, floor preservation, restore privileges and negative restore/revocation tests. |
-| C2 / CRITICAL: fleet integrity | Token facades existed, but actual production-controller/DTO/service-token composition was missing; Mongo fleet, sessions and restarts remained outside PG fencing. | **Remains CRITICAL.** Inactive Users, Progress and Community adapters now compose real Nest contracts with authenticated owner, pinned store/generation and existing authority/WriteTx. Supported mutation protocols fail closed. | Actual Nest controller/Passport/DTO integration on real PG; concurrent distinct owners, stale configured generation/store, CLOSE/reconstruction and unknown COMMIT negatives. Full existing multi-process coordination regressions are required at acceptance. | Complete unsupported runtime/provider/readiness/abuse/read/allocation graph. Inventory every live writer/job/CLI/restart controller; prove credential/session/network isolation and designate recovery/takeover owner. No Mongo endpoint fallback after PG acknowledgment. |
-| C3 / CRITICAL: media integrity | Observation-only synthetic reconciliation; no authenticated public-key bridge or all-writer reference exclusion for real storage. | **Remains CRITICAL.** Guarded TEST-ONLY upload actuator now binds authenticated owner, UUID/effect identity, exact retained synthetic bytes/version and real C2 intent/journal. Unknown outcomes never redispatch. Delete and reference binding remain denied. | Real authority journal + isolated retained files, duplicate/concurrent execution, SIGKILL after intent and after bytes, restart/observation, ownership, corruption and contradictory journal/key regressions. No real SeaweedFS/S3 operation. | Review immutable public URL/object/version/owner bridge and storage identity. Establish all-writer reference exclusion, durable deletion authorization, uncertain-effect recovery and actual access/retention evidence before any delete dispatcher. |
+Exact findings originate in the M5 severity register. All three remain CRITICAL;
+full closure is **0/3**. A synthetic pass does not close the deployment invariant.
 
-No finding is downgraded by synthetic success. H1 runtime integration and H2
-generation installation remain partial; M6-A bounded conversion and legacy parity
-limits remain applicable.
+| BLOCKER | BEFORE | AFTER | VERIFIED PROOF | REMAINING EXTERNAL EVIDENCE | NEXT ACTION |
+| --- | --- | --- | --- | --- | --- |
+| C1: external high-water trust | Restoring authority, witness and pinned minimum together can forget acknowledged generations/effects. Production retention/restore principals unverified. | CRITICAL / EXTERNAL EVIDENCE REQUIRED. No new speculative trust root or INSTALL implementation. | Existing generation/witness/restore negative tests; separate disposable stores share one host/administrator. Source still denies INSTALL. | Independently retained non-rollbackable high water and floor; actual IAM/restore/WAL/retention provenance; independent administrators and named loss/restore approvers. | Supply measured environment evidence and independent operational review before separately implementing INSTALL/import/reconcile. |
+| C2: fleet integrity | M6-B provided nine inactive command contracts. Missing login/coherent reads; legacy Mongo/raw SQL/session/restart paths outside A0. A connection-string rollback after PG acknowledgment can split/lose history. | CRITICAL / PARTIAL. Eighteen isolated HTTP operations now use real Nest controllers/DTOs/Passport; inherited real password AuthService; coherent fenced reads. No live provider changed. | Real PG request/service tests, read snapshot admission/adoption, CLOSE/unknown-COMMIT negatives, stale process rejection; complete coordination/recovery/generation suites listed in current evidence. | Every actual writer/job/session/credential/network/restart controller isolated; deploy complete protocol/readiness/abuse/provider graph; recovery owner/takeover and authority capacity/availability proof. | Finish unsupported contracts, approve minimal metadata-read capability, then demonstrate fleet isolation and authenticated recovery ownership. No Mongo fallback. |
+| C3: media integrity | M6-B authenticated synthetic upload/journal existed; no PG reference binding or exclusion. Real public keys lack durable UUID/version/owner bridge and all-writer exclusion. | CRITICAL / PARTIAL. TEST-ONLY immutable object binding, fenced PG attachment/permanent receipt, conservative cooperating reference exclusion. Destructive actuator remains absent. | Real PG/C2 + retained synthetic files; two separate-process race orders; crash/restart/unknown COMMIT; other-owner legacy reference refusal. Raw-SQL negative control bypasses cooperating exclusion and proves deletion must stay denied. | Actual authenticated SeaweedFS/storage namespace/version/owner bridge; every reference writer covered by enforceable exclusion; deletion authorization, uncertain-effect recovery and retained-version evidence. | Choose/enforce all-writer exclusion (including legacy/privileged paths) and review actual storage identity/authentication before any delete dispatcher. |
 
-## Inactive Nest contracts
+## Exact invariants, source trace and closure criteria
 
-`inactive-contract-providers.ts` supplies existing `UsersService`, `ProgressService`,
-`CommunityService` and `AuthService` DI tokens only when explicitly composed by
-the isolated test harness. It registers no application module, activation flag,
-startup hook, provider override or automatic worker. Existing production modules
-and all 33 production handlers continue using Mongo-backed services.
+All paths below are under `lingua_ai_backend/src/` unless stated otherwise.
 
-The harness uses actual `UsersController`, `ProgressController`, `CommunityController`,
-`AuthController`, `JwtStrategy`, `JwtAuthGuard` and DTO validation. Request-local
-bearer/header context is private, captured before asynchronous work and invalidated
-on response finish/close. The real Passport strategy verifies HS256/signature/expiry
-and subject; each adapter command independently re-verifies its token, reloads the
-principal and re-admits through the existing pinned authority/WriteTx facade.
-Controller URL/body owners never grant ownership. No client, SQL, transaction or
-provider callback is exposed to the request.
+| Finding | Concrete source / existing safeguards | Missing integration and exact full PASS criteria | Locally independently closable? |
+| --- | --- | --- | --- |
+| C1 | `persistence/isolated-high-water.ts`, `generation-migrations.ts`, `isolated-generation-coordinator.ts`; witnessed checkpoints, pinned minimum, durable SEAL; `POSTGRESQL_M4_TRUST_DECISION.md` forbids INSTALL. | An application/authority restore cannot lower any acknowledged history/floor even with permitted restore credentials; independent retained proof survives coherent local rewind. Real negative restore/privilege tests, authenticated approvers and reviewed sequential INSTALL/import/reconcile required. | NO: code and disposable restore tests cannot establish independent administrative trust. |
+| C2 | `persistence/isolated-write-transaction.ts` A0 + owner + final authority observation; `isolated-close-coordinator.ts` durable CLOSE barrier; `isolated-resume-coordinator.ts`, `isolated-recovery-orchestrator.ts` delivery fencing; new inactive providers/read broker. `app.module.ts`, feature modules and `tooling/durable-control.ts` remain actual Mongo/legacy composition. | All deployed paths honor the same principal/store/generation/protocol; none can mutate after acknowledged CLOSE or revive legacy history. Full supported API/DTO/error/abuse/readiness/provider parity; bounded resources; supervised recovery identity/takeover; actual credential/session/network/restart negative tests. A delivery epoch cannot cancel arbitrary remote SQL. | NO for full fleet; coherent inactive subsets are testable locally. |
+| C3 | `persistence/isolated-media-recovery.ts`, `community-media.ts`; `community/shared-community.storage.ts` and `tooling/object-effects-cli.ts` actual storage paths. New `media-reference-coordinator.test-support.ts` binds C2 evidence and serializes cooperating attachment/exclusion under A0. | No authorized deletion while any valid reference exists or can concurrently appear; durable exact principal/store/object/version/effect identity; real storage authentication/retention; restart and uncertain outcomes never duplicate effects or invent success. All reference writers, privileged paths and restore/reconcile transitions covered by reviewed exclusion. | NO for full real-media guarantee. Cooperating protocol proven; raw SQL bypass explicitly reproduced; no deletion authority issued. |
 
-| Production operation | Inactive support / deliberate boundary |
+## Inactive runtime contract completion
+
+No AppModule, feature module, controller, guard or production provider is switched.
+`inactive-contract-http.test-support.ts` explicitly composes actual Auth, Users,
+Lessons, Progress, Community, Flashcards and AiCoach controllers, JwtModule,
+JwtStrategy/JwtAuthGuard and DTO ValidationPipe. Production handlers remain Mongo.
+There is no activation flag, startup hook or automatic recovery worker.
+
+| Supported isolated contract | Scope / deliberate refusal |
 | --- | --- |
-| `GET /users/me`, `PATCH /users/profile` | Existing public serializer and profile DTO/language rules; no password hash/internal counters returned. Unkeyed profile unknown outcomes remain unavailable, never exactly-once success. |
-| Complete lesson, reset progress, reset receipt recovery | Actual Progress controller/DTO and service signatures; authenticated actor ignores compatibility URL owner; atomic award/epoch/reset receipt, keyed replay and error-message/code parity. Receipt recovery requires mutation protocol/timeline admission despite GET. |
-| Community text create/edit, image-free delete, desired reaction | Actual controller/DTO/multipart boundaries and service signatures; author name reloaded from PG, CAS revision and permanent frozen receipt replay. Cross-owner, stale revision, absent key and spoofed DTO fields refuse. |
-| Login/register/guest, progress snapshot, Community feed | Explicit 503 unsupported. No account allocation, password lookup, invented snapshot or unsupported read graph. A READ COMMITTED WriteTx is not a progress REPEATABLE READ snapshot. |
-| Community upload, remove/replace image, edit with omitted text | Explicit unsupported. No real provider/storage call; metadata-only facade cannot authorize an object effect. |
-| Other modules: lessons, flashcards, AI coach, pronunciation, serving uploads, operations/readiness | Existing Mongo implementation remains active. M3/M4 test repositories/facades do not imply production DI coverage. Real AI/provider budgets, full middleware/protocol/error graph and lifecycle composition remain work. |
+| Users me/profile (2) | Existing serializer/language rules; principal from signed bearer; current user reloaded; profile mutation through pinned WriteTx. Unkeyed unknown outcome never becomes exactly-once success. |
+| Progress complete/reset/receipt/snapshot (4) | Owner ignores compatibility URL identity; epoch/award/receipt semantics retained. Snapshot uses REPEATABLE READ READ ONLY across user/progress/catalog. Reset-receipt GET still requires mutation protocol. |
+| Community text create/update/image-free delete/reaction/feed (5) | Author/current membership and safe pagination/serializer, CAS and permanent replay. Upload/remove/replace or omitted-text edit stays unsupported in HTTP. |
+| Login (1) | Actual inherited AuthService bcrypt/exact email/guest rejection/seven-day HS256 JWT/public serializer. Private lookup only during active login request; Nest case/trailing-slash routing preserved; authority checked again after signing; disconnected requests cannot receive tokens. Register/guest allocation stays 503. |
+| Public Lessons list/detail (2) | Real controller/filter/not-found contract; reads require current authority/store/generation even without bearer. |
+| Flashcards all/due; AI history/clear (4) | Authenticated owned snapshots; clear uses fenced existing permanent receipt/barrier. Card writes/idempotency and AI inference/writing remain explicit 503. |
 
-Supported mutations require the existing `mutationProtocol` with
-`ENFORCE_MUTATIONS` and exact `x-data-timeline`; no legacy admission defaults.
-Infrastructure/fence failures are sanitized 503 responses. Unknown app COMMIT
-returns unavailable/unknown; no response fabricates domain success. Each service
-operation owns and awaits its whole fenced transaction; authentication and command
-transactions are separate, with a fresh owner/fence check in the latter.
-No request-wide distributed atomicity or instantaneous revocation is claimed.
+`inactive-contract-providers.ts` captures private request context, validates identity
+and mutation headers, maps existing errors and invalidates context on finish/close.
+No request supplies SQL/client/transaction/callback. Each mutation completes its
+own WriteTx and final check before returning. Login lookup and command transactions
+are separate; no distributed request atomicity or instantaneous revocation claim.
 
-## Guarded synthetic upload actuator
+`isolated-read-adapters.ts` checks independent authority before/after each snapshot,
+requires OPEN/current pin/no pending intent/orphan and exact application identity.
+`read-snapshot-broker.ts` validates immutable control event and (after OPEN) adoption
+in a READ ONLY metadata transaction, exports its native snapshot and imports it into
+the runtime-role RR READ ONLY transaction. Schema/role/identity and deadlines are
+verified; missing/wrong metadata fails closed; lost commit acknowledgment suppresses
+results. `ApplicationTransactions` keeps original foundation behavior by default;
+new mode refuses other isolation/writes and validates native snapshot tokens.
 
-`guarded-upload.test-support.ts` has no production consumer. It requires explicit
-synthetic confirmation, validated disposable app/authority fixtures, a pinned
-generation and a marked random local fixture directory. It accepts no real storage
-URI. Raw token ownership is independently verified, including current PG existence.
-The fixture's existing C2 binding supplies the synthetic namespace/storage identity.
+The metadata pool is explicitly supplied **TEST lc_app_operator** infrastructure,
+never derived from a runtime password or granted extra SQL privileges. Existing
+migration bytes/catalog/role seals are unchanged. Before production, approve a
+minimal metadata-probe capability (not web operator credentials), reserved pool
+capacity and reviewed lifecycle/availability composition. A snapshot export proves
+read consistency; it is not high-water trust or a general write admission.
 
-A session-scoped per-object advisory exclusion precedes C2 admission. Durable
-`begin_file_effect` and `object_begin` precede local bytes. Exclusive-created attempt,
-blob and receipt files retain bounded byte evidence; existing partial attempts are
-never overwritten. `STORED` journal and permit settlement precede `UPLOAD_RECORDED`.
-That result means an observed synthetic upload, not a Community reference commit.
-Replay inspects retained evidence instead of re-executing a storage write.
+Unsupported allocation, real AI/pronunciation/storage, serving uploads, full
+readiness/global middleware/budgets, maintenance and generation INSTALL/import/
+reconcile remain outside this inactive composition. Missing scope has no fallback.
+M6-A conversion/quarantine/legacy parity limits remain applicable.
 
-SIGKILL before bytes leaves the ACTIVE intent/orphan and no bytes. SIGKILL after
-bytes leaves retained content and an unknown acknowledgment. A restarted observer
-returns UNKNOWN; it neither settles another session's permit nor blindly redispatches.
-Ambiguous state, changed owner/effect/payload, conflicting storage key/journal state,
-missing user, stale binding, unavailable authority and corrupt files fail closed.
-No app transaction is held across authority/storage work, so there is no H-to-A
-wait introduced. C2 transactions and local filesystem operations are not atomic.
-No filesystem power-loss durability, production media recovery or backup trust
-claim follows from local fsync and process-crash tests.
+## Media binding and reference exclusion
 
-The actuator exposes **no deletion implementation**. Absence, uncertain state,
-restarts or concurrent reference insertion always retain bytes and deny deletion.
-It also cannot bind references or complete uncertain foreign-session effects.
-Existing production reference writers and real public-key attribution must be
-covered by the separately reviewed C3 protocol.
+`guarded-upload.test-support.ts` retains M6-B intent-before-bytes and journal-before-
+success behavior, marked random local storage, no external URI, exact byte/version
+replay and conservative UNKNOWN crashes. Its storage instances are now branded and
+frozen; arbitrary observers cannot authorize attachment.
 
-## Fleet/trust evidence checklist
+`media-reference-coordinator.test-support.ts` independently verifies bearer/current
+owner, app/authority store, generation, settled create effect, journal, namespace,
+UUID/public URL/key, checksum/size/version and retained local evidence. A private
+prepared-image capability grants the real PgCommunityRepository only PG reference/
+receipt changes; it performs no object I/O. Attachment supports an image-free owned
+post and exact revision; no replacement/removal. Permanent replay also compares
+object URL/post identity, so identical bytes under a different UUID cannot hijack it.
 
-| Category | Evidence / required decision |
+A0 precedes owner/receipt/post locks and authority permit work; no authority-held
+operation waits for application locks. Cooperating exclusion checks ALL owners'
+references, records DELETE_PENDING under a new C2 permit and settles it. A later
+cooperating attachment refuses. Both competing orders are real separate processes.
+Crash before permit settlement leaves an orphan and closes admission; crash after
+durable exclusion retains it. Reference commit uncertainty returns UNKNOWN and a
+fresh retry reads the existing receipt. No distributed PG/object-store atomicity.
+
+Exclusion returns `deletionAuthorized:false`, `allWritersVerified:false`. It is only
+COOPERATING_REFERENCES_EXCLUDED, never global exclusion/deletion permission. An
+explicit privileged-SQL negative test reinserts a reference after exclusion. No
+SQL/migration grant is changed to conceal this gap. Bytes are retained; no real
+SeaweedFS access, delete method, delete dispatcher or live HTTP media provider.
+
+## Fleet and production environment verification
+
+A = verified source/disposable behavior; B = EXTERNAL EVIDENCE REQUIRED;
+C = specific architectural/owner decision. Absence of config is not proof.
+
+| Category | Specific expected proof |
 | --- | --- |
-| A: verified in source/disposable tests | Existing application A0/owner/receipt and authority admission/final checks; schema/role/store verification; inactive actual controller/DTO/Passport integration; scoped stale binding/CLOSE/restart/refusal; existing durable delivery epochs and bounded recovery; synthetic upload intent, exact byte binding and uncertain crash outcomes. |
-| A: source deployment facts | `app.module.ts` uses Mongoose; no new PG import/provider. Staging Compose declares one backend replica, separate authority volume and private storage/authority configuration. Application fixture uses separate app/authority/witness volumes and no published database ports. These facts do not prove live deployment or privilege independence. |
-| B: actual environment verification | Live instance/worker/cron/tool/artifact inventory; old Mongo/PG/authority/media credentials and surviving sessions; ingress/network boundaries; restart/rollback controllers; separate backup/WAL/restore principals; witness/floor immutability and offsite retention; object/version/authentication binding; current permissions, revocation and negative tests; hosted security/deployment triggers. |
-| C: architectural decisions | Named recovery/adoption owner and authorized takeover protocol; no automatic ownership transfer from expired delivery; explicit loss/restore approvals; actual HA/quorum/availability model and measured reserve pools; full runtime/service/read/provider graph; public-key bridge plus all-reference exclusion; forward recovery after first acknowledged PG mutation. |
+| A: deployment source | `deployment/staging/compose.json` has one backend replica/private authority volume; staging README calls it a local simulation. Disposable app/authority/witness have distinct volumes, internal network and no published DB ports. No live rollout or admin independence follows. |
+| A: regression behavior | Fresh real PG suites cover CLOSE stale writers, OPEN/adoption, competing recovery/delivery epochs, restart/SIGKILL, authority failure, unknown commits and rollback negatives. Separate-process reference races/CLOSE extend that boundary. Actual outcomes and any timing failures are retained in current report, not inferred from test names. |
+| B: independent retention/admin powers | Deployed cluster/volume/backup/WAL identities, offsite immutable retention settings and retention duration, independently pinned floor provenance; IAM grants and audit showing app restore principal cannot restore authority/witness/lower floor. Signed restore drill demonstrating rejected rewind. |
+| B: whole fleet isolation | Signed inventory of API instances, workers/cron/CLIs/old images/rollback controllers; credential and active-session inventory/revocation; network deny tests; restart freeze; evidence every admitted instance uses expected artifact/protocol/store/generation. Include privileged SQL/reference writers. |
+| B: availability and recovery | Measured authority/checkpoint outage behavior, reserved app/metadata/authority pools, timeout/load/capacity/failover evidence; authenticated recovery-owner assignment, startup gate logs, stale worker/takeover negative tests. |
+| B: actual media | Storage endpoint identity/authentication/namespace/version retention and access audit; immutable legacy-public-key/UUID/owner/version map; all-reference-writer inventory and enforced concurrent exclusion proof; retained uncertain-effect/restore evidence. No endpoint/credential is requested or accessed here. |
+| C: decisions before integration | Named data/loss and independent restore approvers; recovery takeover authority (expired delivery is not ownership transfer); minimal metadata-probe role/reserves; all-writer media exclusion enforcement; forward recovery after first acknowledged PG mutation; full provider/abuse/readiness graph and independent review. |
 
-Authority unavailability must stop new writes/effects. Delivery epochs reject stale
-authority progression but cannot cancel arbitrary remote SQL or revoke old binary
-credentials. Existing workers have bounded same-plan deliveries; they are not a
-general fleet lease/takeover scheduler. No recovery job is automatically started.
-No production INSTALL is implemented. External trust evidence remains absent.
-
-## Validation and review evidence
-
-Detailed commands, accepted test counts, red/green corrections, source equivalence,
-security checks, retained infrastructure identities and local checkpoint decision
-are recorded in `.release-validation/migration-m6-b/REPORT.md` after validation.
-Earlier results are reused only for unchanged dependencies and are identified as
-historical. Whole-spec historical typecheck debt is compared against M6-A; it is
-not labeled a clean typecheck or a newly introduced regression.
-
-Next: independently review these inactive adapters and their bounded scope; obtain
-C1/C2 operational evidence; design the C3 bridge/reference/deletion protocol; then
-complete unsupported runtime and authorized generation/recovery protocols with
-full topology, compatibility and scale validation. Production gates remain closed.
+Production trust remains EXTERNAL EVIDENCE REQUIRED. No simulated independent
+administrator, speculative high-water replacement or production INSTALL is added.
+Local validation/checkpoint acceptance is recorded in the current evidence report;
+it never authorizes activation, real migration, Mongo removal, push or deployment.

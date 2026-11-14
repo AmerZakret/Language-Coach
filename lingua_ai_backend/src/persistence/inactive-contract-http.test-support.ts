@@ -3,6 +3,10 @@ import { ConfigService } from '@nestjs/config';
 import { PassportModule } from '@nestjs/passport';
 import { Test } from '@nestjs/testing';
 import { ValidationPipe } from '@nestjs/common';
+import { JwtModule } from '@nestjs/jwt';
+import { LessonsController } from '../lessons/lessons.controller';
+import { FlashcardsController } from '../flashcards/flashcards.controller';
+import { AiCoachController } from '../ai-coach/ai-coach.controller';
 import { AuthController } from '../auth/auth.controller';
 import { JwtStrategy } from '../auth/jwt.strategy';
 import { UsersController } from '../users/users.controller';
@@ -15,12 +19,21 @@ export async function inactiveContractHttp(
   key: string,
 ) {
   const module = await Test.createTestingModule({
-    imports: [PassportModule],
+    imports: [
+      PassportModule,
+      JwtModule.register({
+        secret: key,
+        signOptions: { expiresIn: '7d', algorithm: 'HS256' },
+      }),
+    ],
     controllers: [
       AuthController,
       UsersController,
       ProgressController,
       CommunityController,
+      LessonsController,
+      FlashcardsController,
+      AiCoachController,
     ],
     providers: [
       ...composition.providers,

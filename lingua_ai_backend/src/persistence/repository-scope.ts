@@ -5,6 +5,7 @@ import {
   type FoundationTx,
 } from './application-transaction';
 import { ApplicationPgError } from './pg-errors';
+import type { CoordinationProfile } from './resume-migrations';
 import {
   isIsolatedWriteTransactions,
   type IsolatedWriteTransactions,
@@ -17,6 +18,24 @@ const scopes = new WeakMap<
   DisposableRepositoryScope,
   Pick<ApplicationTransactions, 'query'>
 >();
+
+// Read-only M4 catalog profile. The manager refuses non-RR/non-read-only work;
+// PostgreSQL enforces READ ONLY. This is not a WriteTx or an admission grant.
+export function isolatedReadRepositoryScope(
+  database: ApplicationDatabase,
+  profile: CoordinationProfile,
+  confirmation?: 'synthetic-m6c-read-only',
+) {
+  if (confirmation !== 'synthetic-m6c-read-only')
+    throw new ApplicationPgError('DISABLED');
+  const transactions = new ApplicationTransactions(database, {
+    confirmation,
+    profile,
+  });
+  const scope = Object.freeze({}) as DisposableRepositoryScope;
+  scopes.set(scope, transactions);
+  return { scope, transactions };
+}
 
 /** A domain composition must retain the exact manager that owns this scope. */
 export function assertIsolatedRepositoryScope(
