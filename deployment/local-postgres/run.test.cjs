@@ -13,8 +13,25 @@ const {
   assertSourceTree,
   composeArgs,
   createRunDirectory,
+  databaseStartTargets,
 } = require("./run.cjs");
 const project = "lc-m6d-0123456789ab";
+test("retained database startup admits exactly one stopped owned instance per service", () => {
+  const valid = ["app-postgres", "authority-postgres", "witness-postgres"].map(
+    (service, i) => ({ project, service, id: String(i), running: false }),
+  );
+  assert.deepEqual(databaseStartTargets(valid, project), valid);
+  for (const changed of [
+    valid.slice(1),
+    [valid[0], { ...valid[0], id: "extra" }, valid[2]],
+    valid.map((c, i) => (i === 0 ? { ...c, running: true } : c)),
+    valid.map((c, i) => (i === 0 ? { ...c, project: "unrelated" } : c)),
+  ])
+    assert.throws(
+      () => databaseStartTargets(changed, project),
+      /DATABASE_START_STATE_REFUSED/,
+    );
+});
 function config() {
   return {
     name: project,

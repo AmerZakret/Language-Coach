@@ -19,6 +19,7 @@ import {
   type IsolatedAuthorityConfig,
 } from './coordination-migrations';
 import { verifySelectedCoordinationSchema } from './resume-migrations';
+import type { CoordinationProfile } from './resume-migrations';
 import { ApplicationPgError } from './pg-errors';
 import { dataProperties } from './domain-row-mapping';
 import { IDENTITY_V4 } from './pg-config';
@@ -116,6 +117,7 @@ export type ReferencePhase =
   | 'reference-written'
   | 'committed'
   | 'exclusion-permit'
+  | 'database-excluded'
   | 'excluded';
 export class SyntheticMediaReferenceCoordinator {
   private readonly reader: IsolatedAuthority;
@@ -124,6 +126,7 @@ export class SyntheticMediaReferenceCoordinator {
   private readonly jwt: JwtService;
   private readonly pin: Readonly<{ timeline: string; generation: string }>;
   private readonly config: IsolatedAuthorityConfig;
+  private readonly profile: CoordinationProfile;
   constructor(
     private readonly app: ApplicationDatabase,
     private readonly observer: IsolatedAuthority,
@@ -131,11 +134,16 @@ export class SyntheticMediaReferenceCoordinator {
     private readonly files: SyntheticUploadFiles,
     key: string,
     pin: { timeline: string; generation: string },
-    confirmation?: 'synthetic-m6c-reference-only',
+    confirmation?:
+      | 'synthetic-m6c-reference-only'
+      | 'synthetic-m6e-sql-exclusion-only',
   ) {
     this.config = checkedIsolatedAuthorityConfig(config);
     if (
-      confirmation !== 'synthetic-m6c-reference-only' ||
+      ![
+        'synthetic-m6c-reference-only',
+        'synthetic-m6e-sql-exclusion-only',
+      ].includes(confirmation ?? '') ||
       this.config.role !== 'timeline_reader' ||
       !isIsolatedAuthority(observer) ||
       !isSyntheticUploadFiles(files) ||
@@ -149,11 +157,14 @@ export class SyntheticMediaReferenceCoordinator {
     )
       fail('DISABLED');
     this.pin = Object.freeze({ ...pin });
+    this.profile =
+      confirmation === 'synthetic-m6e-sql-exclusion-only' ? 'm6e-media' : 'm4b';
     this.reader = new IsolatedAuthority(this.config, 'synthetic-m4b-tests');
     this.transactions = new IsolatedWriteTransactions(
       app,
       this.reader,
       'synthetic-m4b-tests',
+      this.profile,
     );
     this.scope = isolatedWriteRepositoryScope(
       this.transactions,
@@ -235,6 +246,10 @@ export class SyntheticMediaReferenceCoordinator {
     if (
       !l.create_valid ||
       l.create_status !== 'SETTLED' ||
+      // This coordinator never dispatches deletion; any deletion effect needs
+      // separate recovery, including superficially settled contradictory data.
+      l.delete_effect !== null ||
+      l.delete_status !== null ||
       l.timeline_id !== this.pin.timeline ||
       l.verified_timeline !== this.pin.timeline ||
       l.generation !== this.pin.generation ||
@@ -375,10 +390,39 @@ export class SyntheticMediaReferenceCoordinator {
       const references = await repositoryQuery(
         this.scope,
         tx,
-        'SELECT 1 FROM lc_app.community_posts WHERE image_url=$1 LIMIT 1',
+        `SELECT 1 FROM lc_app.community_posts WHERE image_url=$1
+        UNION ALL SELECT 1 FROM lc_app.mutation_receipts
+        WHERE jsonb_path_exists(result,'$.** ? (@ == $url)',jsonb_build_object('url',$1::text)) LIMIT 1`,
         [url],
       );
       if (references.rowCount) fail('REFERENCE_EXISTS');
+      if (this.profile === 'm6e-media') {
+        await repositoryQuery(
+          this.scope,
+          tx,
+          'SELECT lc_app.m6e_exclude_media($1::jsonb)',
+          [
+            JSON.stringify({
+              objectId: q.objectId,
+              publicUrl: url,
+              operationId: q.operationId,
+              createEffect: q.createEffect,
+              ownerId: owner,
+              appStorageIdentity: this.app.config.identity!.storageIdentity,
+              appDatabaseInstanceId:
+                this.app.config.identity!.databaseInstanceId,
+              timelineId: this.pin.timeline,
+              generation: this.pin.generation,
+              namespace: l.namespace,
+              objectKey: l.object_key,
+              version: l.version_id,
+              sha256: l.sha256,
+              bytes: l.bytes,
+            }),
+          ],
+        );
+        await phase?.('database-excluded');
+      }
       if (l.status === 'DELETE_PENDING') {
         if (l.delete_operation !== q.operationId) fail('EXCLUSION_CONFLICT');
       } else {
@@ -430,11 +474,17 @@ export class SyntheticMediaReferenceCoordinator {
         }
       }
       return Object.freeze({
-        status: 'COOPERATING_REFERENCES_EXCLUDED',
+        status:
+          this.profile === 'm6e-media'
+            ? 'DATABASE_REFERENCES_EXCLUDED'
+            : 'COOPERATING_REFERENCES_EXCLUDED',
         objectId: q.objectId,
         operationId: q.operationId,
         deletionAuthorized: false,
         allWritersVerified: false,
+        ...(this.profile === 'm6e-media'
+          ? { guardDurable: true, deletionActuator: 'DISABLED' }
+          : {}),
       });
     });
   }

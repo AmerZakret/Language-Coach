@@ -506,6 +506,25 @@ function assertUnused(project, config, before) {
   )
     throw Error("EXISTING_NAMESPACE_REFUSED");
 }
+function databaseStartTargets(containers, project) {
+  const names = [
+    "app-postgres",
+    "authority-postgres",
+    "witness-postgres",
+  ].sort();
+  const selected = containers.filter(
+    (c) => c.project === project && names.includes(c.service),
+  );
+  if (
+    selected.length !== names.length ||
+    new Set(selected.map((c) => c.id)).size !== names.length ||
+    selected.some((c) => c.running) ||
+    JSON.stringify(selected.map((c) => c.service).sort()) !==
+      JSON.stringify(names)
+  )
+    throw Error("DATABASE_START_STATE_REFUSED");
+  return selected;
+}
 function create() {
   const before = inventory(),
     project = "lc-m6d-" + crypto.randomBytes(6).toString("hex");
@@ -782,23 +801,31 @@ function main() {
     mode === "inspect" ||
     mode === "stop" ||
     mode === "stop-backends" ||
-    mode === "restart"
+    mode === "restart" ||
+    mode === "start-databases"
   ) {
     const actual = inventory();
     assertOwned(state, actual, config);
     save(path.join(dir, mode + "-" + Date.now() + ".json"), actual);
     if (mode !== "inspect") {
-      const selected = actual.containers.filter(
-        (c) =>
-          c.project === state.project &&
-          (mode === "stop"
-            ? c.running
-            : ["backend-a", "backend-b"].includes(c.service)),
-      );
+      const selected =
+        mode === "start-databases"
+          ? databaseStartTargets(actual.containers, state.project)
+          : actual.containers.filter(
+              (c) =>
+                c.project === state.project &&
+                (mode === "stop"
+                  ? c.running
+                  : ["backend-a", "backend-b"].includes(c.service)),
+            );
       if (!selected.length) throw Error("NO_OWNED_CONTAINERS");
       console.log(
         exec([
-          mode === "stop-backends" ? "stop" : mode,
+          mode === "stop-backends"
+            ? "stop"
+            : mode === "start-databases"
+              ? "start"
+              : mode,
           ...selected.map((c) => c.id),
         ]),
       );
@@ -825,4 +852,5 @@ module.exports = {
   assertSourceTree,
   composeArgs,
   createRunDirectory,
+  databaseStartTargets,
 };

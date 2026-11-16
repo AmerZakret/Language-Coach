@@ -13,6 +13,7 @@ import { IsolatedAuthority } from './isolated-authority';
 import { IsolatedCloseCoordinator } from './isolated-close-coordinator';
 import { createIsolatedWriteRepositories } from './isolated-write-repositories';
 import { captureClosePlan } from './isolated-coordination-contract';
+import { migrateMediaExclusion } from './media-exclusion-schema';
 
 export const M4B_OWNER = '111111111111111111111111',
   M4B_OTHER = '222222222222222222222222';
@@ -239,7 +240,9 @@ export async function provisionCoordinationBase() {
     throw error;
   }
 }
-export async function createCoordinationFixture() {
+export async function createCoordinationFixture(
+  extension?: 'synthetic-m6e-media-only',
+) {
   const f = await provisionCoordinationBase();
   try {
     await migrateIsolatedCoordination(
@@ -254,6 +257,13 @@ export async function createCoordinationFixture() {
       f.authorityConfig(),
       confirmation,
     );
+    if (extension === 'synthetic-m6e-media-only')
+      await migrateMediaExclusion(
+        f.appMigrator,
+        f.appConfig('migrator'),
+        extension,
+      );
+    else if (extension !== undefined) throw Error('FIXTURE_EXTENSION_REFUSED');
     await f.authorityRoot.query(
       'UPDATE timeline_authority.state SET application_storage_identity=$1,application_database_instance_id=$2',
       [f.appIdentity.storageIdentity, f.appIdentity.databaseInstanceId],
@@ -305,11 +315,13 @@ export async function createCoordinationFixture() {
       f.database(),
       reader,
       confirmation,
+      extension ? 'm6e-media' : 'm4b',
     );
     const coordinator = new IsolatedCloseCoordinator(
       operator,
       f.database('operator'),
       confirmation,
+      extension ? 'm6e-media' : 'm4b',
     );
     return {
       ...f,

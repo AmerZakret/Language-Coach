@@ -19,7 +19,10 @@ import { JwtService } from '@nestjs/jwt';
 import type { Client } from 'pg';
 import { ApplicationDatabase } from './application-database';
 import { IsolatedAuthority } from './isolated-authority';
-import { verifySelectedCoordinationSchema } from './resume-migrations';
+import {
+  verifySelectedCoordinationSchema,
+  type CoordinationProfile,
+} from './resume-migrations';
 import { sha256 } from './pg-schema';
 import { IDENTITY_V4 } from './pg-config';
 import { dataProperties } from './domain-row-mapping';
@@ -170,6 +173,7 @@ export class GuardedSyntheticUpload {
     key: string,
     private readonly pin: { timeline: string; generation: string },
     confirmation?: 'synthetic-m6b-upload-only',
+    private readonly profile: CoordinationProfile = 'm4b',
   ) {
     if (
       confirmation !== 'synthetic-m6b-upload-only' ||
@@ -214,7 +218,7 @@ export class GuardedSyntheticUpload {
         client,
         'application',
         this.c.app.config,
-        'm4b',
+        this.profile,
       );
       return (
         (await client.query('SELECT 1 FROM lc_app.users WHERE id=$1', [owner]))

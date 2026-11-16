@@ -2,6 +2,7 @@ import { ApplicationDatabase } from './application-database';
 import { ApplicationPgError } from './pg-errors';
 import {
   checkedCoordinationProfile,
+  usesResumeCoordination,
   verifySelectedCoordinationSchema,
   type CoordinationProfile,
 } from './resume-migrations';
@@ -147,7 +148,8 @@ export class IsolatedCloseCoordinator {
   /** Read-only diagnosis; absent/possibly unapplied work is never called aborted.
    * Exact replay remains the only supported progress mechanism. */
   async recover(input: ClosePlan): Promise<RecoveryDecision> {
-    if (this.profile === 'm4b') throw new ApplicationPgError('DISABLED');
+    if (!usesResumeCoordination(this.profile))
+      throw new ApplicationPgError('DISABLED');
     let plan: ClosePlan;
     try {
       plan = captureClosePlan(input);

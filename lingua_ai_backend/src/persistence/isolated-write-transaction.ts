@@ -9,6 +9,7 @@ import { ApplicationPgError } from './pg-errors';
 import { captureFenceMetadata } from './coordination-contract';
 import {
   checkedCoordinationProfile,
+  usesResumeCoordination,
   verifySelectedCoordinationSchema,
   type CoordinationProfile,
 } from './resume-migrations';
@@ -294,14 +295,14 @@ export class IsolatedWriteTransactions {
                 admission.snapshot.application_database_instance_id,
             });
             await client.query(
-              this.profile !== 'm4b'
+              usesResumeCoordination(this.profile)
                 ? 'SELECT lc_app.m4c_touch_fence($1::jsonb,$2::text,$3::text,$4::jsonb)'
                 : 'SELECT lc_app.m4b_touch_fence($1::jsonb,$2::text,$3::text)',
               [
                 JSON.stringify(m),
                 admission.snapshot.environment,
                 admission.snapshot.storage_identity,
-                ...(this.profile !== 'm4b'
+                ...(usesResumeCoordination(this.profile)
                   ? [JSON.stringify(admission.snapshot.resume_admission)]
                   : []),
               ],

@@ -24,6 +24,10 @@ import type { SyntheticVersionObservation } from './media-recovery-contract';
 import { sha256 } from './pg-schema';
 import { isDeepStrictEqual } from 'node:util';
 import { IDENTITY_V4 } from './pg-config';
+import {
+  isSyntheticInference,
+  type SyntheticInference,
+} from './synthetic-inference.test-support';
 
 /** Test composition only. No Nest registration, routing, env flag or real AI.
  * JWT signing belongs to the test harness; this factory only verifies tokens.
@@ -40,7 +44,10 @@ export function createIsolatedServiceAdapters(
     generation: string;
   },
   profile: CoordinationProfile = 'm4b',
+  inference?: SyntheticInference,
 ) {
+  if (inference !== undefined && !isSyntheticInference(inference))
+    throw new ApplicationPgError('DISABLED');
   dataProperties(configuration, [
     'confirmation',
     'dataTimelineId',
@@ -86,6 +93,8 @@ export function createIsolatedServiceAdapters(
   const cards = new PgFlashcardsRepository(scope, {
     generateContext: (word, translation, language) => {
       contextCalls++;
+      if (inference)
+        return inference.generateContext(word, translation, language);
       return Promise.resolve({
         sentences: [`Synthetic ${language}: ${word} / ${translation}`],
         mnemonic: 'Synthetic fixture',
@@ -95,6 +104,7 @@ export function createIsolatedServiceAdapters(
   const chat = new PgChatRepository(scope, {
     generateReply: (message) => {
       replyCalls++;
+      if (inference) return inference.generateReply(message);
       return Promise.resolve({
         reply: `Synthetic: ${message}`,
         correction: '',

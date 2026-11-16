@@ -480,7 +480,7 @@ describe('M6-D STAGING END-TO-END VERIFIED (inference is SIMULATED ONLY)', () =>
       ).toBe('İpek 😀');
     },
   );
-  test('unsupported allocation, real effects and media routes fail closed', async () => {
+  test('unsupported allocation and media routes fail closed', async () => {
     expect((await http('POST', '/auth/guest')).status).toBe(503);
     expect(
       (
@@ -491,19 +491,45 @@ describe('M6-D STAGING END-TO-END VERIFIED (inference is SIMULATED ONLY)', () =>
         })
       ).status,
     ).toBe(503);
-    expect(
-      (
-        await http('POST', '/ai-coach/writing-check', {
-          topic: 'test',
-          text: 'test',
-          language: 'en',
-          targetLanguage: 'en',
-        })
-      ).status,
-    ).toBe(503);
     expect((await http('GET', '/uploads/community/arbitrary')).status).toBe(
       404,
     );
+  });
+  test('actual writing service and provider pipeline use local inference only (SIMULATED ONLY)', async () => {
+    const result = await http('POST', '/ai-coach/writing-check', {
+      topic: 'Local test',
+      text: 'A synthetic sentence.',
+      language: 'en',
+      targetLanguage: 'en',
+    });
+    expect(result.status).toBe(201);
+    expect(result.body).toMatchObject({
+      grammarScore: 80,
+      overallScore: 85,
+      corrections: [],
+      improvedVersion: 'A synthetic sentence.',
+    });
+    expect(
+      (
+        await http('POST', '/ai-coach/writing-check', {
+          topic: 'T',
+          text: 'T',
+          language: 'en',
+          targetLanguage: 'en',
+          userId: M4B_OTHER,
+        })
+      ).status,
+    ).toBe(400);
+    expect(
+      (
+        await http(
+          'POST',
+          '/ai-coach/writing-check',
+          { topic: 'T', text: 'T', language: 'en', targetLanguage: 'en' },
+          { protocol: false },
+        )
+      ).status,
+    ).toBe(426);
   });
   test('retained permanent mutation receipt is identical across backend process restarts', async () => {
     const result = await http(

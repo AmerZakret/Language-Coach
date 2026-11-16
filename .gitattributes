@@ -1,5 +1,9 @@
 * text=auto
 
+# Inactive M6-E extension is also sealed over raw bytes.
+/lingua_ai_backend/src/persistence/media-exclusion.fixture.sql text eol=lf
+/lingua_ai_backend/src/persistence/media-exclusion.manifest.json text eol=lf
+
 # Application migration integrity hashes raw bytes; POSIX bootstrap also needs LF.
 /lingua_ai_backend/migrations/application/*.sql text eol=lf
 /lingua_ai_backend/migrations/application/manifest.json text eol=lf

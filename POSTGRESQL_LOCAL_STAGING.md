@@ -1,5 +1,11 @@
 # Disposable LOCAL PostgreSQL staging
 
+M6-E update: baseline `3f6c88f282adfe3983003cca3169a4698e6090d6`.
+Current evidence: `.release-validation/migration-m6-e/REPORT.md`; the single
+authoritative C1/C2/C3 matrix is in `POSTGRESQL_M6_INTEGRATION_READINESS.md`.
+The original M6-D setup below remains the opt-in topology; M6-E adds no Docker
+network, volume, image, storage service or normal-application activation flag.
+
 M6-D; baseline `47be5e4b50b209df178533cd452a38c431c6dc6c` on
 `migration/postgresql-primary`. Evidence: `.release-validation/migration-m6-d/REPORT.md`.
 This is an opt-in synthetic harness, with real NestJS controllers, guards, DTOs,
@@ -91,14 +97,23 @@ protocol/timeline headers and pinned store/generation remain mandatory. Card mut
 additionally require a durable idempotency key, including review/delete. The legacy
 unkeyed-card request is deliberately unavailable in this staging contract.
 
-Three additional paths exercise real persistence with **SIMULATED ONLY** inference:
-flashcard create/update and chat send. The explicit compile-time synthetic composition
-argument selects fixed local results; there is no remote model or production provider.
+Four additional paths use **SIMULATED ONLY** inference: flashcard create/update,
+chat send and writing-check. Card/chat persistence is real; writing is stateless.
+Actual AiContextService/providerJson and public AiCoachService.checkWriting run
+with real local ProviderBudget/parser/error contracts and a private in-process
+transport double. Chat uses the actual PG provider interface with local results.
+The explicit compile-time synthetic composition argument never enables a remote
+model. Provider URLs outside the private local scope fail closed; no real model
+credential, socket or model-availability proof is involved.
+Budget refusals preserve rollback, 429 and Retry-After; uncertain commits are never
+reclassified as provider success/refusal. Normal public-service deadlines apply;
+a separate short local held-response fault verifies timeout and budget cleanup.
 Mongo-session callbacks from FlashcardsController are never invoked by the PG provider.
 Inputs are captured before asynchronous admission; receipts preserve original payload
 identity, current-resource/tombstone card replay and frozen chat/community responses.
 
-Registration/guest allocation, writing/pronunciation providers, media HTTP serving,
+Safe omitted-text community edits now preserve content and CAS/replay semantics.
+Registration/guest allocation, real inference/pronunciation, media HTTP serving,
 upload/replacement/deletion, full production readiness/abuse graph and INSTALL/import/
 reconcile/adoption of converted targets remain unavailable. The production public API
 and authorization semantics remain unchanged; this narrower harness is not AppModule.
@@ -111,8 +126,19 @@ PG references exercise object UUID/namespace/owner/version binding, replay, cras
 UNKNOWN recovery and cooperating attach/exclude races. File and directory entries
 are fsynced before success. Unsupported filesystem durability fails closed.
 
-The deletion actuator remains disabled. Privileged SQL can recreate a reference after
-cooperating exclusion; all-writer exclusion is therefore unproven. Objects, journals,
+M6-E's opt-in `m6e-media` fixture profile adds a sealed SQL extension over the
+unchanged M2/M4-B schema. A shared gate row is updated by both exclusion and ALWAYS
+triggers on post-image and mutation-receipt reference creation. Permanent exclusions
+block ordinary SQL/MERGE/replica-mode writers; stale RR/serializable writers fail
+instead of missing a new tombstone. Current and recursively nested immutable receipt
+references are checked. Catalog/history/identity checks and bounded transactions
+remain mandatory; legacy profiles refuse this extension. This profile is exercised
+by direct real PG and actual Nest HTTP tests, not silently installed into retained
+runtime state or the normal application.
+
+The deletion actuator remains disabled. Privileged DDL can remove the guard, and
+other projections/restore paths and actual storage are not proven. The original
+cooperating profile still cannot exclude arbitrary SQL. Objects, journals,
 pending attempts, versions and receipts are retained. PostgreSQL and objects are not
 atomic. No actual SeaweedFS endpoint/object is accessed.
 
@@ -131,6 +157,33 @@ only inspected IDs belonging to the generated project. The runner has no removal
 prune, volume-delete or Compose-down command. Containers, volumes, evidence and failed
 attempts remain retained. A changed baseline or uncertain isolation refuses the operation.
 Do not manually reuse a failed namespace: generate a fresh run instead.
+
+## Reuse known disposable databases for M6-E
+
+For the specifically retained M6-D project, first inspect its exact identity and
+all baseline resources. `start-databases` admits exactly one stopped owned container
+for each of application/authority/witness, then starts only those inspected IDs.
+It refuses missing/duplicate/running services or changed isolation. It never calls
+Compose up, changes credentials or mounts another volume. Use sequential commands
+and new evidence labels. Stop on unexpected state; do not modify unrelated projects.
+
+```powershell
+$run = '.release-validation/migration-m6-d/run-154f047d9806'
+node deployment/local-postgres/run.cjs inspect $run
+node deployment/local-postgres/run.cjs start-databases $run
+node deployment/local-postgres/run.cjs pg $run m6e-new-pg
+node deployment/local-postgres/run.cjs restart $run
+node deployment/local-postgres/run.cjs test $run m6e-new-http
+node deployment/local-postgres/run.cjs stop $run
+node deployment/local-postgres/run.cjs inspect $run
+```
+
+The retained fresh synthetic parity/converter artifacts can be reused only after
+source/schema/manifest equivalence is checked. Tests create new random candidate
+databases and synthetic object directories within the known disposable volumes;
+earlier candidate histories and files are retained. The web runtime fixture itself
+keeps its existing pinned state. This reuse touches only the authorized disposable
+test stores, never MongoDB, Atlas, old authority/object projects or user databases.
 
 Source binds admit only the expected source/SQL/configuration paths and container
 destinations. Recursive checks reject dotenvs, symlinks/junctions and special files;

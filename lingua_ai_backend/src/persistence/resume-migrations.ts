@@ -1,6 +1,7 @@
 import type { ClientBase } from 'pg';
 import { verifyRecoveryAuthoritySchema } from './recovery-migrations';
 import { verifyGenerationSchema } from './generation-migrations';
+import { verifyMediaExclusionSchema } from './media-exclusion-schema';
 import { readFileSync, readdirSync, lstatSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
@@ -28,11 +29,24 @@ export type CoordinationProfile =
   | 'm4b'
   | 'm4c-resume'
   | 'm4d-recovery'
-  | 'm4e-generation';
+  | 'm4e-generation'
+  | 'm6e-media';
 export function checkedCoordinationProfile(value: CoordinationProfile) {
-  if (!['m4b', 'm4c-resume', 'm4d-recovery', 'm4e-generation'].includes(value))
+  if (
+    ![
+      'm4b',
+      'm4c-resume',
+      'm4d-recovery',
+      'm4e-generation',
+      'm6e-media',
+    ].includes(value)
+  )
     throw new ApplicationPgError('DISABLED');
   return value;
+}
+export function usesResumeCoordination(profile: CoordinationProfile) {
+  checkedCoordinationProfile(profile);
+  return ['m4c-resume', 'm4d-recovery', 'm4e-generation'].includes(profile);
 }
 interface ResumeManifest {
   format: 1;
@@ -162,6 +176,10 @@ export function verifySelectedCoordinationSchema(
   config: ApplicationPgConfig | IsolatedAuthorityConfig,
   profile: CoordinationProfile,
 ) {
+  if (checkedCoordinationProfile(profile) === 'm6e-media')
+    return store === 'application'
+      ? verifyMediaExclusionSchema(client, config as ApplicationPgConfig)
+      : verifyCoordinationSchema(client, store, config);
   if (checkedCoordinationProfile(profile) === 'm4e-generation')
     return verifyGenerationSchema(client, store, config);
   if (

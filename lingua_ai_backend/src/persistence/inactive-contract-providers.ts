@@ -44,6 +44,12 @@ import type {
   NewFlashcard,
 } from './flashcards.repositories';
 import { dataProperties } from './domain-row-mapping';
+import {
+  SyntheticInference,
+  syntheticInferenceRefusal,
+} from './synthetic-inference.test-support';
+import { AiContextService } from '../flashcards/services/ai-context.service';
+import { RateLimitError } from '../security/abuse-controls';
 
 interface RequestBinding {
   readonly bearer: string;
@@ -64,12 +70,20 @@ export function createInactiveContractProviders(
   metadata?: ApplicationDatabase,
   simulation?: 'synthetic-m6d-inference-only',
 ) {
+  const inference =
+    simulation === 'synthetic-m6d-inference-only'
+      ? new SyntheticInference(async (id) => {
+          const { user } = await bound(id);
+          return Object.freeze({ ...user, _id: user.id });
+        })
+      : undefined;
   const commands = createIsolatedServiceAdapters(
     database,
     authority,
     key,
     pin,
     profile,
+    inference,
   );
   const timeline = pin.dataTimelineId; // capture before caller can mutate configuration
   const reads = createIsolatedReadAdapters(
@@ -81,6 +95,7 @@ export function createInactiveContractProviders(
     metadata,
   );
   const context = new AsyncLocalStorage<RequestBinding>();
+  const responses = new WeakMap<RequestBinding, Response>();
   const unsupported = (): never => {
     throw new ServiceUnavailableException({
       code: 'PG_OPERATION_UNSUPPORTED',
@@ -100,7 +115,16 @@ export function createInactiveContractProviders(
   ): Promise<T> {
     try {
       return await work();
-    } catch (e) {
+    } catch (e: unknown) {
+      const providerRefusal = syntheticInferenceRefusal(e);
+      const failure = providerRefusal ?? e;
+      if (failure instanceof RateLimitError) {
+        const binding = context.getStore();
+        const response = binding && responses.get(binding);
+        if (binding?.active && response && !response.headersSent)
+          response.setHeader('Retry-After', String(failure.retryAfter));
+      }
+      if (providerRefusal) throw providerRefusal;
       if (e instanceof HttpException) throw e;
       if (e instanceof ProgressPersistenceError) {
         const messages: Record<string, string> = {
@@ -361,7 +385,7 @@ export function createInactiveContractProviders(
       operationId?: string,
       expectedRevision?: number,
     ) => {
-      if (image || removeImage || text === undefined) return unsupported();
+      if (image || removeImage) return unsupported();
       return community(
         id,
         {
@@ -529,12 +553,24 @@ export function createInactiveContractProviders(
               input: values,
             };
           } else return unsupported();
-          const { bearer } = await bound(id, true);
+          const { bearer, user } = await bound(id, true);
           // Require durable identity even though the legacy API permits unkeyed
           // card calls. Staging never guesses success after an uncertain commit.
           return boundary(
             () =>
-              commands.flashcard(bearer, command, operationKey(operationId)),
+              inference
+                ? inference.runAs(user, () =>
+                    commands.flashcard(
+                      bearer,
+                      command,
+                      operationKey(operationId),
+                    ),
+                  )
+                : commands.flashcard(
+                    bearer,
+                    command,
+                    operationKey(operationId),
+                  ),
             undefined,
             type,
           );
@@ -567,21 +603,46 @@ export function createInactiveContractProviders(
         ) => {
           if (simulation !== 'synthetic-m6d-inference-only')
             return unsupported();
-          const { bearer } = await bound(id, true);
+          const { bearer, user } = await bound(id, true);
           return boundary(() =>
-            commands.sendMessage(
-              bearer,
-              { message, language, targetLanguage },
-              operationId,
+            inference!.runAs(user, () =>
+              commands.sendMessage(
+                bearer,
+                { message, language, targetLanguage },
+                operationId,
+              ),
             ),
           );
         },
-        checkWriting: unsupported,
+        checkWriting: async (
+          id: string,
+          topic: string,
+          text: string,
+          language: string,
+          targetLanguage: string,
+        ) => {
+          if (!inference) return unsupported();
+          const { user } = await bound(id, true);
+          const result = await boundary(() =>
+            inference.runAs(user, () =>
+              inference.checkWriting(id, topic, text, language, targetLanguage),
+            ),
+          );
+          await boundary(() => reads.assertCurrent());
+          await bound(id);
+          return result;
+        },
       }),
     },
   ];
+  if (inference)
+    providers.push(
+      { provide: SyntheticInference, useValue: inference },
+      { provide: AiContextService, useValue: inference.contextProvider },
+    );
   return Object.freeze({
     providers,
+    inference,
     middleware: (req: Request, res: Response, next: NextFunction) => {
       const b: RequestBinding = {
         bearer:
@@ -601,6 +662,7 @@ export function createInactiveContractProviders(
       res.once('close', () => {
         b.active = false;
       });
+      responses.set(b, res);
       context.run(b, next);
     },
   });

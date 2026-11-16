@@ -25,7 +25,7 @@ export type TextCommunityMutation =
       type: 'community-update';
       id: string;
       expectedRevision: number;
-      text: string;
+      text?: string;
     }
   | { type: 'community-delete'; id: string; expectedRevision: number }
   | { type: 'community-reaction'; id: string; liked: boolean };

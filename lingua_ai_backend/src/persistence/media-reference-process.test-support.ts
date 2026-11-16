@@ -22,6 +22,7 @@ interface Input {
   action: 'attach' | 'exclude';
   request: AttachReference | ExcludeReferences;
   pause?: ReferencePhase;
+  exclusion?: 'synthetic-m6e-sql-exclusion-only';
 }
 process.once('message', (input: Input) => {
   void (async () => {
@@ -63,7 +64,7 @@ process.once('message', (input: Input) => {
       new SyntheticUploadFiles(input.root),
       input.key,
       { timeline: M4B_TIMELINE, generation: '1' },
-      'synthetic-m6c-reference-only',
+      input.exclusion ?? 'synthetic-m6c-reference-only',
     );
     try {
       process.send?.({ event: 'READY' });

@@ -15,6 +15,7 @@ import {
 } from './coordination-migrations';
 import {
   checkedCoordinationProfile,
+  usesResumeCoordination,
   verifySelectedCoordinationSchema,
   type CoordinationProfile,
 } from './resume-migrations';
@@ -145,7 +146,7 @@ export class IsolatedAuthority {
   > {
     return this.connection(async (client) => {
       const { rows } = await client.query<CoordinationSnapshot>(
-        this.profile !== 'm4b'
+        usesResumeCoordination(this.profile)
           ? 'SELECT *,timeline_authority.m4c_open_gate_valid() AS resume_gate_valid,timeline_authority.m4c_admission() AS resume_admission FROM timeline_authority.coordination_state'
           : 'SELECT * FROM timeline_authority.coordination_state',
       );
@@ -181,11 +182,12 @@ export class IsolatedAuthority {
         s.issued_count !== s.generation ||
         s.audit_count !== s.revision ||
         !s.application_storage_identity ||
-        (this.profile !== 'm4b' && s.resume_gate_valid !== true) ||
+        (usesResumeCoordination(this.profile) &&
+          s.resume_gate_valid !== true) ||
         !s.application_database_instance_id
       )
         throw new IsolatedCoordinationError('AUTHORITY_STATE_INVALID');
-      if (this.profile !== 'm4b' && s.mode === 'OPEN') {
+      if (usesResumeCoordination(this.profile) && s.mode === 'OPEN') {
         const a = s.resume_admission;
         if (
           !a ||
@@ -324,7 +326,10 @@ export class IsolatedAuthority {
     return Object.freeze({ ...value, request });
   }
   private requireResume() {
-    if (this.profile === 'm4b' || this.config.role !== 'timeline_operator')
+    if (
+      !usesResumeCoordination(this.profile) ||
+      this.config.role !== 'timeline_operator'
+    )
       throw new ApplicationPgError('DISABLED');
   }
   async inspectResume(input: ResumePlan) {

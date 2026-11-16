@@ -5,6 +5,7 @@ import { ApplicationDatabase } from './application-database';
 import { ApplicationPgError } from './pg-errors';
 import {
   verifySelectedCoordinationSchema,
+  usesResumeCoordination,
   type CoordinationProfile,
 } from './resume-migrations';
 import type { CoordinationSnapshot } from './isolated-coordination-contract';
@@ -60,7 +61,7 @@ export async function withVerifiedReadSnapshot<T>(
         );
         if (binding.rowCount !== 1 || binding.rows[0].valid !== true)
           throw new ApplicationPgError('IDENTITY');
-        if (profile !== 'm4b') {
+        if (usesResumeCoordination(profile)) {
           const adoption = await client.query<{ valid: boolean }>(
             `SELECT EXISTS(SELECT 1 FROM lc_app.resume_adoptions a
           JOIN lc_app.application_timeline_control c ON a.intent_id=c.last_intent_id
