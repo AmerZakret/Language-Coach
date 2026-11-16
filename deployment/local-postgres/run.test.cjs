@@ -10,6 +10,9 @@ const {
   cleanEnv,
   assertFreshLabel,
   isDotenv,
+  assertSourceTree,
+  composeArgs,
+  createRunDirectory,
 } = require("./run.cjs");
 const project = "lc-m6d-0123456789ab";
 function config() {
@@ -230,4 +233,159 @@ test("dotenv casing cannot bypass Windows source-copy exclusion", () => {
   for (const name of [".env", ".ENV", ".Env.production", ".ENV.local"])
     assert.equal(isDotenv(name), true);
   assert.equal(isDotenv("environment.json"), false);
+});
+
+test("a repository ancestor bind cannot expose active dotenvs recursively", () => {
+  const c = config();
+  c.services.tests.volumes.push({
+    type: "bind",
+    source: require("node:path").resolve(__dirname, "../.."),
+    target: "/workspace",
+    read_only: true,
+  });
+  assert.throws(() => validateConfig(project, c));
+});
+
+test("writable results cannot target another retained run", () => {
+  const c = config();
+  c.services.tests.volumes.push({
+    type: "bind",
+    source: require("node:path").resolve(
+      __dirname,
+      "../../.release-validation/migration-m6-d/run-aaaaaaaaaaaa",
+    ),
+    target: "/results",
+    read_only: false,
+  });
+  assert.throws(() => validateConfig(project, c));
+});
+
+for (const name of ["configs", "secrets", "devices"])
+  test("alternate host input is refused: " + name, () => {
+    const c = config();
+    c.services.tests[name] = ["unexpected-host-input"];
+    assert.throws(() => validateConfig(project, c));
+  });
+
+test("passing counters without actual suite/assertion evidence cannot pass", () => {
+  const fs = require("node:fs"),
+    path = require("node:path");
+  const dir = fs.mkdtempSync(
+    path.join(require("node:os").tmpdir(), "lc-m6d-counters-"),
+  );
+  const file = path.join(dir, "result.json");
+  const counters = {
+    success: true,
+    numTotalTests: 1,
+    numPassedTests: 1,
+    numFailedTests: 0,
+    numPendingTests: 0,
+    numTotalTestSuites: 1,
+    numPassedTestSuites: 1,
+    numFailedTestSuites: 0,
+    numRuntimeErrorTestSuites: 0,
+  };
+  for (const testResults of [
+    undefined,
+    [],
+    [{ status: "passed", assertionResults: [] }],
+  ]) {
+    fs.writeFileSync(file, JSON.stringify({ ...counters, testResults }));
+    assert.throws(() => jestComplete(file));
+  }
+  fs.writeFileSync(
+    file,
+    JSON.stringify({
+      ...counters,
+      testResults: [
+        { status: "passed", assertionResults: [{ status: "failed" }] },
+      ],
+    }),
+  );
+  assert.throws(() => jestComplete(file));
+  fs.writeFileSync(
+    file,
+    JSON.stringify({
+      ...counters,
+      testResults: [
+        { status: "passed", assertionResults: [{ status: "passed" }] },
+      ],
+    }),
+  );
+  assert.doesNotThrow(() => jestComplete(file));
+});
+
+test("source directory traversal refuses nested dotenvs and junctions", () => {
+  const fs = require("node:fs"),
+    path = require("node:path");
+  const dir = fs.mkdtempSync(
+    path.join(require("node:os").tmpdir(), "lc-m6d-source-input-"),
+  );
+  const child = path.join(dir, "child");
+  fs.mkdirSync(child);
+  fs.writeFileSync(path.join(child, "source.ts"), "// synthetic source");
+  assert.doesNotThrow(() => assertSourceTree(dir));
+  fs.writeFileSync(path.join(child, ".ENV.local"), "synthetic test marker");
+  assert.throws(() => assertSourceTree(dir), /SOURCE_INPUT_REFUSED/);
+  // Separate directory: retain the negative fixture rather than delete evidence.
+  const links = fs.mkdtempSync(
+    path.join(require("node:os").tmpdir(), "lc-m6d-source-link-"),
+  );
+  fs.symlinkSync(
+    child,
+    path.join(links, "child"),
+    process.platform === "win32" ? "junction" : "dir",
+  );
+  assert.throws(() => assertSourceTree(links), /SOURCE_INPUT_REFUSED/);
+});
+
+test("source bind destinations cannot shadow unrelated container inputs", () => {
+  const c = config();
+  c.services.tests.volumes.push({
+    type: "bind",
+    source: require("node:path").resolve(__dirname, "run.cjs"),
+    target: "/staging/runtime.json",
+    read_only: true,
+  });
+  assert.throws(() => validateConfig(project, c), /SOURCE_BIND_REFUSED/);
+});
+
+test("plan creation and execution always explicitly select the committed fixture dotenv", () => {
+  const path = require("node:path");
+  const expected = [
+    "compose",
+    "-p",
+    project,
+    "--env-file",
+    path.resolve(__dirname, "../application-postgres/.env.example"),
+  ];
+  assert.deepEqual(composeArgs(project), expected);
+  assert.deepEqual(composeArgs(project, "retained-plan.json"), [
+    ...expected,
+    "-f",
+    "retained-plan.json",
+  ]);
+});
+
+test("run creation refuses retained directories and junctions before writing", () => {
+  const fs = require("node:fs"),
+    path = require("node:path"),
+    crypto = require("node:crypto");
+  const freshProject = () => "lc-m6d-" + crypto.randomBytes(6).toString("hex");
+  const p = freshProject();
+  const dir = createRunDirectory(p);
+  assert.deepEqual(fs.readdirSync(dir), []);
+  assert.throws(() => createRunDirectory(p));
+  assert.deepEqual(fs.readdirSync(dir), []);
+  const linkedProject = freshProject();
+  const target = fs.mkdtempSync(
+    path.join(require("node:os").tmpdir(), "lc-m6d-new-run-"),
+  );
+  fs.symlinkSync(
+    target,
+    path.join(path.dirname(dir), "run-" + linkedProject.slice(7)),
+    process.platform === "win32" ? "junction" : "dir",
+  );
+  assert.throws(() => createRunDirectory(linkedProject));
+  assert.deepEqual(fs.readdirSync(target), []);
 });

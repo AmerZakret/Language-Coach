@@ -26,6 +26,18 @@ function exec(args, env = cleanEnv()) {
 function json(args) {
   return JSON.parse(exec(args));
 }
+function composeArgs(project, file) {
+  // Explicit even for the fully resolved plan: Compose otherwise discovers an
+  // ambient .env in cwd/project directories and can inherit unrelated settings.
+  return [
+    "compose",
+    "-p",
+    project,
+    "--env-file",
+    path.join(root, "deployment/application-postgres/.env.example"),
+    ...(file ? ["-f", file] : []),
+  ];
+}
 function inventory() {
   const ids = exec(["ps", "-aq"]).trim().split(/\s+/).filter(Boolean);
   const containers = ids.length
@@ -172,13 +184,29 @@ function fixtures(dir) {
 }
 function jestComplete(file) {
   const r = JSON.parse(fs.readFileSync(file));
+  const suites = r.testResults;
   if (
     !r.success ||
     r.numFailedTests ||
     r.numPendingTests ||
     !r.numTotalTests ||
     r.numPassedTests !== r.numTotalTests ||
-    r.testResults?.some((t) => t.status !== "passed")
+    r.numFailedTestSuites ||
+    r.numRuntimeErrorTestSuites ||
+    !Array.isArray(suites) ||
+    !suites.length ||
+    suites.length !== r.numTotalTestSuites ||
+    r.numPassedTestSuites !== r.numTotalTestSuites ||
+    suites.some(
+      (t) =>
+        t.status !== "passed" ||
+        t.testExecError ||
+        !Array.isArray(t.assertionResults) ||
+        !t.assertionResults.length ||
+        t.assertionResults.some((a) => a.status !== "passed"),
+    ) ||
+    suites.reduce((n, t) => n + t.assertionResults.length, 0) !==
+      r.numTotalTests
   )
     throw Error("INCOMPLETE_JEST_EVIDENCE");
 }
@@ -205,6 +233,77 @@ function fixtureMounts(dir) {
 }
 function isDotenv(name) {
   return /^\.env(?:\.|$)/i.test(name);
+}
+function ensureEvidenceRoot() {
+  let dir = root;
+  for (const name of [".release-validation", "migration-m6-d"]) {
+    dir = path.join(dir, name);
+    if (!fs.existsSync(dir)) fs.mkdirSync(dir);
+    if (
+      fs.lstatSync(dir).isSymbolicLink() ||
+      !fs.lstatSync(dir).isDirectory() ||
+      path.relative(fs.realpathSync(root), fs.realpathSync(dir)) !==
+        path.relative(root, dir)
+    )
+      throw Error("EVIDENCE_ROOT_REFUSED");
+  }
+}
+function createRunDirectory(project) {
+  if (!/^lc-m6d-[a-f0-9]{12}$/.test(project)) throw Error("PROJECT_REFUSED");
+  ensureEvidenceRoot();
+  const dir = path.join(evidence, "run-" + project.slice(7));
+  // Exclusive mkdir refuses existing directories and junctions before any write.
+  fs.mkdirSync(dir);
+  return insideRun(dir);
+}
+function assertSourceTree(file) {
+  const stat = fs.lstatSync(file);
+  if (stat.isSymbolicLink() || isDotenv(path.basename(file)))
+    throw Error("SOURCE_INPUT_REFUSED");
+  if (stat.isDirectory())
+    for (const name of fs.readdirSync(file))
+      assertSourceTree(path.join(file, name));
+  else if (!stat.isFile()) throw Error("SOURCE_INPUT_REFUSED");
+}
+function validateSourceBind(m, project) {
+  const relative = path
+    .relative(root, path.resolve(m.source))
+    .replaceAll("\\", "/");
+  if (m.target === "/results") {
+    if (
+      m.read_only !== false ||
+      path.resolve(m.source) !== path.join(evidence, "run-" + project.slice(7))
+    )
+      throw Error("RESULTS_BIND_REFUSED");
+    return;
+  }
+  // A safe-looking parent directory can still recursively expose .env or a
+  // junction. Only source inputs with their expected container destination bind.
+  const source =
+    /^(?:lingua_ai_backend\/(?:src(?:\/.*)?|migrations\/(?:application|coordination(?:-resume|-recovery|-generation)?)(?:\/.*)?|tsconfig\.json|package\.json)|deployment\/application-postgres\/[^/]+\.(?:cjs|sql|sh)|deployment\/local-postgres(?:\/[^/]+\.cjs)?|deployment\/staging\/authority-schema\.sql)$/.test(
+      relative,
+    );
+  const aliases = {
+    "/docker-entrypoint-initdb.d/010-application.sh":
+      "deployment/application-postgres/provision.sh",
+    "/fixture/m4b-authority-entrypoint.sh":
+      "deployment/application-postgres/m4b-authority-entrypoint.sh",
+    "/docker-entrypoint-initdb.d/010-m4b-authority.sh":
+      "deployment/application-postgres/m4b-authority-provision.sh",
+    "/authority/authority-schema.sql":
+      "deployment/staging/authority-schema.sql",
+    "/fixture/m4e-witness-entrypoint.sh":
+      "deployment/application-postgres/m4e-witness-entrypoint.sh",
+    "/docker-entrypoint-initdb.d/010-witness.sh":
+      "deployment/application-postgres/m4e-witness-provision.sh",
+  };
+  if (
+    !source ||
+    m.read_only !== true ||
+    (m.target !== "/workspace/" + relative && aliases[m.target] !== relative)
+  )
+    throw Error("SOURCE_BIND_REFUSED");
+  assertSourceTree(m.source);
 }
 function insideRun(dir) {
   const relative = path.relative(evidence, path.resolve(dir));
@@ -294,6 +393,8 @@ function validateConfig(project, config) {
     config.networks.application.name !== project + "_application" ||
     config.networks.application.internal !== true ||
     config.networks.application.external ||
+    config.configs ||
+    config.secrets ||
     Object.keys(config.services).sort().join() !==
       [
         "app-postgres",
@@ -322,6 +423,9 @@ function validateConfig(project, config) {
       s.ipc ||
       s.volumes_from ||
       s.env_file ||
+      s.configs ||
+      s.secrets ||
+      s.devices ||
       s.restart !== "no" ||
       Object.keys(s.networks).join() !== "application" ||
       !["postgres:17.9-bookworm", project + "-tools:local"].includes(s.image) ||
@@ -335,6 +439,7 @@ function validateConfig(project, config) {
         if (!Object.hasOwn(config.volumes, m.source))
           throw Error("MOUNT_REFUSED");
       } else if (m.type === "bind") {
+        validateSourceBind(m, project);
         const relative = path.relative(root, path.resolve(m.source));
         if (
           relative.startsWith("..") ||
@@ -410,8 +515,7 @@ function create() {
     before.networks.some((n) => n.name.startsWith(project + "_"))
   )
     throw Error("NAMESPACE_COLLISION");
-  const dir = path.join(evidence, "run-" + project.slice(7));
-  fs.mkdirSync(dir, { recursive: true });
+  const dir = createRunDirectory(project);
   const env = cleanEnv();
   for (const role of [
     "ADMIN",
@@ -429,13 +533,7 @@ function create() {
       Array.from(crypto.randomBytes(24), (b) =>
         String.fromCharCode(97 + (b % 26)),
       ).join("");
-  const args = [
-    "compose",
-    "-p",
-    project,
-    "--env-file",
-    "deployment/application-postgres/.env.example",
-  ];
+  const args = composeArgs(project);
   for (const suffix of [
     "",
     ".community",
@@ -586,7 +684,7 @@ function create() {
   console.log(dir);
 }
 function main() {
-  fs.mkdirSync(evidence, { recursive: true });
+  ensureEvidenceRoot();
   const mode = process.argv[2];
   if (mode === "create") return create();
   const dir = insideRun(process.argv[3] || ""),
@@ -599,15 +697,13 @@ function main() {
   )
     throw Error("PROJECT_REFUSED");
   validateConfig(state.project, config);
-  const compose = [
-    "compose",
-    "-p",
-    state.project,
-    "-f",
-    path.join(dir, "compose.json"),
-  ];
+  const compose = composeArgs(state.project, path.join(dir, "compose.json"));
+  // Refuse before creating a test container, changing database admission, or
+  // restarting anything if the retained topology no longer proves isolation.
+  const current = inventory();
+  assertOwned(state, current, config);
   if (mode === "up") {
-    const beforeUp = inventory();
+    const beforeUp = current;
     assertUnused(state.project, config, beforeUp);
     if (
       exec([
@@ -726,4 +822,7 @@ module.exports = {
   cleanEnv,
   assertFreshLabel,
   isDotenv,
+  assertSourceTree,
+  composeArgs,
+  createRunDirectory,
 };

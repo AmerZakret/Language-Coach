@@ -6,6 +6,17 @@ M5, M6-A and M6-B reports retain historical evidence. Review: **SELF-REVIEW**,
 not external independent audit. Current commands/results/corrections:
 `.release-validation/migration-m6-d/REPORT.md`. M6-C evidence remains historical.
 
+16 November follow-up starts at the already committed M6-D implementation
+`567da753d6f5c68d4903714cd6df6c5ef8f4d476`, exactly one descendant of the
+requested baseline; no history was reset. Fresh evidence is retained in
+`revalidation-20261116/` and `run-154f047d9806/` beneath the M6-D evidence root.
+The dated report addendum separates these results from the previous delivery.
+Three new SELF-REVIEW correction groups harden source/result containment,
+complete test-result evidence and ambient Compose dotenv exclusion. Every
+operation checks baseline isolation before acting. All active providers and
+supported HTTP contracts remain unchanged; C1/C2/C3 remain CRITICAL and INSTALL
+and media deletion remain disabled. Current runner safety tests: **33/33**.
+
 ## M6-D local staging scope
 
 [Local staging runbook](POSTGRESQL_LOCAL_STAGING.md) provides the reproducible opt-in

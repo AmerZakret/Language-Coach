@@ -6,6 +6,12 @@ This is an opt-in synthetic harness, with real NestJS controllers, guards, DTOs,
 services and PostgreSQL transactions. Normal AppModule and feature providers stay
 on MongoDB. No production PostgreSQL flag, fallback or INSTALL capability exists.
 
+16 November revalidation started at existing M6-D commit
+`567da753d6f5c68d4903714cd6df6c5ef8f4d476`, the sole child of the requested
+baseline. History was retained. Current evidence is under
+`.release-validation/migration-m6-d/revalidation-20261116/` and
+`run-154f047d9806/`; the dated report addendum records final acceptance.
+
 ## Run a fresh rehearsal
 
 Prerequisites: the repository's Node/npm toolchain and installed backend dependencies;
@@ -25,6 +31,13 @@ node deployment/local-postgres/run.cjs pg $run pg-full
 node deployment/local-postgres/run.cjs inspect $run
 node deployment/local-postgres/run.cjs stop $run
 ```
+
+Run these commands sequentially. Every operation rechecks the preserved Docker
+inventory before acting; a concurrent container creation can make the inventory
+incoherent and safely refuse the operation. Inspect the refusal and retry after
+the other operation completes, retaining its evidence. All Compose invocations,
+including execution of resolved plans, explicitly select the committed fixture
+`.env.example`; ambient project/cwd dotenv discovery is never used.
 
 `create` inventories Docker resources, chooses an unused `10.254.x.0/24` subnet
 against every existing IPv4 network, and generates a random `lc-m6d-*` project.
@@ -49,7 +62,10 @@ not read Docker MongoDB data or Atlas. `pg` requires their fresh artifacts and m
 them read-only. Source conversion uses the M6-A converter unchanged. Missing,
 quarantined, incompatible or unbound CLOSED imports never become runtime success.
 Jest exit status alone is insufficient: the runner also requires complete passing
-JSON evidence with no skipped tests. Use unique labels; logs refuse overwriting.
+JSON evidence with no skipped tests. It requires actual passed suite/assertion
+records, matching suite and case totals, and no runtime/suite errors; fabricated
+passing counters or missing/empty suite arrays refuse. Use unique labels; logs
+refuse overwriting.
 
 Before PG execution, the runner copies only allowlisted source, SQL and compiler/
 test configuration into a fresh container-local tmpfs directory. It verifies the
@@ -115,6 +131,15 @@ only inspected IDs belonging to the generated project. The runner has no removal
 prune, volume-delete or Compose-down command. Containers, volumes, evidence and failed
 attempts remain retained. A changed baseline or uncertain isolation refuses the operation.
 Do not manually reuse a failed namespace: generate a fresh run instead.
+
+Source binds admit only the expected source/SQL/configuration paths and container
+destinations. Recursive checks reject dotenvs, symlinks/junctions and special files;
+binding a repository ancestor cannot expose ignored credentials. Writable results
+must target that exact run, preserving other runs. Alternate Compose secrets,
+configs and device inputs refuse. These are local safeguards, not protection
+against a hostile Docker administrator or a production restore trust boundary.
+Evidence ancestors are checked before directory creation; an exclusive run mkdir
+refuses existing directories and junctions before any plan/evidence write.
 
 Production high-water trust UNVERIFIED; INSTALL DISABLED; normal-app PG traffic
 DISABLED; real data migrated NO; MongoDB removal, remote push and production release
