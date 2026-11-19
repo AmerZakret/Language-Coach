@@ -12,6 +12,7 @@ import {
 import { createInactiveContractProviders } from './inactive-contract-providers';
 import { inactiveContractHttp } from './inactive-contract-http.test-support';
 import { SyntheticInference } from './synthetic-inference.test-support';
+import { PronunciationService } from '../pronunciation/pronunciation.service';
 
 jest.setTimeout(60000);
 describe('M6-E actual Nest/public provider contracts, local inference SIMULATED ONLY', () => {
@@ -27,6 +28,13 @@ describe('M6-E actual Nest/public provider contracts, local inference SIMULATED 
     'x-data-timeline': M4B_TIMELINE,
   });
   const http = () => request(h.app.getHttpServer() as Server);
+  const speech = () =>
+    http()
+      .post('/pronunciation/assess')
+      .set(headers())
+      .field('targetText', 'Synthetic speech')
+      .field('targetLanguage', 'en')
+      .attach('audio', Buffer.from('synthetic audio bytes'), 'fixture.wav');
   const writing = {
     topic: 'Synthetic',
     text: 'Synthetic writing.',
@@ -84,6 +92,145 @@ describe('M6-E actual Nest/public provider contracts, local inference SIMULATED 
       (await f.appRoot.query('SELECT 1 FROM lc_app.mutation_receipts'))
         .rowCount,
     ).toBe(0);
+  });
+  test('actual root, health and liveness contracts do not claim business readiness', async () => {
+    expect((await http().get('/').expect(200)).text).toBe('Hello World!');
+    expect((await http().get('/health').expect(200)).body).toMatchObject({
+      status: 'ok',
+    });
+    expect((await http().get('/health/live').expect(200)).body).toEqual({
+      status: 'ok',
+    });
+    const unavailable = await http().get('/health/ready').expect(503);
+    expect(unavailable.headers['cache-control']).toBe('no-store');
+    expect(unavailable.body).toMatchObject({
+      status: 'not_ready',
+      checks: { uploads: 'pending' },
+    });
+    await http().get('/compatibility').expect(404);
+    await f.coordinator.close(await f.plan());
+    await http().get('/health/live').expect(200);
+    await http().get('/health/ready').expect(503);
+  });
+  test('actual pronunciation service parses local transcription and computes the score; no persistence', async () => {
+    expect(c.inference!.pronunciationProvider).toBeInstanceOf(
+      PronunciationService,
+    );
+    const r = await speech().expect(201);
+    expect(r.body).toMatchObject({
+      recognizedText: 'Synthetic speech',
+      targetLanguage: 'en',
+      pronunciationScore: 100,
+      result: 'correct',
+    });
+    expect(
+      (await f.appRoot.query('SELECT 1 FROM lc_app.chat_messages')).rowCount,
+    ).toBe(0);
+    expect(
+      (await f.appRoot.query('SELECT 1 FROM lc_app.mutation_receipts'))
+        .rowCount,
+    ).toBe(0);
+  });
+  test('pronunciation authentication, multipart DTO and protocol bounds remain enforced', async () => {
+    await http().post('/pronunciation/assess').expect(401);
+    await http()
+      .post('/pronunciation/assess')
+      .set(headers())
+      .send({ targetText: 'x', targetLanguage: 'en' })
+      .expect(400);
+    await speech().field('userId', M4B_OTHER).expect(400);
+    await http()
+      .post('/pronunciation/assess')
+      .set('Authorization', token)
+      .field('targetText', 'Synthetic speech')
+      .field('targetLanguage', 'en')
+      .attach('audio', Buffer.from('synthetic'), 'fixture.wav')
+      .expect(426);
+  });
+  test.each(['malformed', 'unavailable'] as const)(
+    'pronunciation %s never becomes fabricated success',
+    async (fault) => {
+      c.inference!.setPronunciationFault(fault);
+      const r = await speech().expect(fault === 'malformed' ? 502 : 503);
+      expect(r.body).toMatchObject({
+        code:
+          fault === 'malformed'
+            ? 'PROVIDER_INVALID_RESPONSE'
+            : 'PROVIDER_UNAVAILABLE',
+      });
+    },
+  );
+  test('CLOSE during transcription suppresses the result without holding a database transaction', async () => {
+    const hold = c.inference!.holdPronunciation();
+    const result = speech().then((r) => r);
+    try {
+      await hold.entered;
+      await f.coordinator.close(await f.plan());
+      hold.release();
+      expect((await result).status).toBe(503);
+    } finally {
+      hold.release();
+    }
+  });
+  test('pronunciation timeout releases concurrency and a subsequent request recovers', async () => {
+    c.inference!.setPronunciationDeadlineForTest(500);
+    const hold = c.inference!.holdPronunciation();
+    const result = speech().then((r) => r);
+    try {
+      await hold.entered;
+      expect((await result).body).toMatchObject({ code: 'PROVIDER_TIMEOUT' });
+    } finally {
+      hold.release();
+    }
+    await speech().expect(201);
+  });
+  test('pronunciation budget refusal preserves Retry-After', async () => {
+    const release = c.inference!.controls.acquire([
+      { name: 'pronunciation-owner-concurrency', identity: M4B_OWNER, max: 1 },
+    ]);
+    try {
+      const r = await speech().expect(429);
+      expect(Number(r.headers['retry-after'])).toBeGreaterThan(0);
+    } finally {
+      release();
+    }
+  });
+  test('a principal removed during transcription cannot receive a successful result', async () => {
+    const hold = c.inference!.holdPronunciation();
+    const result = speech().then((r) => r);
+    try {
+      await hold.entered;
+      await f.appRoot.query('DELETE FROM lc_app.users WHERE id=$1', [
+        M4B_OWNER,
+      ]);
+      hold.release();
+      expect((await result).status).toBe(401);
+    } finally {
+      hold.release();
+    }
+  });
+  test('failed composition releases already allocated provider controls', () => {
+    const cleanup = jest.spyOn(SyntheticInference.prototype, 'onModuleDestroy');
+    try {
+      expect(() =>
+        createInactiveContractProviders(
+          f.database(),
+          f.reader,
+          'invalid',
+          {
+            confirmation: 'synthetic-m4h-tests',
+            dataTimelineId: M4B_TIMELINE,
+            generation: '1',
+          },
+          'm6e-media',
+          f.database('operator'),
+          'synthetic-m6d-inference-only',
+        ),
+      ).toThrow();
+      expect(cleanup).toHaveBeenCalledTimes(1);
+    } finally {
+      cleanup.mockRestore();
+    }
   });
   test('guards, whitelist and protocol/store headers cannot be bypassed', async () => {
     await http().post('/ai-coach/writing-check').send(writing).expect(401);
@@ -206,6 +353,9 @@ describe('M6-E actual Nest/public provider contracts, local inference SIMULATED 
       fetch(
         'https://generativelanguage.googleapis.com/v1beta/models/unexpected:generateContent',
       ),
+    ).rejects.toThrow('EXTERNAL_INFERENCE_DISABLED');
+    await expect(
+      fetch('http://synthetic-pronunciation.invalid/transcribe'),
     ).rejects.toThrow('EXTERNAL_INFERENCE_DISABLED');
   });
   test('every composition rechecks disposable mode before allocating resources', () => {

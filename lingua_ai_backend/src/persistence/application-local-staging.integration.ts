@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { JwtService } from '@nestjs/jwt';
 import { stagingState } from './local-staging.test-support';
+import { waitForDatabase } from './coordination-fault.test-support';
 import {
   M4B_OWNER,
   M4B_OTHER,
@@ -96,6 +97,52 @@ describe('M6-D STAGING END-TO-END VERIFIED (inference is SIMULATED ONLY)', () =>
         })
       ).status,
     ).toBe(401);
+  });
+  test('real root/health/liveness remain distinct from unsupported business readiness', async () => {
+    for (const server of ['backend-a', 'backend-b']) {
+      const base = 'http://' + server + ':3000';
+      expect(await (await fetch(base + '/')).text()).toBe('Hello World!');
+      expect((await http('GET', '/health', undefined, { server })).status).toBe(
+        200,
+      );
+      expect(
+        (await http('GET', '/health/live', undefined, { server })).body,
+      ).toEqual({ status: 'ok' });
+      const ready = await fetch(base + '/health/ready');
+      expect(ready.status).toBe(503);
+      expect(ready.headers.get('cache-control')).toBe('no-store');
+      expect(
+        (await http('GET', '/compatibility', undefined, { server })).status,
+      ).toBe(404);
+    }
+  });
+  test('real multipart pronunciation contract with explicitly simulated transcription on both processes', async () => {
+    for (const server of ['backend-a', 'backend-b']) {
+      const body = new FormData();
+      body.set('targetText', 'Synthetic speech');
+      body.set('targetLanguage', 'en');
+      body.set(
+        'audio',
+        new Blob(['synthetic bytes'], { type: 'audio/wav' }),
+        'fixture.wav',
+      );
+      const r = await fetch('http://' + server + ':3000/pronunciation/assess', {
+        method: 'POST',
+        headers: {
+          Authorization: token(),
+          'x-client-protocol': '2',
+          'x-data-timeline': M4B_TIMELINE,
+        },
+        body,
+        signal: AbortSignal.timeout(20000),
+      });
+      expect(r.status).toBe(201);
+      expect(await r.json()).toMatchObject({
+        recognizedText: 'Synthetic speech',
+        pronunciationScore: 100,
+        result: 'correct',
+      });
+    }
   });
   test('public lesson summary/detail responses and invalid filters', async () => {
     const list = await http<WireBody[]>('GET', '/lessons');
@@ -238,6 +285,54 @@ describe('M6-D STAGING END-TO-END VERIFIED (inference is SIMULATED ONLY)', () =>
       progressEpoch: epoch + 1,
       stats: { totalXp: 0, completedLessonsCount: 0 },
     });
+  });
+  test('two HTTP writers observed waiting on A0 converge on one immutable mutation receipt', async () => {
+    const root = await admin('app');
+    const c = new Client({
+      host: 'app-postgres',
+      database: state.appName,
+      user: 'lc_app_bootstrap',
+      password: process.env.M3A_ADMIN_PASSWORD,
+      connectionTimeoutMillis: 2000,
+    });
+    await c.connect();
+    let pending: Promise<Awaited<ReturnType<typeof http>>[]> | undefined;
+    try {
+      await c.query('BEGIN');
+      await c.query(
+        "SELECT 1 FROM lc_app.application_timeline_control WHERE singleton='global' FOR UPDATE",
+      );
+      const key = randomUUID(),
+        input = { learningLanguage: 'en', text: 'Concurrent A0 ' + key };
+      pending = Promise.all(
+        ['backend-a', 'backend-b'].map((server) =>
+          http('POST', '/community/posts', input, { key, server }),
+        ),
+      );
+      await waitForDatabase(
+        async () =>
+          (
+            await root.query<{ ready: boolean }>(
+              "SELECT count(*)>=2 AS ready FROM pg_stat_activity WHERE datname=$1 AND wait_event_type='Lock' AND query LIKE '%m4b_touch_fence%'",
+              [state.appName],
+            )
+          ).rows[0].ready,
+      );
+      await c.query('COMMIT');
+      const results = await pending;
+      expect(results[0].status).toBe(201);
+      expect(results[1]).toEqual(results[0]);
+      const count = await c.query<{ n: string }>(
+        'SELECT count(*)::text n FROM lc_app.mutation_receipts WHERE user_id=$1 AND operation_id=$2',
+        [M4B_OWNER, key],
+      );
+      expect(count.rows[0].n).toBe('1');
+    } finally {
+      await c.query('ROLLBACK').catch(() => undefined);
+      await pending?.catch(() => undefined);
+      await c.end();
+      await root.end();
+    }
   });
   test('all four card mutation routes retain identity, SRS, ownership and tombstones (context SIMULATED ONLY)', async () => {
     const input = {

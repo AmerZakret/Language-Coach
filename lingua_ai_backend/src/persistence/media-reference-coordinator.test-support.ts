@@ -118,6 +118,7 @@ export type ReferencePhase =
   | 'committed'
   | 'exclusion-permit'
   | 'database-excluded'
+  | 'exclusion-committed'
   | 'excluded';
 export class SyntheticMediaReferenceCoordinator {
   private readonly reader: IsolatedAuthority;
@@ -384,7 +385,7 @@ export class SyntheticMediaReferenceCoordinator {
     const q = this.capture(input, ['objectId', 'createEffect', 'operationId']);
     if (typeof q.operationId !== 'string' || !IDENTITY_V4.test(q.operationId))
       fail('OPERATION_ID');
-    return this.run(bearer, async (tx, owner) => {
+    const result = await this.run(bearer, async (tx, owner) => {
       await phase?.('locked');
       const { ledger: l, url, snapshot: s } = await this.evidence(q, owner);
       const references = await repositoryQuery(
@@ -487,6 +488,8 @@ export class SyntheticMediaReferenceCoordinator {
           : {}),
       });
     });
+    await phase?.('exclusion-committed');
+    return result;
   }
   async close() {
     await this.reader.close();

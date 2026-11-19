@@ -388,6 +388,72 @@ describe('M6-E SQL-enforced inactive media reference exclusion; deletion DISABLE
       await proxy.close();
     }
   });
+  test('process crash after exclusion COMMIT retains the guard and exact replay without delivery', async () => {
+    const q = await image(),
+      p = await post(),
+      child = await start(q, 'exclusion-committed');
+    child.send('go');
+    expect((await once(child, 'message'))[0]).toEqual({
+      event: 'PHASE',
+      phase: 'exclusion-committed',
+    });
+    const before = (
+      await f.appRoot.query('SELECT * FROM lc_app.media_reference_exclusions')
+    ).rows;
+    expect(before).toHaveLength(1);
+    await kill(child);
+    const sql = await f.appClient();
+    await expect(
+      sql.query('UPDATE lc_app.community_posts SET image_url=$1 WHERE id=$2', [
+        url(q.objectId),
+        p._id,
+      ]),
+    ).rejects.toMatchObject({ code: '23514' });
+    expect(await make().exclude(bearer, q)).toMatchObject({
+      guardDurable: true,
+      deletionAuthorized: false,
+      deletionActuator: 'DISABLED',
+    });
+    expect(
+      (await f.appRoot.query('SELECT * FROM lc_app.media_reference_exclusions'))
+        .rows,
+    ).toEqual(before);
+    expect(files.observe(q.objectId).state).toBe('PRESENT');
+  });
+  test.each([
+    ['sha256', 'a'.repeat(64)],
+    ['bytes', 1],
+    ['version_id', 'wrong-version'],
+    ['owner_hash', 'b'.repeat(64)],
+    ['public_name', 'ffffffff-ffff-4fff-8fff-ffffffffffff.png'],
+    ['content_type', 'image/webp'],
+  ] as const)(
+    'contradictory %s evidence never creates exclusion or a deletion effect',
+    async (field, value) => {
+      const q = await image();
+      await f.authorityRoot.query(
+        `UPDATE timeline_authority.objects SET ${field}=$1 WHERE id=$2`,
+        [value, q.objectId],
+      );
+      await expect(make().exclude(bearer, q)).rejects.toBeDefined();
+      expect(
+        (
+          await f.appRoot.query(
+            'SELECT 1 FROM lc_app.media_reference_exclusions',
+          )
+        ).rowCount,
+      ).toBe(0);
+      expect(
+        (
+          await f.authorityRoot.query<{ delete_effect: string | null }>(
+            'SELECT delete_effect FROM timeline_authority.objects WHERE id=$1',
+            [q.objectId],
+          )
+        ).rows[0].delete_effect,
+      ).toBeNull();
+      expect(files.observe(q.objectId).state).toBe('PRESENT');
+    },
+  );
   test('CLOSE and contradictory object journals refuse before claiming eligibility', async () => {
     const q = await image();
     await f.authorityRoot.query(

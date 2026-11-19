@@ -50,6 +50,8 @@ import {
 } from './synthetic-inference.test-support';
 import { AiContextService } from '../flashcards/services/ai-context.service';
 import { RateLimitError } from '../security/abuse-controls';
+import { PronunciationService } from '../pronunciation/pronunciation.service';
+import type { AssessPronunciationDto } from '../pronunciation/dto/assess-pronunciation.dto';
 
 interface RequestBinding {
   readonly bearer: string;
@@ -77,23 +79,30 @@ export function createInactiveContractProviders(
           return Object.freeze({ ...user, _id: user.id });
         })
       : undefined;
-  const commands = createIsolatedServiceAdapters(
-    database,
-    authority,
-    key,
-    pin,
-    profile,
-    inference,
-  );
+  let commands: ReturnType<typeof createIsolatedServiceAdapters>;
+  let reads: ReturnType<typeof createIsolatedReadAdapters>;
+  try {
+    commands = createIsolatedServiceAdapters(
+      database,
+      authority,
+      key,
+      pin,
+      profile,
+      inference,
+    );
+    reads = createIsolatedReadAdapters(
+      database,
+      authority,
+      key,
+      pin,
+      profile,
+      metadata,
+    );
+  } catch (error) {
+    inference?.onModuleDestroy();
+    throw error;
+  }
   const timeline = pin.dataTimelineId; // capture before caller can mutate configuration
-  const reads = createIsolatedReadAdapters(
-    database,
-    authority,
-    key,
-    pin,
-    profile,
-    metadata,
-  );
   const context = new AsyncLocalStorage<RequestBinding>();
   const responses = new WeakMap<RequestBinding, Response>();
   const unsupported = (): never => {
@@ -447,6 +456,30 @@ export function createInactiveContractProviders(
     }
   }
   const providers: Provider[] = [
+    {
+      provide: PronunciationService,
+      useValue: Object.freeze({
+        assess: async (
+          file: Express.Multer.File,
+          dto: AssessPronunciationDto,
+        ) => {
+          if (!inference) return unsupported();
+          const captured = Object.freeze({ ...dto });
+          const audio = file && { ...file, buffer: Buffer.from(file.buffer) };
+          const b = current();
+          const principal = await boundary(() => commands.me(b.bearer));
+          const { user } = await bound(principal.id, true);
+          const result = await boundary(() =>
+            inference.runAs(user, () =>
+              inference.assessPronunciation(audio, captured),
+            ),
+          );
+          await boundary(() => reads.assertCurrent());
+          await bound(user.id);
+          return result;
+        },
+      }),
+    },
     { provide: UsersService, useValue: users },
     { provide: ProgressService, useValue: progresses },
     { provide: CommunityService, useValue: posts },

@@ -13,6 +13,11 @@ import { UsersController } from '../users/users.controller';
 import { ProgressController } from '../progress/progress.controller';
 import { CommunityController } from '../community/community.controller';
 import type { createInactiveContractProviders } from './inactive-contract-providers';
+import { AppController } from '../app.controller';
+import { AppService } from '../app.service';
+import { HealthController } from '../operations/health.controller';
+import { ReadinessService } from '../operations/readiness.service';
+import { PronunciationController } from '../pronunciation/pronunciation.controller';
 
 export async function inactiveContractHttp(
   composition: ReturnType<typeof createInactiveContractProviders>,
@@ -27,6 +32,9 @@ export async function inactiveContractHttp(
       }),
     ],
     controllers: [
+      AppController,
+      HealthController,
+      PronunciationController,
       AuthController,
       UsersController,
       ProgressController,
@@ -36,6 +44,23 @@ export async function inactiveContractHttp(
       AiCoachController,
     ],
     providers: [
+      AppService,
+      // Full readiness remains unsupported. Never advertise a partial graph as ready.
+      {
+        provide: ReadinessService,
+        useValue: Object.freeze({
+          snapshot: () => ({
+            status: 'not_ready',
+            checks: {
+              database: 'pending',
+              transactions: 'pending',
+              indexes: 'pending',
+              uploads: 'pending',
+              timeline: 'pending',
+            },
+          }),
+        }),
+      },
       ...composition.providers,
       JwtStrategy,
       {

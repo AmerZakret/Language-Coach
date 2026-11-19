@@ -14,8 +14,39 @@ const {
   composeArgs,
   createRunDirectory,
   databaseStartTargets,
+  configureFreshDatabaseResources,
 } = require("./run.cjs");
 const project = "lc-m6d-0123456789ab";
+test("fresh full-suite PG resources are bounded without changing non-database services or retained input", () => {
+  const retained = config();
+  const fresh = structuredClone(retained);
+  configureFreshDatabaseResources(fresh);
+  for (const name of [
+    "app-postgres",
+    "authority-postgres",
+    "witness-postgres",
+  ]) {
+    assert.equal(fresh.services[name].shm_size, "256m");
+    assert.equal(fresh.services[name].mem_limit, "768m");
+  }
+  for (const name of [
+    "backend-a",
+    "backend-b",
+    "tests",
+    "staging-tests",
+    "initialize",
+  ])
+    assert.deepEqual(fresh.services[name], retained.services[name]);
+  assert.equal(retained.services["app-postgres"].shm_size, undefined);
+  const missing = config();
+  delete missing.services["witness-postgres"];
+  const before = structuredClone(missing);
+  assert.throws(
+    () => configureFreshDatabaseResources(missing),
+    /DATABASE_RESOURCE_PROFILE_REFUSED/,
+  );
+  assert.deepEqual(missing, before);
+});
 test("retained database startup admits exactly one stopped owned instance per service", () => {
   const valid = ["app-postgres", "authority-postgres", "witness-postgres"].map(
     (service, i) => ({ project, service, id: String(i), running: false }),

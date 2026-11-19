@@ -525,6 +525,17 @@ function databaseStartTargets(containers, project) {
     throw Error("DATABASE_START_STATE_REFUSED");
   return selected;
 }
+function configureFreshDatabaseResources(config) {
+  // Fresh disposable clusters only. Retained clusters/configuration are never
+  // resized or recreated. Full inventories can exceed Docker's 64 MiB shm default.
+  const names = ["app-postgres", "authority-postgres", "witness-postgres"];
+  if (names.some((name) => !config.services[name]))
+    throw Error("DATABASE_RESOURCE_PROFILE_REFUSED");
+  for (const name of names) {
+    config.services[name].mem_limit = "768m";
+    config.services[name].shm_size = "256m";
+  }
+}
 function create() {
   const before = inventory(),
     project = "lc-m6d-" + crypto.randomBytes(6).toString("hex");
@@ -574,6 +585,7 @@ function create() {
     exec([...args, "--profile", "*", "config", "--format", "json"], env),
   );
   config.name = project;
+  configureFreshDatabaseResources(config);
   config.networks.application = {
     name: project + "_application",
     internal: true,
@@ -853,4 +865,5 @@ module.exports = {
   composeArgs,
   createRunDirectory,
   databaseStartTargets,
+  configureFreshDatabaseResources,
 };

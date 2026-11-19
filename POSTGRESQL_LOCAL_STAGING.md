@@ -1,10 +1,39 @@
 # Disposable LOCAL PostgreSQL staging
 
-M6-E update: baseline `3f6c88f282adfe3983003cca3169a4698e6090d6`.
-Current evidence: `.release-validation/migration-m6-e/REPORT.md`; the single
+M6-F update: baseline `c1f7c733138ddcf409d9663a2ed6fef29fa69510`.
+Current evidence: `.release-validation/migration-m6-f/REPORT.md`; the single
 authoritative C1/C2/C3 matrix is in `POSTGRESQL_M6_INTEGRATION_READINESS.md`.
 The original M6-D setup below remains the opt-in topology; M6-E adds no Docker
 network, volume, image, storage service or normal-application activation flag.
+
+M6-F adds actual root, timestamp-health and liveness controllers, bringing the
+isolated inventory to **23 real runtime / 5 inference-simulated / 5 blocked** of
+33 method/path contracts. Pronunciation now runs the actual authenticated bounded
+multipart controller, DTO, public service, provider budget/parser/error/scoring
+contracts with fixed local transcription and ordinary AI-disabled feedback fallback.
+No Whisper or Gemini model is run. No PG transaction spans pronunciation work;
+principal/store/generation/protocol admission is checked again before returning.
+The double cannot forward its scoped provider requests to the network.
+
+Readiness remains unsupported: the actual health controller returns 503/no-store
+with every check pending. Compatibility, registration, guest allocation and media
+serving remain unavailable. Pure liveness may return 200 while authority is CLOSED;
+it is not business/fleet readiness. The full normal middleware/abuse/lifecycle graph
+remains uncomposed and no normal provider or activation flag is changed.
+
+M6-F initially reused the inspected retained M6-D disposable stores. Its broad
+run reproduced Docker's 64 MiB shared-memory exhaustion and a PostgreSQL backend
+crash/recovery; the failed stores/evidence are retained and stopped. Fresh plans
+now give each of the three PG containers **768 MiB memory / 256 MiB shared memory**.
+The helper does not resize/recreate retained containers or change SQL/role/deadline
+settings. Final validation uses a fresh random project, network and five volumes;
+the exact namespace, counts and preservation proof are retained in the report.
+No existing development/user resource is changed. Tests retain a
+new post-COMMIT/pre-delivery exclusion crash boundary, six contradictory media
+journal cases and deterministic two-backend HTTP A0 contention/replay proof.
+Deletion stays DISABLED; SQL/authority/object effects are not atomic. All nine
+previously blocked paths and exact local resolutions are listed individually in
+the M6-F report's AREA / BEFORE / AFTER / REAL PROOF / REMAINING GAP table.
 
 M6-D; baseline `47be5e4b50b209df178533cd452a38c431c6dc6c` on
 `migration/postgresql-primary`. Evidence: `.release-validation/migration-m6-d/REPORT.md`.

@@ -9,6 +9,8 @@ import { AbuseControls } from '../security/abuse-controls';
 import { ProviderBudget } from '../security/provider-budget';
 import { HttpException } from '@nestjs/common';
 import { ApplicationPgError } from './pg-errors';
+import { PronunciationService } from '../pronunciation/pronunciation.service';
+import type { AssessPronunciationDto } from '../pronunciation/dto/assess-pronunciation.dto';
 
 // A privately minted refusal survives rollback; arbitrary HTTP exceptions and
 // UNKNOWN_COMMIT/database failures cannot become a provider refusal.
@@ -27,6 +29,7 @@ interface Principal {
   isGuest?: boolean | null;
 }
 interface Transport {
+  kind?: 'pronunciation';
   key: string;
   payload: unknown;
   fault?: 'malformed' | 'unavailable';
@@ -49,8 +52,27 @@ function installTransport() {
   ) => {
     const url = new URL(input instanceof Request ? input.url : String(input));
     const t = transport.getStore();
-    if (!t && url.hostname !== 'generativelanguage.googleapis.com')
+    if (
+      !t &&
+      url.hostname !== 'generativelanguage.googleapis.com' &&
+      url.hostname !== 'synthetic-pronunciation.invalid'
+    )
       return native(input, init);
+    if (t?.kind === 'pronunciation') {
+      if (
+        url.href !== 'http://synthetic-pronunciation.invalid/transcribe' ||
+        init?.method !== 'POST' ||
+        new Headers(init.headers).get('X-Service-Token') !== t.key ||
+        init.redirect !== 'error' ||
+        !(init.body instanceof FormData) ||
+        !(init.body.get('audio') instanceof Blob)
+      )
+        throw Error('EXTERNAL_INFERENCE_DISABLED');
+      await t.hold?.();
+      if (init.signal?.aborted) throw Error('SYNTHETIC_PROVIDER_ABORTED');
+      if (t.fault === 'unavailable') return new Response('', { status: 503 });
+      return Response.json(t.fault === 'malformed' ? {} : t.payload);
+    }
     // Never fall back to the real provider, including a call outside the private scope.
     if (
       !t ||
@@ -92,11 +114,15 @@ export class SyntheticInference {
   readonly controls: AbuseControls;
   readonly budget: ProviderBudget;
   readonly contextProvider: AiContextService;
+  readonly pronunciationProvider: PronunciationService;
   private readonly writer: AiCoachService;
   private readonly config: ConfigService;
   private readonly key = randomBytes(48).toString('hex');
   private fault?: 'malformed' | 'unavailable';
   private hold?: () => Promise<void>;
+  private pronunciationFault?: 'malformed' | 'unavailable';
+  private pronunciationHold?: () => Promise<void>;
+  private readonly pronunciationConfig: ConfigService;
   constructor(ownerLookup: (id: string) => Promise<unknown>) {
     installTransport();
     if (typeof ownerLookup !== 'function')
@@ -111,6 +137,17 @@ export class SyntheticInference {
     });
     this.config = config;
     this.contextProvider = new AiContextService(config, this.budget);
+    this.pronunciationConfig = new ConfigService({
+      AI_ENABLED: 'false',
+      PRONUNCIATION_ENABLED: 'true',
+      PRONUNCIATION_SERVICE_URL: 'http://synthetic-pronunciation.invalid',
+      PRONUNCIATION_SERVICE_TOKEN: this.key,
+      PROVIDER_MAX_RETRIES: 0,
+    });
+    this.pronunciationProvider = new PronunciationService(
+      this.pronunciationConfig,
+      this.budget,
+    );
     // This read bridge is only the public checkWriting user lookup. All Mongo
     // persistence/session/lifecycle methods remain absent and fail closed.
     const users = Object.freeze({
@@ -188,6 +225,48 @@ export class SyntheticInference {
   }
   setWritingFault(fault?: 'malformed' | 'unavailable') {
     this.fault = fault;
+  }
+  assessPronunciation(file: Express.Multer.File, dto: AssessPronunciationDto) {
+    return transport.run(
+      {
+        kind: 'pronunciation',
+        key: this.key,
+        payload: {
+          recognizedText: 'Synthetic speech',
+          detectedLanguage: 'en',
+          languageProbability: 1,
+        },
+        fault: this.pronunciationFault,
+        hold: this.pronunciationHold,
+      },
+      () => this.pronunciationProvider.assess(file, dto),
+    );
+  }
+  setPronunciationFault(fault?: 'malformed' | 'unavailable') {
+    this.pronunciationFault = fault;
+  }
+  setPronunciationDeadlineForTest(ms: 500) {
+    this.pronunciationConfig.set('PROVIDER_PRONUNCIATION_TIMEOUT_MS', ms);
+  }
+  holdPronunciation() {
+    let entered!: () => void, release!: () => void;
+    const ready = new Promise<void>((r) => {
+      entered = r;
+    });
+    const gate = new Promise<void>((r) => {
+      release = r;
+    });
+    this.pronunciationHold = () => {
+      entered();
+      return gate;
+    };
+    return {
+      entered: ready,
+      release: () => {
+        this.pronunciationHold = undefined;
+        release();
+      },
+    };
   }
   setWritingDeadlineForTest(ms: 500) {
     this.config.set('PROVIDER_WRITING_TIMEOUT_MS', ms);
