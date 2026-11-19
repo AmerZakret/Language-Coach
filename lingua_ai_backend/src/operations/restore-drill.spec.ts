@@ -433,7 +433,7 @@ describe('10E physical disposable snapshot/restore drill', () => {
     },
   );
 
-  test('staged upload close compensation removes only the owned file', async () => {
+  test('close after staging retains the uncertain upload and unrelated bytes without deletion authority', async () => {
     const images = drill.apps[0].get<CommunityImageStorage>(
         CommunityImageStorage,
       ),
@@ -453,7 +453,9 @@ describe('10E physical disposable snapshot/restore drill', () => {
       .expect(503);
     expect(await rows('communityposts')).toHaveLength(0);
     expect(await rows('mutationreceipts')).toHaveLength(0);
-    expect(await readdir(join(drill.root, 'community'))).toEqual([unrelated]);
+    const retained = await readdir(join(drill.root, 'community'));
+    expect(retained).toContain(unrelated);
+    expect(retained).toHaveLength(2);
     expect(await readFile(join(drill.root, 'community', unrelated))).toEqual(
       bytes,
     );
@@ -770,7 +772,7 @@ describe('10E physical disposable snapshot/restore drill', () => {
       .create({
         name: 'Other',
         email: 'other@example.invalid',
-        passwordHash: 'fixture',
+        passwordHash: randomUUID(),
       });
     const jwt = drill.apps[0]
       .get<JwtService>(JwtService)

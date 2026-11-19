@@ -68,6 +68,48 @@ describe('synthetic converted Community media reconciliation', () => {
       assessSyntheticMedia(p(), [o('unknown')]),
     );
   });
+  test('receipt-only nested historical URLs remain references after all current post images disappear', () => {
+    const d = syntheticDocuments();
+    d.communityposts[0].imageUrl = null;
+    d.mutationreceipts[0].result = {
+      history: [{ imageUrl: o().url }],
+    };
+    const plan = convertSynthetic(
+      sourceBundle(syntheticBson(d), rehearsalPin),
+      rehearsalPin,
+    );
+    const result = assessSyntheticMedia(plan, [o()]);
+    expect(result.unreferenced).toHaveLength(0);
+    expect(result.references).toContainEqual(
+      expect.objectContaining({
+        domain: 'receipt',
+        url: o().url,
+        deletionAuthorized: false,
+      }),
+    );
+    expect(result.productionBindingVerified).toBe(false);
+  });
+  test('a reaction receipt principal is not inferred to be the image owner', () => {
+    const d = syntheticDocuments();
+    d.mutationreceipts[0].userId = rehearsalOther;
+    d.mutationreceipts[0].operationType = 'community-reaction';
+    d.mutationreceipts[0].result = { imageUrl: o().url };
+    const plan = convertSynthetic(
+      sourceBundle(syntheticBson(d), rehearsalPin),
+      rehearsalPin,
+    );
+    const result = assessSyntheticMedia(plan, [o()]);
+    expect(result.references.find((r) => r.domain === 'post')?.state).toBe(
+      'retained-synthetic-evidence',
+    );
+    expect(result.references.find((r) => r.domain === 'receipt')).toMatchObject(
+      {
+        ownerRole: 'receipt-principal',
+        state: 'receipt-reference-retained-owner-unverified',
+        deletionAuthorized: false,
+      },
+    );
+  });
   test('SELF-REVIEW: evidence digest binds observed versions and byte checksums', () => {
     const before = assessSyntheticMedia(p(), [o()]);
     expect(

@@ -1,10 +1,12 @@
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import {
   createCoordinationFixture,
   M4B_OTHER,
 } from './coordination-test-support';
 import { mediaFixture } from './media-recovery.test-support';
 import { IsolatedMediaRecovery } from './isolated-media-recovery';
+import { ApplicationDatabase } from './application-database';
+import type { PoolClient } from 'pg';
 import {
   CommitBoundaryProxy,
   startCoordinationWorker,
@@ -34,6 +36,171 @@ describe('M4-G inactive media reconciliation with real C2 evidence and synthetic
     await m.settle();
     await m.reference();
   };
+  const receipt = async (owner = '111111111111111111111111') => {
+    await f.appRoot.query(
+      `INSERT INTO lc_app.mutation_receipts(id,user_id,operation_type,operation_id,request_hash,data_timeline_id,result)
+      VALUES($1,$2,'community-reaction',$3,$4,$5,$6)`,
+      [
+        randomBytes(12).toString('hex'),
+        owner,
+        randomUUID(),
+        'b'.repeat(64),
+        '11111111-1111-4111-8111-111111111111',
+        JSON.stringify({
+          history: [{ imageUrl: '/uploads/community/' + m.id + '.png' }],
+        }),
+      ],
+    );
+  };
+  test('receipt-only nested references prevent a settled deletion journal from appearing unreferenced', async () => {
+    await m.store();
+    await m.settle();
+    await receipt();
+    const { p } = await m.beginDelete();
+    await m.c.query('SELECT timeline_authority.object_claim_delete($1,$2)', [
+      m.id,
+      p,
+    ]);
+    await m.c.query(
+      "SELECT timeline_authority.object_record($1,$2,'DELETED')",
+      [m.id, p],
+    );
+    await m.c.query('SELECT timeline_authority.finish_file_effect($1)', [p]);
+    expect(await inspect()).toMatchObject({
+      status: 'INCONSISTENT',
+      reason: 'DELETED_OBJECT_STILL_REFERENCED',
+      references: 1,
+      deletionEligibility: 'DENY',
+      deletionAuthorized: false,
+      referenceExclusionVerified: false,
+    });
+  });
+  test('complete empty local snapshot is zero observations, never a global absence/deletion proof', async () => {
+    await m.store();
+    await m.settle();
+    expect(await inspect()).toMatchObject({
+      status: 'PENDING',
+      references: 0,
+      referenceScope: 'BOUNDED_PG_SNAPSHOT_ONLY',
+      allReferenceDomainsVerified: false,
+      deletionEligibility: 'DENY',
+      deletionActuator: 'DISABLED',
+    });
+  });
+  test('a receipt actor may differ from the media owner without losing the protected reference', async () => {
+    await m.store();
+    await m.link();
+    await m.settle();
+    await receipt(M4B_OTHER);
+    expect(await inspect()).toMatchObject({
+      status: 'COMPLETE',
+      references: 1,
+      deletionAuthorized: false,
+    });
+  });
+  test('missing durable evidence is unknown reference visibility, not an empty inventory', async () => {
+    const id = randomUUID();
+    expect(
+      await recovery.inspect(id, { ...m.observation, objectId: id }),
+    ).toMatchObject({ references: null, deletionEligibility: 'DENY' });
+  });
+  test('bounded enumeration refuses overflow rather than certifying a partial reference list', async () => {
+    await m.store();
+    await m.settle();
+    await f.appRoot.query(
+      `INSERT INTO lc_app.community_posts(id,user_id,stored_user_name,learning_language,body_text,image_url)
+      SELECT lpad(to_hex(n),24,'0'),'111111111111111111111111','Synthetic','en','overflow',$1 FROM generate_series(1,10001) n`,
+      ['/uploads/community/' + m.id + '.png'],
+    );
+    await expect(inspect()).rejects.toMatchObject({
+      category: 'SCHEMA_MISMATCH',
+    });
+    expect(m.storage.removeCalls).toBe(0);
+  });
+  test('a reference added after the read transaction proves snapshot assessment is not deletion authority', async () => {
+    await m.store();
+    await m.settle();
+    const db = f.database(),
+      native = db.withClient.bind(db) as ApplicationDatabase['withClient'];
+    const assess = new IsolatedMediaRecovery(
+      f.operator,
+      db,
+      'synthetic-m4g-media-tests',
+    );
+    const concurrentReference: ApplicationDatabase['withClient'] = async <T>(
+      work: (client: PoolClient) => Promise<T>,
+      options = {},
+    ) => {
+      const result = await native<T>(work, options);
+      await m.reference();
+      return result;
+    };
+    jest.spyOn(db, 'withClient').mockImplementation(concurrentReference);
+    const result = await assess.inspect(m.id, m.observation);
+    expect(result).toMatchObject({
+      references: 0,
+      deletionEligibility: 'DENY',
+      referenceExclusionVerified: false,
+    });
+    expect(
+      (await f.appRoot.query('SELECT 1 FROM lc_app.community_posts')).rowCount,
+    ).toBe(1);
+    expect(m.storage.removeCalls).toBe(0);
+  });
+  test('real reference lookup timeout never becomes an empty successful inventory; a later read recovers', async () => {
+    await m.store();
+    await m.settle();
+    await f.appRoot.query('BEGIN');
+    await f.appRoot.query(
+      'LOCK TABLE lc_app.community_posts IN ACCESS EXCLUSIVE MODE',
+    );
+    try {
+      await expect(inspect()).rejects.toBeDefined();
+    } finally {
+      await f.appRoot.query('ROLLBACK');
+    }
+    expect(await inspect()).toMatchObject({
+      references: 0,
+      deletionEligibility: 'DENY',
+    });
+    expect(m.storage.removeCalls).toBe(0);
+  });
+  test('uncommitted and rolled-back receipt writes cannot make absence into deletion authority', async () => {
+    await m.store();
+    await m.settle();
+    await f.appRoot.query('BEGIN');
+    try {
+      await receipt();
+      expect(await inspect()).toMatchObject({
+        references: 0,
+        deletionEligibility: 'DENY',
+        referenceExclusionVerified: false,
+      });
+    } finally {
+      await f.appRoot.query('ROLLBACK');
+    }
+    expect(await inspect()).toMatchObject({
+      references: 0,
+      deletionAuthorized: false,
+    });
+    await receipt();
+    expect(await inspect()).toMatchObject({
+      references: 1,
+      deletionAuthorized: false,
+    });
+  });
+  test('stale verified generation refuses completion and never produces eligibility', async () => {
+    await ready();
+    await f.authorityRoot.query(
+      'UPDATE timeline_authority.objects SET verified_generation=2 WHERE id=$1',
+      [m.id],
+    );
+    expect(await inspect()).toMatchObject({
+      status: 'INCONSISTENT',
+      deletionEligibility: 'DENY',
+      deletionActuator: 'DISABLED',
+    });
+  });
   test('SELF-REVIEW: another valid app database cannot supply reference evidence for this authority', async () => {
     await ready();
     const other = await createCoordinationFixture();

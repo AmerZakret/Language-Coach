@@ -7,14 +7,8 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
-import {
-  open,
-  mkdir,
-  realpath,
-  lstat,
-  unlink,
-  readFile,
-} from 'node:fs/promises';
+import { denyMediaDeletion } from './media-deletion';
+import { open, mkdir, realpath, lstat, readFile } from 'node:fs/promises';
 import {
   extname,
   join,
@@ -112,13 +106,11 @@ export class CommunityImageStorage {
       throw new ServiceUnavailableException();
     await this.sharedStorage.prepareDelete(url, operation, owner);
   }
-  private readonly staged = new Map<string, string>();
   async retain(imageUrl: string) {
     if (this.shared()) {
       if (!this.sharedStorage) throw new ServiceUnavailableException();
       return this.sharedStorage.retain(imageUrl);
     }
-    this.staged.delete(imageUrl);
   }
   private async admitFileWrite() {
     if (!this.timeline)
@@ -225,7 +217,7 @@ export class CommunityImageStorage {
         const candidate = this.candidate(url);
         await this.checkDirectory(candidate);
         await this.admitFileWrite();
-        let handle;
+        let handle: Awaited<ReturnType<typeof open>>;
         try {
           await check();
           handle = await open(candidate, 'wx', 0o600);
@@ -237,14 +229,12 @@ export class CommunityImageStorage {
           await check();
           await handle.writeFile(image.buffer);
           await handle.close();
-          const stat = await lstat(candidate);
-          this.staged.set(url, `${stat.dev}:${stat.ino}`);
+          await lstat(candidate);
           return url;
         } catch (error) {
           await handle.close().catch(() => {});
-          const stat = await lstat(candidate).catch(() => undefined);
-          if (stat) this.staged.set(url, `${stat.dev}:${stat.ino}`);
-          await this.cleanup(url, 'failed file write');
+          // Even a failed/unpublished write gains no deletion authority from
+          // local ownership. Retain partial bytes; serving requires a live post.
           throw error;
         }
       }
@@ -254,41 +244,9 @@ export class CommunityImageStorage {
     });
   }
 
-  async remove(imageUrl: string): Promise<void> {
-    if (this.shared()) {
-      if (!this.sharedStorage) throw new ServiceUnavailableException();
-      return this.sharedStorage.remove(imageUrl);
-    }
-    if (this.timeline?.durableRequired())
-      return this.fileEffect('upload-remove', (check) =>
-        this.removeFile(imageUrl, check),
-      );
-    return this.removeFile(imageUrl); // Legacy owned-file compensation remains compatible.
-  }
-  private async removeFile(
-    imageUrl: string,
-    check: () => Promise<void> = () => Promise.resolve(),
-  ): Promise<void> {
-    const candidate = this.candidate(imageUrl);
-    try {
-      await this.checkDirectory(candidate);
-      const stat = await lstat(candidate);
-      if (stat.isSymbolicLink() || !stat.isFile())
-        throw new Error('Unsafe image file');
-      const owned = this.staged.get(imageUrl);
-      if (owned !== undefined) {
-        if (owned !== `${stat.dev}:${stat.ino}`)
-          throw new Error('Staged image identity changed');
-      } else {
-        await this.admitFileWrite();
-      }
-      await check();
-      await unlink(candidate);
-      this.staged.delete(imageUrl);
-      this.verified.delete(candidate);
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-    }
+  remove(imageUrl: string): Promise<void> {
+    void imageUrl;
+    return Promise.resolve().then(denyMediaDeletion);
   }
 
   // Also protect historical uploads, rather than assuming the old MIME-only
@@ -352,8 +310,6 @@ export class CommunityImageStorage {
         },
         'warn',
       );
-    } finally {
-      this.staged.delete(imageUrl);
     }
   }
 }

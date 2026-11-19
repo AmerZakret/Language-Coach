@@ -1,4 +1,4 @@
-import { decodePayloadText } from './pg-row-mapping';
+import { decodePayloadText, mapPayloadJson } from './pg-row-mapping';
 import { canonical, digest, reject } from './rehearsal-contract';
 import { rowsForImport, type Conversion } from './synthetic-converter';
 
@@ -37,31 +37,71 @@ export function assessSyntheticMedia(
     .sort((a, b) =>
       canonical(a) < canonical(b) ? -1 : canonical(a) > canonical(b) ? 1 : 0,
     );
-  const references = rowsForImport(plan)
+  const rows = rowsForImport(plan);
+  const references: {
+    post?: unknown;
+    receipt?: unknown;
+    owner: unknown;
+    url: string;
+    domain: 'post' | 'receipt';
+    ownerRole: 'post-author' | 'receipt-principal';
+  }[] = rows
     .filter(
       (r) =>
         r.table === 'community_posts' && typeof r.values.image_url === 'string',
     )
     .map((r) => ({
+      domain: 'post' as const,
+      ownerRole: 'post-author' as const,
       post: r.values.id,
       owner: r.values.user_id,
       url: decodePayloadText(r.values.image_url as string),
     }));
+  // Frozen receipts remain authoritative references after the post disappears.
+  // Conservatively enumerate every exact local media URL in JSON values; an
+  // observation or omission never grants production binding/deletion authority.
+  function urls(value: unknown, found: Set<string>) {
+    if (typeof value === 'string' && value.startsWith('/uploads/community/'))
+      found.add(value);
+    else if (Array.isArray(value)) for (const item of value) urls(item, found);
+    else if (value && typeof value === 'object')
+      for (const item of Object.values(value)) urls(item, found);
+  }
+  for (const r of rows.filter((row) => row.table === 'mutation_receipts')) {
+    const found = new Set<string>();
+    const raw = r.values.result;
+    urls(
+      mapPayloadJson(typeof raw === 'string' ? JSON.parse(raw) : raw, true),
+      found,
+    );
+    for (const url of found)
+      references.push({
+        domain: 'receipt',
+        ownerRole: 'receipt-principal',
+        receipt: r.values.id,
+        owner: r.values.user_id,
+        url,
+      });
+  }
   const results = references.map((r) => {
     const seen = captured.filter((o) => o.url === r.url);
     const owners = new Set(
-      references.filter((x) => x.url === r.url).map((x) => x.owner),
+      references
+        .filter((x) => x.domain === 'post' && x.url === r.url)
+        .map((x) => x.owner),
     );
     const state =
-      owners.size > 1 || seen.some((o) => o.owner !== r.owner)
-        ? 'owner-conflict'
-        : seen.length > 1
-          ? 'duplicate-observation'
-          : !seen.length
-            ? 'missing'
-            : seen[0].state === 'present'
-              ? 'retained-synthetic-evidence'
-              : seen[0].state;
+      r.domain === 'receipt'
+        ? 'receipt-reference-retained-owner-unverified'
+        : owners.size > 1 || seen.some((o) => o.owner !== r.owner)
+          ? 'owner-conflict'
+          : seen.length > 1
+            ? 'duplicate-observation'
+            : !seen.length
+              ? 'missing'
+              : seen[0].state === 'present'
+                ? 'retained-synthetic-evidence'
+                : seen[0].state;
     return {
       ...r,
       state,

@@ -2,6 +2,7 @@ import { createHash, createHmac } from 'node:crypto';
 import { request as httpRequest } from 'node:http';
 import { request as httpsRequest } from 'node:https';
 import { isTimelineId } from '../operations/timeline-contract';
+import { denyMediaDeletion } from './media-deletion';
 
 export const OBJECT_LIMIT = 5 * 1024 * 1024;
 export interface ObjectInfo {
@@ -131,6 +132,14 @@ export class S3ObjectStorage implements ObjectStorage {
     extra: Record<string, string> = {},
     maximum = OBJECT_LIMIT,
   ) {
+    // Also fence the public generic transport: delete(), bulk POST and alternate
+    // verb casing must not bypass the disabled actuator. No network on refusal.
+    if (
+      !['GET', 'HEAD', 'PUT'].includes(method) ||
+      Object.keys(query).some((name) => name.toLowerCase() === 'delete')
+    )
+      denyMediaDeletion();
+    if (method === 'PUT') this.assertRetainingPut(key, query, body, extra);
     if (this.active >= 8) throw new ObjectRequestError();
     this.active++;
     try {
@@ -167,7 +176,19 @@ export class S3ObjectStorage implements ObjectStorage {
         hmac(hmac(hmac('AWS4' + c.secretKey, day), 'us-east-1'), 's3'),
         'aws4_request',
       );
-      headers.authorization = `AWS4-HMAC-SHA256 Credential=${c.accessKey}/${scope}, SignedHeaders=${signed}, Signature=${hmac(signingKey, ['AWS4-HMAC-SHA256', date, scope, hash(canonical)].join('\n')).toString('hex')}`;
+      headers.authorization = [
+        'AWS4-HMAC-SHA256 Credential=',
+        c.accessKey,
+        '/',
+        scope,
+        ', SignedHeaders=',
+        signed,
+        ', Signature=',
+        hmac(
+          signingKey,
+          ['AWS4-HMAC-SHA256', date, scope, hash(canonical)].join('\n'),
+        ).toString('hex'),
+      ].join('');
       const mutating = ['PUT', 'DELETE', 'POST'].includes(method);
       return await new Promise<{
         body: Buffer;
@@ -234,6 +255,66 @@ export class S3ObjectStorage implements ObjectStorage {
     } finally {
       this.active--;
     }
+  }
+  private assertRetainingPut(
+    key: string,
+    query: Record<string, string>,
+    body: Buffer,
+    extra: Record<string, string>,
+  ) {
+    const queryNames = Object.keys(query);
+    const exactHeaders = (expected: Record<string, string>) =>
+      Object.keys(extra).length === Object.keys(expected).length &&
+      Object.entries(expected).every(
+        ([name, value]) => Object.hasOwn(extra, name) && extra[name] === value,
+      );
+    // Preserve only the existing non-destructive empty-store bootstrap shapes.
+    // In particular no lifecycle, policy, retention or Suspended-versioning PUT.
+    if (!key) {
+      if (!queryNames.length && !body.length && exactHeaders({})) return;
+      if (
+        queryNames.length === 1 &&
+        queryNames[0] === 'versioning' &&
+        query.versioning === '' &&
+        body.toString() ===
+          '<VersioningConfiguration xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><Status>Enabled</Status></VersioningConfiguration>' &&
+        exactHeaders({ 'content-type': 'application/xml' })
+      )
+        return;
+      denyMediaDeletion();
+    }
+    if (queryNames.length) denyMediaDeletion();
+    if (key === 'control/identity.json') {
+      if (
+        body.toString() === storageIdentityBody(this.config) &&
+        exactHeaders({
+          'content-type': 'application/json',
+          'if-none-match': '*',
+        })
+      )
+        return;
+      denyMediaDeletion();
+    }
+    try {
+      this.key(key);
+    } catch {
+      denyMediaDeletion();
+    }
+    if (
+      !body.length ||
+      body.length > OBJECT_LIMIT ||
+      !['image/png', 'image/jpeg', 'image/webp'].includes(
+        extra['content-type'],
+      ) ||
+      !exactHeaders({
+        'content-type': extra['content-type'],
+        'x-amz-meta-sha256': hash(body),
+        'if-none-match': '*',
+        'cache-control': 'private, no-store',
+        'content-disposition': 'inline',
+      })
+    )
+      denyMediaDeletion();
   }
   private key(key: string) {
     const prefix = `${this.config.namespace}/${this.config.environment}/`;
@@ -315,12 +396,11 @@ export class S3ObjectStorage implements ObjectStorage {
       (await this.request('HEAD', key, { versionId: version })).headers,
     );
   }
-  async delete(key: string) {
-    this.key(key);
-    await this.request(
-      'DELETE',
-      key,
-    ); /* Marker only: never DeleteObjectVersion. */
+  delete(key: string): Promise<void> {
+    return Promise.resolve().then(() => {
+      this.key(key);
+      denyMediaDeletion();
+    });
   }
   async verifyIdentity() {
     const identity = await this.request(

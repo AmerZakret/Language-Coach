@@ -67,13 +67,22 @@ export class IsolatedMediaRecovery {
     const result = (
       status: 'PENDING' | 'UNKNOWN' | 'COMPLETE' | 'INCONSISTENT',
       reason: string,
-      references = 0,
+      references: number | null = null,
     ) =>
       Object.freeze({
         objectId: id,
         status,
         reason,
         references,
+        referenceDomains: Object.freeze([
+          'lc_app.community_posts',
+          'lc_app.mutation_receipts',
+        ]),
+        referenceScope: 'BOUNDED_PG_SNAPSHOT_ONLY' as const,
+        allReferenceDomainsVerified: false as const,
+        referenceExclusionVerified: false as const,
+        deletionEligibility: 'DENY' as const,
+        deletionActuator: 'DISABLED' as const,
         createEffectId: ledger?.create_effect ?? null,
         deleteEffectId: ledger?.delete_effect ?? null,
         deleteOperationId: ledger?.delete_operation ?? null,
@@ -91,7 +100,7 @@ export class IsolatedMediaRecovery {
     )
       return result('INCONSISTENT', 'APPLICATION_STORE_CONFLICT');
     const url = '/uploads/community/' + ledger.public_name;
-    const owners = await this.app.withClient(async (c) => {
+    const references = await this.app.withClient(async (c) => {
       await verifySelectedCoordinationSchema(
         c,
         'application',
@@ -112,14 +121,20 @@ export class IsolatedMediaRecovery {
         );
         if (binding.rowCount !== 1 || !binding.rows[0].matches)
           throw new ApplicationPgError('IDENTITY');
-        const r = await c.query<{ user_id: string }>(
-          'SELECT user_id FROM lc_app.community_posts WHERE image_url=$1 LIMIT 10001',
+        const r = await c.query<{
+          user_id: string;
+          domain: 'post' | 'receipt';
+        }>(
+          `SELECT user_id,'post' AS domain FROM lc_app.community_posts WHERE image_url=$1
+           UNION ALL SELECT user_id,'receipt' AS domain FROM lc_app.mutation_receipts
+           WHERE jsonb_path_exists(result,'$.** ? (@ == $url)',jsonb_build_object('url',$1::text))
+           LIMIT 10001`,
           [url],
         );
         if (r.rows.length > 10000)
           throw new ApplicationPgError('SCHEMA_MISMATCH');
         await c.query('COMMIT');
-        return r.rows.map((x) => x.user_id);
+        return r.rows;
       } catch (error) {
         await c.query('ROLLBACK').catch(() => this.app.discard(c));
         throw error;
@@ -128,8 +143,8 @@ export class IsolatedMediaRecovery {
     const fresh = await this.authority.mediaEvidence(id),
       after = await this.authority.snapshot();
     if (!isDeepStrictEqual(before, after) || !isDeepStrictEqual(ledger, fresh))
-      return result('UNKNOWN', 'EVIDENCE_CHANGED', owners.length);
-    const n = owners.length;
+      return result('UNKNOWN', 'EVIDENCE_CHANGED', references.length);
+    const n = references.length;
     if (
       ledger.verified_timeline !== after.timeline_id ||
       ledger.verified_generation !== after.generation ||
@@ -141,7 +156,9 @@ export class IsolatedMediaRecovery {
           ledger.status === 'DELETE_PENDING' &&
           ledger.last_event === 'DELETE_DISPATCHED'
         )) ||
-      owners.some((owner) => sha256(owner) !== ledger.owner_hash)
+      references.some(
+        (r) => r.domain === 'post' && sha256(r.user_id) !== ledger.owner_hash,
+      )
     )
       return result('INCONSISTENT', 'IDENTITY_OR_JOURNAL_CONFLICT', n);
     if (

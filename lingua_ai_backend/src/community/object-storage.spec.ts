@@ -101,12 +101,33 @@ test('immutable create uses conditional write, bounded digest and signed exact r
   expect(requests[0].headers.authorization).toMatch(/^AWS4-HMAC-SHA256 /);
   expect(requests[0].headers['x-amz-meta-sha256']).toBe(sha);
 });
-test('read/head bind retained version and checksum; delete never targets a version', async () => {
+test('read/head bind retained version and checksum; deletion remains disabled', async () => {
   expect(await adapter.read(key, 'synthetic-version')).toEqual(bytes);
   expect((await adapter.head(key, 'synthetic-version')).sha256).toBe(sha);
-  await adapter.delete(key);
+  await expect(adapter.delete(key)).rejects.toMatchObject({
+    response: { code: 'MEDIA_DELETION_DISABLED' },
+  });
   expect(requests[0].url).toContain('?versionId=synthetic-version');
-  expect(requests[2].url).not.toContain('versionId');
+  expect(requests).toHaveLength(2);
+});
+test.each(['DELETE', 'delete', 'Delete', 'POST', 'post', 'PATCH'])(
+  'generic transport cannot bypass deletion denial with %s',
+  async (method) => {
+    await expect(
+      adapter.request(method, key, { delete: '' }),
+    ).rejects.toMatchObject({ response: { code: 'MEDIA_DELETION_DISABLED' } });
+    expect(requests).toHaveLength(0);
+  },
+);
+test('delete markers, explicit versions, and bulk-delete query cannot obtain transport authority', async () => {
+  await expect(adapter.delete(key)).rejects.toMatchObject({
+    response: { code: 'MEDIA_DELETION_DISABLED' },
+  });
+  await expect(
+    adapter.request('DELETE', key, { versionId: 'synthetic-version' }),
+  ).rejects.toThrow();
+  await expect(adapter.request('PUT', key, { delete: '' })).rejects.toThrow();
+  expect(requests).toHaveLength(0);
 });
 test.each(['wrong-identity', 'denied', 'redirect', 'hang'])(
   'availability fails closed on %s without retry/fallback',

@@ -130,7 +130,7 @@ describe('7E authoritative mutations (disposable replica set)', () => {
       .useValue(
         new ConfigService({
           JWT_SECRET: randomUUID(),
-          GEMINI_API_KEY: 'disposable-mock-key',
+          GEMINI_API_KEY: randomUUID(),
         }),
       )
       .compile();
@@ -170,14 +170,14 @@ describe('7E authoritative mutations (disposable replica set)', () => {
       await users.create({
         name: 'A',
         email: 'a@example.test',
-        passwordHash: 'fixture',
+        passwordHash: randomUUID(),
       })
     )._id.toString();
     b = (
       await users.create({
         name: 'B',
         email: 'b@example.test',
-        passwordHash: 'fixture',
+        passwordHash: randomUUID(),
       })
     )._id.toString();
     // Deliberately misleading emails: identity must come from JWT sub.
@@ -284,7 +284,7 @@ describe('7E authoritative mutations (disposable replica set)', () => {
     ).toBe(b);
     expect(await posts.countDocuments()).toBe(2);
   });
-  it('I: image replay with another upload basename creates one permanent image and post', async () => {
+  it('I: image replay creates one committed image/post; concurrent pre-publication orphans are retained', async () => {
     const imageCreate = (name: string) =>
       auth(
         request(app.getHttpServer() as import('node:http').Server).post(
@@ -309,11 +309,18 @@ describe('7E authoritative mutations (disposable replica set)', () => {
           (first.body as { imageUrl: string }).imageUrl.split('/').pop(),
       ),
     ).toHaveLength(1);
-    expect(await readdir(join(root, 'community'))).toHaveLength(1);
+    const retainedBeforeReplay = (
+      await readdir(join(root, 'community'))
+    ).sort();
+    expect(retainedBeforeReplay.length).toBeGreaterThanOrEqual(1);
+    expect(retainedBeforeReplay.length).toBeLessThanOrEqual(2);
     expect(await posts.countDocuments()).toBe(1);
     const store = jest.spyOn(app.get(CommunityImageStorage), 'store');
     await imageCreate('late.png').expect(201);
     expect(store).not.toHaveBeenCalled();
+    expect((await readdir(join(root, 'community'))).sort()).toEqual(
+      retainedBeforeReplay,
+    );
     const changed = await sharp(png).negate().png().toBuffer();
     await auth(
       request(app.getHttpServer() as import('node:http').Server).post(

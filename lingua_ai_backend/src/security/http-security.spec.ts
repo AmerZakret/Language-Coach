@@ -49,6 +49,7 @@ import { ProviderBudget } from './provider-budget';
 import { multipartFieldFixtures } from '../../test/multipart-field-fixtures';
 
 const leak = `SENSITIVE_${randomUUID()}`;
+const fixturePassword = randomUUID();
 @Controller('fixture')
 class FailureController {
   @Get('error') fail(@Query('kind') kind: string) {
@@ -149,7 +150,7 @@ describe('8C real HTTP policy pipeline (signed JWTs, disposable files, no extern
         { _id: id, id, name: 'fixture', isGuest: guests.includes(id) },
       ]),
     );
-    login = jest.fn().mockResolvedValue({ token: 'fixture' });
+    login = jest.fn().mockResolvedValue({ token: randomUUID() });
     create = jest
       .fn()
       .mockResolvedValue({ _id: 'post', learningLanguage: 'en' });
@@ -263,18 +264,14 @@ describe('8C real HTTP policy pipeline (signed JWTs, disposable files, no extern
   });
 
   test.each([
-    [
-      'login',
-      10,
-      { email: 'fixture@example.test', password: 'valid-password' },
-    ],
+    ['login', 10, { email: 'fixture@example.test', password: fixturePassword }],
     [
       'register',
       5,
       {
         name: 'fixture',
         email: 'fixture@example.test',
-        password: 'valid-password',
+        password: fixturePassword,
       },
     ],
     ['guest', 3, {}],
@@ -550,17 +547,17 @@ describe('8C real HTTP policy pipeline (signed JWTs, disposable files, no extern
       await request(app.getHttpServer())
         .post('/auth/login')
         .set('X-Forwarded-For', '198.51.100.1')
-        .send({ email: 'fixture@example.test', password: 'valid' })
+        .send({ email: 'fixture@example.test', password: fixturePassword })
         .expect(201);
     await request(app.getHttpServer())
       .post('/auth/login')
       .set('X-Forwarded-For', '198.51.100.1')
-      .send({ email: 'fixture@example.test', password: 'valid' })
+      .send({ email: 'fixture@example.test', password: fixturePassword })
       .expect(429);
     await request(app.getHttpServer())
       .post('/auth/login')
       .set('X-Forwarded-For', '198.51.100.2')
-      .send({ email: 'fixture@example.test', password: 'valid' })
+      .send({ email: 'fixture@example.test', password: fixturePassword })
       .expect(201);
   });
   test('IPv4 proxy CIDR trusts only intended hops, including mapped socket addresses', async () => {
@@ -578,12 +575,12 @@ describe('8C real HTTP policy pipeline (signed JWTs, disposable files, no extern
       await request(app.getHttpServer())
         .post('/auth/login')
         .set('X-Forwarded-For', `198.51.100.${n + 1}`)
-        .send({ email: 'fixture@example.test', password: 'valid' })
+        .send({ email: 'fixture@example.test', password: fixturePassword })
         .expect(201);
     await request(app.getHttpServer())
       .post('/auth/login')
       .set('X-Forwarded-For', '203.0.113.1')
-      .send({ email: 'fixture@example.test', password: 'valid' })
+      .send({ email: 'fixture@example.test', password: fixturePassword })
       .expect(429);
     // Regression for the patched IPv4/IPv6 trust-subnet confusion.
     express.set('trust proxy', trustedProxyPolicy('::ffff:10.0.0.0/8'));
@@ -618,14 +615,15 @@ describe('8C real HTTP policy pipeline (signed JWTs, disposable files, no extern
       expect(assess).toHaveBeenCalledTimes(1);
     },
   );
-  test('private APIs are no-store while validated static images retain normal image caching', async () => {
+  test('private APIs and media denied without reference authority are no-store', async () => {
     const api = await auth(
       request(app.getHttpServer()).get('/fixture/private'),
     ).expect(200);
-    const image = await request(app.getHttpServer()).get(imageUrl).expect(200);
+    const image = await request(app.getHttpServer()).get(imageUrl).expect(404);
     expect(api.headers['cache-control']).toBe('no-store');
-    expect(image.headers['cache-control']).not.toContain('no-store');
-    expect(image.headers['content-type']).toContain('image/png');
+    expect(image.headers['cache-control']).toContain('no-store');
+    expect(image.headers['content-type']).not.toContain('image/');
+    expect(image.text).toBe('Not Found');
     for (const response of [api, image]) {
       expect(response.headers['x-content-type-options']).toBe('nosniff');
       expect(response.headers['referrer-policy']).toBe('no-referrer');

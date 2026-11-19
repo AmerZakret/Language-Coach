@@ -14,6 +14,7 @@ import {
   UncertainDurableEffect,
 } from '../operations/durable-authority';
 import { S3ObjectStorage, objectConfig, objectKey } from './object-storage';
+import { denyMediaDeletion } from './media-deletion';
 
 export interface StoredObject {
   id: string;
@@ -221,47 +222,11 @@ export class SharedCommunityStorage {
       await this.record(row, ctx, 'DELETE_PENDING', operation, owner);
     });
   }
-  async remove(url: string) {
-    const row = await this.lookup(url.split('/').pop()!);
-    if (!row || row.status === 'DELETED') return;
-    // Upload orphans never acquire deletion authority from mere DB absence.
-    if (row.status !== 'DELETE_PENDING') return;
-    const scope = await this.timeline.fresh();
-    if (
-      row.verified_timeline !== scope.dataTimelineId ||
-      Number(row.verified_generation) !==
-        Number(this.config.get('TIMELINE_AUTHORITY_GENERATION'))
-    )
-      throw this.unavailable();
-    await this.timeline.fileEffect(
-      'upload-remove',
-      async (check, ctx) => {
-        if (!ctx) throw this.unavailable();
-        await this.checkAvailability();
-        if (
-          await this.mongo
-            .db!.collection('communityposts')
-            .findOne({ imageUrl: url }, { timeoutMS: 5000 })
-        )
-          return;
-        await check();
-        const claim = await ctx.client.query<{ claimed: boolean }>(
-          'SELECT timeline_authority.object_claim_delete($1,$2) AS claimed',
-          [row.id, ctx.effectId],
-        );
-        // Another live permit owns dispatch, or it already completed. Never
-        // issue a second request or turn an ordinary concurrent retry uncertain.
-        if (claim.rows[0]?.claimed !== true) return;
-        await check();
-        try {
-          await this.adapter!.delete(row.object_key);
-          await this.record(row, ctx, 'DELETED');
-        } catch {
-          throw new UncertainDurableEffect();
-        }
-      },
-      scope,
-    );
+  remove(url: string): Promise<void> {
+    // Neither an empty Mongo post query nor a dispatch journal excludes frozen
+    // receipts, other stores, concurrent writers or restore. Retain on every path.
+    void url;
+    return Promise.resolve().then(denyMediaDeletion);
   }
   async read(url: string) {
     try {

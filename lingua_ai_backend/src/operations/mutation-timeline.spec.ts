@@ -157,7 +157,7 @@ describe('10B public mutation fencing on disposable replica set', () => {
         new ConfigService({
           NODE_ENV: 'test',
           JWT_SECRET: randomUUID() + randomUUID(),
-          GEMINI_API_KEY: 'mock-only',
+          GEMINI_API_KEY: randomUUID(),
           AI_ENABLED: true,
           PRONUNCIATION_ENABLED: false,
           TRUST_PROXY: 'false',
@@ -200,7 +200,7 @@ describe('10B public mutation fencing on disposable replica set', () => {
     const user = await app.get<Model<User>>(getModelToken(User.name)).create({
       name: 'Owner',
       email: 'owner@example.invalid',
-      passwordHash: 'fixture',
+      passwordHash: randomUUID(),
     });
     owner = user._id.toString();
     token = app.get<JwtService>(JwtService).sign({ sub: owner });
@@ -252,7 +252,7 @@ describe('10B public mutation fencing on disposable replica set', () => {
       const body = {
         name: 'New',
         email: 'new@example.invalid',
-        password: 'LongPassword123!',
+        password: randomUUID(),
       };
       // Public account creation is durable but cannot require an existing identity.
       await call('post', '/auth/register', null, '1')
@@ -306,7 +306,7 @@ describe('10B public mutation fencing on disposable replica set', () => {
       .send({
         name: 'Retry',
         email: 'retry@example.invalid',
-        password: 'LongPassword123!',
+        password: randomUUID(),
       })
       .expect(201);
     expect(
@@ -388,7 +388,7 @@ describe('10B public mutation fencing on disposable replica set', () => {
       .create({
         name: 'Foreign',
         email: 'foreign@example.invalid',
-        passwordHash: 'fixture',
+        passwordHash: randomUUID(),
       });
     const otherToken = app
       .get(JwtService)
@@ -545,7 +545,7 @@ describe('10B public mutation fencing on disposable replica set', () => {
       .send({
         name: 'New',
         email: 'new@example.invalid',
-        password: 'LongPassword123!',
+        password: randomUUID(),
       })
       .expect(201);
     await call('post', '/auth/guest').expect(201);
@@ -558,7 +558,7 @@ describe('10B public mutation fencing on disposable replica set', () => {
       .send({
         name: 'Stale',
         email: 'stale@example.invalid',
-        password: 'LongPassword123!',
+        password: randomUUID(),
       })
       .expect(409);
     await call('post', '/auth/guest').expect(409);
@@ -636,7 +636,7 @@ describe('10B public mutation fencing on disposable replica set', () => {
       .expect(409);
     expect(store).not.toHaveBeenCalled();
   });
-  test('Mongo close after file staging prevents final DB commit and compensates only the owned staged file', async () => {
+  test('Mongo close after successful file staging prevents DB commit and retains uncertain bytes', async () => {
     const images = app.get<CommunityImageStorage>(CommunityImageStorage);
     const original = (file: Express.Multer.File) => images.store(file);
     const image = await sharp({
@@ -668,7 +668,7 @@ describe('10B public mutation fencing on disposable replica set', () => {
       .expect(503);
     expect(await db.db!.collection('communityposts').countDocuments()).toBe(0);
     expect(await receipts.countDocuments()).toBe(0);
-    expect(await readdir(join(root, 'community'))).toEqual([]);
+    expect(await readdir(join(root, 'community'))).toHaveLength(1);
   });
   test('representative in-flight domain transaction loses to a committed operator close before its fence', async () => {
     const gate = app.get<TimelineWriteGate>(TimelineWriteGate);

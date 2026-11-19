@@ -1,6 +1,11 @@
 import { CommunityService } from './community.service';
 import { MutationReceipts } from '../common/mutation-receipt';
-import { initializeTestTimeline } from '../../test/timeline-fixture';
+import {
+  initializeTestTimeline,
+  TEST_TIMELINE,
+} from '../../test/timeline-fixture';
+import { readTimelineControl } from '../operations/timeline-gate';
+import { applyControlRequest } from '../tooling/timeline-control';
 import { INestApplication, Logger, ValidationPipe } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
@@ -136,12 +141,12 @@ describe('Phase 7B community image safety and lifecycle', () => {
     owner = await users.create({
       name: 'Owner',
       email: 'owner@example.test',
-      passwordHash: 'fixture',
+      passwordHash: crypto.randomBytes(32).toString('hex'),
     });
     foreign = await users.create({
       name: 'Other',
       email: 'other@example.test',
-      passwordHash: 'fixture',
+      passwordHash: crypto.randomBytes(32).toString('hex'),
     });
     token = app
       .get(JwtService)
@@ -340,13 +345,13 @@ describe('Phase 7B community image safety and lifecycle', () => {
     expect(await files()).toEqual([]);
   });
 
-  it('DB create failure compensates the new file and retains the original error', async () => {
+  it('DB create failure retains uncertain bytes and the original error without deletion authority', async () => {
     jest.spyOn(posts.prototype, 'save').mockImplementation(async () => {
       expect(await files()).toHaveLength(1);
       throw new Error('DB create failed');
     });
     await upload(png, 'client.png', 'image/png').expect(503);
-    expect(await files()).toEqual([]);
+    expect(await files()).toHaveLength(1);
     expect(await posts.countDocuments()).toBe(0);
   });
 
@@ -409,7 +414,7 @@ describe('Phase 7B community image safety and lifecycle', () => {
     expect(await files()).toHaveLength(1);
   });
 
-  it('partial file write failure compensates only the exclusively created new file', async () => {
+  it('partial file write failure retains unknown bytes and the original error without deletion authority', async () => {
     const fileSystem = fs,
       open = fileSystem.open;
     jest
@@ -423,7 +428,69 @@ describe('Phase 7B community image safety and lifecycle', () => {
         return handle;
       });
     await expect(images.store(file())).rejects.toThrow('Write failed');
-    expect(await files()).toEqual([]);
+    expect(await files()).toHaveLength(1);
+    const url = '/uploads/community/' + (await files())[0];
+    expect(await fs.readFile(disk(url))).toEqual(Buffer.from('partial'));
+    await request(app.getHttpServer() as import('node:http').Server)
+      .get(url)
+      .expect(404);
+  });
+
+  it('CLOSE followed by a failed write cannot dispatch private cleanup or delete partial bytes', async () => {
+    const connection = posts.db;
+    const nativeOpen = fs.open;
+    let closed = false;
+    jest
+      .spyOn(fs, 'open')
+      .mockImplementation(async (...args: Parameters<typeof fs.open>) => {
+        const handle = await nativeOpen(...args);
+        jest.spyOn(handle, 'writeFile').mockImplementation(async () => {
+          await handle.write(Buffer.from('partial'));
+          const row = await readTimelineControl(connection, 2000);
+          await applyControlRequest(
+            connection,
+            {
+              action: 'close',
+              eventId: crypto.randomUUID(),
+              targetTimelineId: TEST_TIMELINE,
+              expectedTimelineId: TEST_TIMELINE,
+              expectedState: 'OPEN',
+              expectedVersion: row.controlVersion,
+              operatorReference: 'disposable-failed-write-close',
+            },
+            { expectedTimelineId: TEST_TIMELINE, writeMode: 'CLOSED' },
+          );
+          closed = true;
+          throw new Error('Synthetic write failed after CLOSE');
+        });
+        return handle;
+      });
+    try {
+      await expect(images.store(file())).rejects.toThrow(
+        'Synthetic write failed after CLOSE',
+      );
+      expect(await files()).toHaveLength(1);
+      expect(
+        await fs.readFile(disk('/uploads/community/' + (await files())[0])),
+      ).toEqual(Buffer.from('partial'));
+    } finally {
+      if (closed) {
+        const row = await readTimelineControl(connection, 2000);
+        await applyControlRequest(
+          connection,
+          {
+            action: 'open',
+            eventId: crypto.randomUUID(),
+            targetTimelineId: TEST_TIMELINE,
+            expectedTimelineId: TEST_TIMELINE,
+            expectedState: 'CLOSED',
+            expectedVersion: row.controlVersion,
+            operatorReference: 'disposable-failed-write-reopen',
+          },
+          { expectedTimelineId: TEST_TIMELINE, writeMode: 'OPEN' },
+        );
+      }
+    }
   });
 
   it('lost DB create acknowledgement preserves the image referenced by the committed post', async () => {
@@ -443,7 +510,7 @@ describe('Phase 7B community image safety and lifecycle', () => {
     expect(await fs.readFile(disk(saved!.imageUrl!))).toBeDefined();
   });
 
-  it('replacement commits the new reference before old-file deletion', async () => {
+  it('replacement commits the new reference and retains the historical receipt image', async () => {
     const post = await imagePost(),
       old = post.imageUrl;
     const remove = images.remove.bind(images) as typeof images.remove;
@@ -458,13 +525,20 @@ describe('Phase 7B community image safety and lifecycle', () => {
       .attach('image', png, 'replacement.png')
       .expect(200);
     expect((updated.body as { imageUrl: string }).imageUrl).not.toBe(old);
-    await expect(fs.access(disk(old))).rejects.toMatchObject({
-      code: 'ENOENT',
-    });
-    expect(await files()).toHaveLength(1);
+    await fs.access(disk(old));
+    expect(await files()).toHaveLength(2);
+    await request(app.getHttpServer() as import('node:http').Server)
+      .get(old)
+      .expect(404);
+    const served = await request(
+      app.getHttpServer() as import('node:http').Server,
+    )
+      .get((updated.body as { imageUrl: string }).imageUrl)
+      .expect(200);
+    expect(served.headers['cache-control']).toBe('private, no-store');
   });
 
-  it('failed replacement preserves old DB reference and file; new file is compensated', async () => {
+  it('failed replacement preserves old DB reference and retains new bytes for reconciliation', async () => {
     const post = await imagePost();
     jest
       .spyOn(posts.prototype, 'save')
@@ -472,7 +546,7 @@ describe('Phase 7B community image safety and lifecycle', () => {
     await edit(post._id).attach('image', png, 'replacement.png').expect(503);
     expect((await posts.findById(post._id))!.imageUrl).toBe(post.imageUrl);
     await fs.access(disk(post.imageUrl));
-    expect(await files()).toHaveLength(1);
+    expect(await files()).toHaveLength(2);
   });
 
   it('lost update acknowledgement preserves the committed new reference and its file', async () => {
@@ -512,7 +586,7 @@ describe('Phase 7B community image safety and lifecycle', () => {
     );
   });
 
-  it('image removal persists valid text before deleting old file; empty edit retains image', async () => {
+  it('image removal persists valid text while retained receipt bytes remain; empty edit retains image', async () => {
     const post = await imagePost();
     await edit(post._id).field('removeImage', 'true').expect(400);
     await fs.access(disk(post.imageUrl));
@@ -521,7 +595,7 @@ describe('Phase 7B community image safety and lifecycle', () => {
       .field('removeImage', 'true')
       .expect(200);
     expect((await posts.findById(post._id))!.imageUrl).toBeUndefined();
-    expect(await files()).toEqual([]);
+    expect(await files()).toHaveLength(1);
   });
 
   it('delete ownership failure preserves the post and image', async () => {
@@ -555,7 +629,7 @@ describe('Phase 7B community image safety and lifecycle', () => {
     await fs.access(disk(post.imageUrl));
   });
 
-  it('successful deletion removes the DB record before safely cleaning its file', async () => {
+  it('successful metadata deletion retains bytes still referenced by a frozen receipt', async () => {
     const post = await imagePost(),
       remove = images.remove.bind(images) as typeof images.remove;
     jest.spyOn(images, 'remove').mockImplementation(async (url) => {
@@ -568,7 +642,75 @@ describe('Phase 7B community image safety and lifecycle', () => {
       .set('X-Idempotency-Key', crypto.randomUUID())
       .set('X-Resource-Revision', '0')
       .expect(200);
-    expect(await files()).toEqual([]);
+    expect(await files()).toHaveLength(1);
+    const frozen = await posts.db.collection('mutationreceipts').findOne({
+      operationType: 'community-create',
+      userId: owner._id.toString(),
+    });
+    expect(frozen?.result).toMatchObject({ imageUrl: post.imageUrl });
+    for (const method of ['get', 'head'] as const)
+      await request(app.getHttpServer() as import('node:http').Server)
+        [method](post.imageUrl)
+        .expect(404);
+  });
+  it('serving overrides a secondary-preferring reference collection with the actual primary', async () => {
+    const post = await imagePost();
+    const database = posts.db.db;
+    if (!database) throw new Error('Synthetic reference database required');
+    const secondary = database.collection('communityposts', {
+      readPreference: 'secondary',
+    });
+    jest.spyOn(database, 'collection').mockReturnValue(secondary);
+    // This disposable replica set has no secondary. An inherited/stale reader
+    // cannot satisfy the request; the actual primary query must succeed.
+    await request(app.getHttpServer() as import('node:http').Server)
+      .get(post.imageUrl)
+      .expect(200);
+  });
+  it('unavailable serving reference lookup denies retained bytes before cached file validation', async () => {
+    const post = await imagePost();
+    await request(app.getHttpServer() as import('node:http').Server)
+      .get(post.imageUrl)
+      .expect(200);
+    const database = posts.db.db;
+    if (!database) throw new Error('Synthetic reference database required');
+    jest.spyOn(database, 'collection').mockImplementation(() => {
+      throw new Error('Synthetic unavailable reference lookup');
+    });
+    const validate = jest.spyOn(images, 'assertServeable');
+    for (const method of ['get', 'head'] as const) {
+      const response = await request(
+        app.getHttpServer() as import('node:http').Server,
+      )
+        [method](post.imageUrl)
+        .expect(404);
+      expect(response.headers['cache-control']).toBe('private, no-store');
+    }
+    expect(validate).not.toHaveBeenCalled();
+    await fs.access(disk(post.imageUrl));
+  });
+  it('a new reference committed after the last lookup cannot race into filesystem deletion', async () => {
+    const post = await imagePost();
+    const remove: typeof images.remove = images.remove.bind(
+      images,
+    ) as typeof images.remove;
+    jest.spyOn(images, 'remove').mockImplementation(async (url) => {
+      await posts.create({
+        userId: foreign._id.toString(),
+        userName: foreign.name,
+        learningLanguage: 'en',
+        imageUrl: url,
+      });
+      return remove(url);
+    });
+    await request(app.getHttpServer() as import('node:http').Server)
+      .delete('/community/posts/' + post._id)
+      .auth(token, { type: 'bearer' })
+      .set('X-Idempotency-Key', crypto.randomUUID())
+      .set('X-Resource-Revision', '0')
+      .expect(200);
+    expect(await posts.exists({ imageUrl: post.imageUrl })).not.toBeNull();
+    await fs.access(disk(post.imageUrl));
   });
 
   it('delete rechecks transaction snapshot/revision when an image changes after ownership read', async () => {
@@ -708,7 +850,9 @@ describe('Phase 7B community image safety and lifecycle', () => {
       await expect(images.store(file())).rejects.toThrow('outside upload root');
       await expect(
         images.remove('/uploads/community/post-1-1.png'),
-      ).rejects.toThrow('outside upload root');
+      ).rejects.toMatchObject({
+        response: { code: 'MEDIA_DELETION_DISABLED' },
+      });
       await request(app.getHttpServer() as import('node:http').Server)
         .get('/uploads/community/post-1-1.png')
         .expect(404);

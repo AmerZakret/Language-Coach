@@ -365,7 +365,7 @@ test.each([
     expect(await objectRows()).toHaveLength(0);
   },
 );
-test('create/replay/read/delete/replay retain immutable versions and exactly one completion receipt', async () => {
+test('create/read/metadata-delete replay retains versions and never completes an object deletion', async () => {
   const operation = randomUUID(),
     post = (await create(operation)) as CommunityPost;
   expect(((await create(operation)) as CommunityPost)._id.toString()).toBe(
@@ -377,7 +377,7 @@ test('create/replay/read/delete/replay retain immutable versions and exactly one
     deletion = randomUUID();
   await run(() => service.delete(String(post._id), owner, deletion, 0));
   await run(() => service.delete(String(post._id), owner, deletion, 0));
-  expect((await objectRows())[0].status).toBe('DELETED');
+  expect((await objectRows())[0].status).toBe('DELETE_PENDING');
   expect(await pending()).toBe(0);
   await expect(images.readShared(post.imageUrl!)).rejects.toMatchObject({
     status: 404,
@@ -391,7 +391,7 @@ test('create/replay/read/delete/replay retain immutable versions and exactly one
         )
       ).rows[0].count,
     ),
-  ).toBe(1);
+  ).toBe(0);
 });
 test('cross-owner deletion is refused before an intent or object mutation', async () => {
   const p = (await create()) as CommunityPost;
@@ -422,53 +422,31 @@ test('an aborted metadata delete does not poison a later owner-authorized operat
   expect((await objectRows())[0].status).toBe('DELETE_PENDING');
   await run(() => service.delete(String(p._id), owner, randomUUID(), 0));
   expect(await posts.countDocuments()).toBe(0);
-  expect((await objectRows())[0].status).toBe('DELETED');
+  expect((await objectRows())[0].status).toBe('DELETE_PENDING');
   expect(await pending()).toBe(0);
 });
 
-test('concurrent deletion retries claim one dispatch and leave no orphaned permit', async () => {
+test('concurrent deletion retries are denied before dispatch and preserve the established journal', async () => {
   const p = (await create()) as CommunityPost;
-  const paused = jest.spyOn(shared, 'remove').mockResolvedValueOnce(undefined);
   await run(() => service.delete(String(p._id), owner, randomUUID(), 0));
-  paused.mockRestore();
-  let entered!: () => void, release!: () => void;
-  const dispatched = new Promise<void>((r) => {
-    entered = r;
-  });
-  const hold = new Promise<void>((r) => {
-    release = r;
-  });
-  const remote = adapter.delete.bind(adapter) as S3ObjectStorage['delete'];
-  const deletes = jest
-    .spyOn(adapter, 'delete')
-    .mockImplementation(async (key) => {
-      entered();
-      await hold;
-      await remote(key);
-    });
-  const first = run(() => shared.remove(p.imageUrl!));
-  await dispatched;
-  try {
-    await run(() =>
+  const before = await objectRows(),
+    dispatch = jest.spyOn(adapter, 'delete');
+  const results = await Promise.allSettled([
+    run(() => shared.remove(p.imageUrl!)),
+    run(() =>
       new SharedCommunityStorage(config, timeline, mongo).remove(p.imageUrl!),
-    );
-  } finally {
-    release();
-  }
-  await first;
-  expect(deletes).toHaveBeenCalledTimes(1);
-  expect((await objectRows())[0].status).toBe('DELETED');
-  expect(await pending()).toBe(0);
-  expect(
-    Number(
-      (
-        await admin.query<{ count: string }>(
-          "SELECT count(*) FROM timeline_authority.object_events WHERE event='DELETED'",
-        )
-      ).rows[0].count,
     ),
-  ).toBe(1);
+  ]);
+  expect(results.every((r) => r.status === 'rejected')).toBe(true);
+  expect(dispatch).not.toHaveBeenCalled();
+  expect(await objectRows()).toEqual(before);
+  expect(before[0].status).toBe('DELETE_PENDING');
+  expect(await pending()).toBe(0);
+  expect(await adapter.read(before[0].object_key, version(before[0]))).toEqual(
+    png,
+  );
 });
+
 test('Mongo transaction failure after upload preserves an audited unreferenced object for review', async () => {
   jest
     .spyOn(posts.prototype, 'save')
@@ -561,31 +539,35 @@ test('Mongo and independent authority timeline mismatch rejects before object di
   expect(await objectRows()).toHaveLength(0);
 });
 
-test('object outage after committed intent preserves durable pending state and a fresh client completes it', async () => {
+test('object outage and fresh-client retries retain pending evidence without dispatch', async () => {
   const p = (await create()) as CommunityPost;
   jest
     .spyOn(adapter, 'checkAvailability')
     .mockRejectedValue(new ObjectRequestError());
   await run(() => service.delete(String(p._id), owner, randomUUID(), 0));
-  const row = (await objectRows())[0];
-  expect(row.status).toBe('DELETE_PENDING');
-  expect(row.delete_operation).toBeTruthy();
-  expect(await posts.countDocuments()).toBe(0);
-  expect(await pending()).toBe(0);
-  await run(() =>
-    new SharedCommunityStorage(config, timeline, mongo).remove(p.imageUrl!),
-  );
-  expect((await objectRows())[0].status).toBe('DELETED');
+  const before = await objectRows();
+  expect(before[0].status).toBe('DELETE_PENDING');
+  await expect(
+    run(() =>
+      new SharedCommunityStorage(config, timeline, mongo).remove(p.imageUrl!),
+    ),
+  ).rejects.toMatchObject({ response: { code: 'MEDIA_DELETION_DISABLED' } });
+  expect(await objectRows()).toEqual(before);
   expect(await pending()).toBe(0);
 });
 
-test('an already absent owned object deletes idempotently while retained version remains recoverable', async () => {
+test('direct adapter deletion and repeated facade requests retain the original version', async () => {
   const p = (await create()) as CommunityPost,
     row = (await objectRows())[0];
-  await adapter.delete(row.object_key);
+  await expect(adapter.delete(row.object_key)).rejects.toMatchObject({
+    response: { code: 'MEDIA_DELETION_DISABLED' },
+  });
   await run(() => service.delete(String(p._id), owner, randomUUID(), 0));
-  await run(() => shared.remove(p.imageUrl!));
-  expect((await objectRows())[0].status).toBe('DELETED');
+  for (let n = 0; n < 2; n++)
+    await expect(run(() => shared.remove(p.imageUrl!))).rejects.toMatchObject({
+      response: { code: 'MEDIA_DELETION_DISABLED' },
+    });
+  expect((await objectRows())[0].status).toBe('DELETE_PENDING');
   expect(await adapter.read(row.object_key, version(row))).toEqual(png);
   expect(await pending()).toBe(0);
 });
@@ -600,7 +582,7 @@ test('concurrent creators and a create/delete race use unique immutable keys wit
   const rows = await objectRows();
   expect(new Set(rows.map((r) => r.object_key)).size).toBe(3);
   expect(await posts.countDocuments()).toBe(2);
-  expect(rows.filter((r) => r.status === 'DELETED')).toHaveLength(1);
+  expect(rows.filter((r) => r.status === 'DELETE_PENDING')).toHaveLength(1);
   for (const p of [b, c as CommunityPost])
     expect((await images.readShared(p.imageUrl!)).buffer).toEqual(png);
   await expect(images.readShared(a.imageUrl!)).rejects.toMatchObject({
@@ -701,36 +683,35 @@ test('authority unavailable during deletion keeps the object reference and rejec
   expect(await posts.countDocuments()).toBe(1);
   expect((await objectRows())[0].status).toBe('LINKED');
 });
-test('crash boundary after Mongo commit leaves a durable deletion intent that a fresh process can retry idempotently', async () => {
-  const p = (await create()) as CommunityPost,
-    remove = jest
-      .spyOn(shared, 'remove')
-      .mockRejectedValue(new Error('synthetic-process-stop'));
+test('restart after Mongo commit retains the same pending intent and repeated requests cannot dispatch', async () => {
+  const p = (await create()) as CommunityPost;
   await run(() => service.delete(String(p._id), owner, randomUUID(), 0));
+  const before = await objectRows(),
+    restarted = new SharedCommunityStorage(config, timeline, mongo);
+  for (let n = 0; n < 2; n++)
+    await expect(
+      run(() => restarted.remove(p.imageUrl!)),
+    ).rejects.toMatchObject({ response: { code: 'MEDIA_DELETION_DISABLED' } });
+  expect(await objectRows()).toEqual(before);
+  expect(before[0].status).toBe('DELETE_PENDING');
   expect(await posts.countDocuments()).toBe(0);
-  expect((await objectRows())[0].status).toBe('DELETE_PENDING');
-  remove.mockRestore();
-  const restarted = new SharedCommunityStorage(config, timeline, mongo);
-  await run(() => restarted.remove(p.imageUrl!));
-  await run(() => restarted.remove(p.imageUrl!));
-  expect((await objectRows())[0].status).toBe('DELETED');
   expect(await pending()).toBe(0);
 });
-test('lost deletion acknowledgement retains intent/permit and the original version; no expiry cleanup', async () => {
-  const p = (await create()) as CommunityPost,
-    del = adapter.delete.bind(adapter) as S3ObjectStorage['delete'];
-  jest.spyOn(adapter, 'delete').mockImplementation(async (key) => {
-    await del(key);
-    throw new ObjectRequestError(true);
-  });
+
+test('a would-be lost deletion acknowledgment is unreachable while the actuator is disabled', async () => {
+  const p = (await create()) as CommunityPost;
+  const dispatch = jest
+    .spyOn(adapter, 'delete')
+    .mockRejectedValue(new ObjectRequestError(true));
   await run(() => service.delete(String(p._id), owner, randomUUID(), 0));
   const row = (await objectRows())[0];
+  expect(dispatch).not.toHaveBeenCalled();
   expect(row.status).toBe('DELETE_PENDING');
-  expect(row.delete_effect).toBeTruthy();
-  expect(await pending()).toBe(1);
+  expect(row.delete_effect).toBeNull();
+  expect(await pending()).toBe(0);
   expect(await adapter.read(row.object_key, version(row))).toEqual(png);
-  await expect(close()).rejects.toThrow('UNSETTLED_FILE_EFFECTS');
 });
+
 test('wrong bucket/namespace identity and missing referenced object fail closed', async () => {
   await expect(
     new S3ObjectStorage({
@@ -746,15 +727,13 @@ test('wrong bucket/namespace identity and missing referenced object fail closed'
   ).rejects.toThrow();
   const p = (await create()) as CommunityPost,
     row = (await objectRows())[0];
-  await adminAdapter.request('DELETE', row.object_key, {
-    versionId: version(row),
-  });
-  await expect(images.readShared(p.imageUrl!)).rejects.toMatchObject({
-    status: 503,
-  });
+  await expect(
+    adminAdapter.request('DELETE', row.object_key, { versionId: version(row) }),
+  ).rejects.toMatchObject({ response: { code: 'MEDIA_DELETION_DISABLED' } });
+  expect((await images.readShared(p.imageUrl!)).buffer).toEqual(png);
   expect(await posts.countDocuments()).toBe(1);
 });
-test.each(['LINKED', 'DELETED'])(
+test.each(['LINKED', 'DELETE_PENDING'])(
   'B verifies a restored %s reference without replaying A deletion or absent-reference cleanup',
   async (initialState) => {
     const p = (await create()) as CommunityPost,
@@ -765,10 +744,10 @@ test.each(['LINKED', 'DELETED'])(
       DATA_WRITE_MODE: 'OPEN',
       TIMELINE_AUTHORITY_GENERATION: 1,
     });
-    if (initialState === 'DELETED')
+    if (initialState === 'DELETE_PENDING')
       await run(() => service.delete(String(p._id), owner, randomUUID(), 0));
     await close();
-    if (initialState === 'DELETED') await posts.create(p); // Synthetic restored metadata, while CLOSED.
+    if (initialState === 'DELETE_PENDING') await posts.create(p); // Synthetic restored metadata, while CLOSED.
     let control = await readTimelineControl(mongo, 2000);
     await coordinateAuthority(
       op,
@@ -856,10 +835,12 @@ test.each(['LINKED', 'DELETED'])(
     await run(() => images.cleanup(p.imageUrl, 'synthetic-stale-A'));
     expect(await adapter.read(row.object_key, version(row))).toEqual(png);
     await posts.deleteMany({});
-    await timeline.run(
-      { dataTimelineId: B, protocol: 2, legacyReceipts: false },
-      () => shared.remove(p.imageUrl!),
-    );
+    await expect(
+      timeline.run(
+        { dataTimelineId: B, protocol: 2, legacyReceipts: false },
+        () => shared.remove(p.imageUrl!),
+      ),
+    ).rejects.toMatchObject({ response: { code: 'MEDIA_DELETION_DISABLED' } });
     expect((await objectRows())[0].status).toBe('LINKED');
     expect(await adapter.read(row.object_key, version(row))).toEqual(png);
     await expect(images.readShared(p.imageUrl!)).rejects.toMatchObject({
