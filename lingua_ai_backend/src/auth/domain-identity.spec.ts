@@ -84,7 +84,7 @@ describe('Phase 5A JWT domain identity', () => {
       .useValue(
         new ConfigService({
           JWT_SECRET: randomBytes(32).toString('hex'),
-          GEMINI_API_KEY: 'test-only-key',
+          GEMINI_API_KEY: randomBytes(32).toString('hex'),
         }),
       )
       .overrideProvider(AiContextService)
@@ -152,7 +152,7 @@ describe('Phase 5A JWT domain identity', () => {
     existing = await users.create({
       name: 'Existing',
       email: 'existing@example.com',
-      passwordHash: 'fixture',
+      passwordHash: randomBytes(24).toString('hex'),
     });
     jest.spyOn(global, 'fetch').mockImplementation((_url, init) =>
       Promise.resolve({
@@ -443,6 +443,7 @@ describe('Phase 5A JWT domain identity', () => {
     expect(pronunciation.assess).not.toHaveBeenCalled();
   });
   it('auth and profile endpoints share a safe public identity for registered and guest users', async () => {
+    const password = randomBytes(24).toString('hex');
     const api = app.getHttpServer() as import('node:http').Server;
     const registered = (
       await request(api)
@@ -450,7 +451,7 @@ describe('Phase 5A JWT domain identity', () => {
         .send({
           name: 'Registered',
           email: 'new@example.com',
-          password: 'valid-password',
+          password,
         })
         .expect(201)
     ).body as AuthSession;
@@ -459,7 +460,7 @@ describe('Phase 5A JWT domain identity', () => {
         .post('/auth/login')
         .send({
           email: 'new@example.com',
-          password: 'valid-password',
+          password,
         })
         .expect(201)
     ).body as AuthSession;
@@ -653,7 +654,7 @@ describe('Phase 5A JWT domain identity', () => {
       Array.from({ length: 60 }, (_, index) => ({
         userId: id,
         targetLanguage: 'en',
-        role: 'user',
+        role: 'user' as const,
         message: String(index),
         createdAt: new Date(1700000000000 + index * 1000),
       })),

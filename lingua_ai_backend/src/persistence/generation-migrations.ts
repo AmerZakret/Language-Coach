@@ -138,6 +138,14 @@ export async function verifyGenerationSchema(
     )) !== m.manifest.catalogSha256
   )
     throw new ApplicationPgError('SCHEMA_MISMATCH');
+  await verifyGenerationHistory(c, s, cfg);
+}
+export async function verifyGenerationHistory(
+  c: ClientBase,
+  s: GenerationStore,
+  cfg: Config,
+) {
+  const m = loadGenerationMigration(s);
   if (s === 'application')
     await verifyResumeHistory(c, 'application', cfg as ApplicationPgConfig);
   else if (s === 'authority')

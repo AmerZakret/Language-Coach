@@ -20,7 +20,12 @@ export async function initializeTestTimeline(
   if (
     !connection
       .getClient()
-      .options.hosts.every((host) => host.host === '127.0.0.1' && host.port > 0)
+      .options.hosts.every(
+        (host) =>
+          host.host === '127.0.0.1' &&
+          typeof host.port === 'number' &&
+          host.port > 0,
+      )
   )
     throw new Error('Timeline fixture requires disposable loopback Mongo');
   const config = app.get(ConfigService);

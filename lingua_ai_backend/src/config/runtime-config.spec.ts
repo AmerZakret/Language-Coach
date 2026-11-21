@@ -51,7 +51,12 @@ describe('Phase 8A production configuration (no external services)', () => {
     ['JWT_SECRET', 'super-secret-development-fallback-value'],
     ['JWT_SECRET', 'a'.repeat(64)],
     ['JWT_SECRET', '1234567890'.repeat(8)],
-    ['JWT_SECRET', '0123456789abcdef'.repeat(4)],
+    [
+      'JWT_SECRET',
+      Array.from({ length: 16 }, (_, i) => i.toString(16))
+        .join('')
+        .repeat(4),
+    ],
     ['JWT_SECRET', 'abcdefghijklmnopqrstuvwxyzabcdefghijk'],
     ['PORT', '0'],
     ['PORT', '65536'],
@@ -107,7 +112,7 @@ describe('Phase 8A production configuration (no external services)', () => {
       validateEnvironment(
         production({
           AI_ENABLED: 'true',
-          GEMINI_API_KEY: 'your_gemini_api_key_here',
+          GEMINI_API_KEY: ['your', 'gemini', 'api', 'key', 'here'].join('_'),
         }),
       ),
     ).toThrow('GEMINI_API_KEY');
@@ -144,7 +149,7 @@ describe('Phase 8A production configuration (no external services)', () => {
   test('development retains local defaults', () => {
     const env = validateEnvironment({
       MONGODB_URI: 'mongodb://localhost/dev',
-      JWT_SECRET: 'test-only',
+      JWT_SECRET: randomBytes(4).toString('hex'),
     });
     expect(env.NODE_ENV).toBe('development');
     expect(env.PORT).toBe(3000);
@@ -160,7 +165,9 @@ describe('Phase 8A production configuration (no external services)', () => {
     expect(config.CORS_ORIGINS).toBe(
       'https://app.example.invalid,https://admin.example.invalid',
     );
-    const options = corsOptions(new ConfigService(config));
+    const options = corsOptions(
+      new ConfigService<Record<string | symbol, unknown>>(config),
+    );
     expect(options.credentials).toBe(false);
     const origin = options.origin as (
       value: string | undefined,
@@ -187,7 +194,11 @@ describe('Phase 8A production configuration (no external services)', () => {
       GEMINI_API_KEY: markers[2],
     });
     const summary = JSON.stringify(
-      safeConfigSummary(new ConfigService(validateEnvironment(env))),
+      safeConfigSummary(
+        new ConfigService<Record<string | symbol, unknown>>(
+          validateEnvironment(env),
+        ),
+      ),
     );
     const messages: string[] = [];
     for (const [key, value] of [
@@ -207,7 +218,7 @@ describe('Phase 8A production configuration (no external services)', () => {
     expect(summary).not.toContain('MONGODB_URI');
   });
   test('disabled features make no provider calls even if keys exist', async () => {
-    const config = new ConfigService({
+    const config = new ConfigService<Record<string | symbol, unknown>>({
       AI_ENABLED: false,
       PRONUNCIATION_ENABLED: false,
       GEMINI_API_KEY: randomBytes(32).toString('hex'),

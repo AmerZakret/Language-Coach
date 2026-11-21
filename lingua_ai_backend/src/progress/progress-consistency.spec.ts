@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import request from 'supertest';
 import { initializeTestTimeline } from '../../test/timeline-fixture';
 import { getModelToken, MongooseModule } from '@nestjs/mongoose';
@@ -47,7 +48,7 @@ describe('Completion and XP consistency (real disposable transactions)', () => {
     user = await users.create({
       name: 'A',
       email: 'a@example.com',
-      passwordHash: 'fixture',
+      passwordHash: randomBytes(24).toString('hex'),
     });
     await lessons.create(
       ['one', 'two', 'german'].map((id, i) => ({
@@ -126,7 +127,9 @@ describe('Completion and XP consistency (real disposable transactions)', () => {
       await service.getResetReceipt(id, 0, 'retained-reset'),
     ).toMatchObject({ expectedEpoch: 0, progressEpoch: 1 });
     expect((await users.findById(user._id))?.totalXp).toBe(80);
-    expect(await progress.countDocuments({ userId: user._id })).toBe(1);
+    expect(await progress.countDocuments({ userId: user._id.toString() })).toBe(
+      1,
+    );
     expect(
       (await resets.collection.indexes()).some(
         (index) => index.expireAfterSeconds !== undefined,
@@ -197,7 +200,7 @@ describe('Completion and XP consistency (real disposable transactions)', () => {
     const b = await users.create({
       name: 'B',
       email: 'b@example.com',
-      passwordHash: 'fixture',
+      passwordHash: randomBytes(24).toString('hex'),
     });
     await service.completeLesson(b._id.toString(), 'one', 20, 0);
     const saved = (await users.findById(user._id))!;
@@ -492,7 +495,7 @@ describe('Completion and XP consistency (real disposable transactions)', () => {
     const b = await users.create({
       name: 'B',
       email: 'b-reset@example.com',
-      passwordHash: 'fixture',
+      passwordHash: randomBytes(24).toString('hex'),
       isGuest: true,
     });
     expect(
@@ -631,7 +634,7 @@ describe('Completion and XP consistency (real disposable transactions)', () => {
     const b = await users.create({
       name: 'B',
       email: 'receipt-b@example.com',
-      passwordHash: 'fixture',
+      passwordHash: randomBytes(24).toString('hex'),
     });
     const fixture = await Test.createTestingModule({
       controllers: [ProgressController],

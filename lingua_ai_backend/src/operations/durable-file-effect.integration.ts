@@ -647,8 +647,10 @@ test('delayed post-delete compensation retains A across B activation and cannot 
         randomUUID(),
       ),
     );
-  const p = post as { _id: string; imageUrl: string; revision: number },
-    target = join(uploadRoot, 'community', p.imageUrl.split('/').pop()!);
+  const p = post;
+  if (typeof p.imageUrl !== 'string')
+    throw Error('Synthetic post image missing');
+  const target = join(uploadRoot, 'community', p.imageUrl.split('/').pop()!);
   const entered = latch(),
     release = latch(),
     cleanup = images.cleanup.bind(images) as typeof images.cleanup;

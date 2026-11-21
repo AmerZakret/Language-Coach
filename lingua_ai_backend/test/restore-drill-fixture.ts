@@ -70,7 +70,7 @@ export class RestoreDrill {
       const config = new ConfigService({
         NODE_ENV: 'test',
         JWT_SECRET: secret,
-        GEMINI_API_KEY: 'synthetic-only',
+        GEMINI_API_KEY: randomUUID(),
         AI_ENABLED: true,
         PRONUNCIATION_ENABLED: false,
         TRUST_PROXY: 'false',
@@ -131,7 +131,10 @@ export class RestoreDrill {
       !this.db
         .getClient()
         .options.hosts.every(
-          (host) => host.host === '127.0.0.1' && host.port > 0,
+          (host) =>
+            host.host === '127.0.0.1' &&
+            typeof host.port === 'number' &&
+            host.port > 0,
         )
     )
       throw new Error('Not the owned disposable Mongo');
@@ -172,7 +175,7 @@ export class RestoreDrill {
       .create({
         name: 'Synthetic',
         email: 'synthetic@example.invalid',
-        passwordHash: 'fixture',
+        passwordHash: randomUUID(),
         progressEpoch: 5,
       });
     this.owner = String(user._id);
@@ -220,7 +223,7 @@ export class RestoreDrill {
     method: 'post' | 'put' | 'patch' | 'delete',
     path: string,
     timeline: string | null = A,
-    key = randomUUID(),
+    key: string = randomUUID(),
     instance = 0,
     protocol = '2',
   ) {
@@ -232,14 +235,14 @@ export class RestoreDrill {
     if (timeline !== null) req = req.set('X-Data-Timeline', timeline);
     return req;
   }
-  send(timeline = A, key = randomUUID()) {
+  send(timeline = A, key: string = randomUUID()) {
     return this.call('post', '/ai-coach/chat', timeline, key).send({
       message: 'synthetic',
       language: 'en',
       targetLanguage: 'en',
     });
   }
-  clear(timeline = A, key = randomUUID()) {
+  clear(timeline = A, key: string = randomUUID()) {
     return this.call('delete', '/ai-coach/clear', timeline, key).query({
       targetLanguage: 'en',
     });

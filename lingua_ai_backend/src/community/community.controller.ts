@@ -54,12 +54,18 @@ export class CommunityController {
     @Query('page') page: string,
     @Query('limit') limit: string,
     @Query('language') language: string,
-    @Req() req: any,
+    @Req() req: { user: { id: string; name?: string } },
   ) {
     const pageNum = page === undefined ? 1 : Number(page);
     const limitNum = limit === undefined ? 10 : Number(limit);
-    if (!Number.isInteger(pageNum) || pageNum < 1 || pageNum > 10000 ||
-      !Number.isInteger(limitNum) || limitNum < 1 || limitNum > 50)
+    if (
+      !Number.isInteger(pageNum) ||
+      pageNum < 1 ||
+      pageNum > 10000 ||
+      !Number.isInteger(limitNum) ||
+      limitNum < 1 ||
+      limitNum > 50
+    )
       throw new BadRequestException('Invalid pagination.');
     const userId = req.user.id;
     return this.communityService.findAll(userId, pageNum, limitNum, language);
@@ -70,13 +76,13 @@ export class CommunityController {
   @UseInterceptors(FileInterceptor('image', communityMulterOptions))
   async createPost(
     @Body() dto: CreateCommunityPostDto,
-    @Req() req: any,
+    @Req() req: { user: { id: string; name?: string } },
     @Headers('x-idempotency-key') operationId?: string,
     @UploadedFile() file?: Express.Multer.File,
   ) {
     const userId = req.user.id;
     const userName = req.user.name || 'Guest User';
-    
+
     return this.communityService.create(
       userId,
       userName,
@@ -93,14 +99,15 @@ export class CommunityController {
   async updatePost(
     @Param('id') id: string,
     @Body() dto: UpdateCommunityPostDto,
-    @Req() req: any,
+    @Req() req: { user: { id: string; name?: string } },
     @Headers('x-idempotency-key') operationId?: string,
     @UploadedFile() file?: Express.Multer.File,
-  ) {
+  ): Promise<Record<string, unknown> & { learningLanguage: string }> {
     const userId = req.user.id;
-    
+
     // Parse removeImage as boolean
-    const removeImageVal = dto.removeImage === 'true' || dto.removeImage === true;
+    const removeImageVal =
+      dto.removeImage === 'true' || dto.removeImage === true;
 
     const post = await this.communityService.update(
       id,
@@ -111,19 +118,38 @@ export class CommunityController {
       operationId,
       dto.expectedRevision,
     );
-    return { ...post, learningLanguage: tryTargetLanguage(post.learningLanguage) ?? post.learningLanguage };
+    return {
+      ...post,
+      learningLanguage:
+        tryTargetLanguage(post.learningLanguage) ?? post.learningLanguage,
+    };
   }
 
   @Delete(':id')
   @AbusePolicy('community-write')
-  async deletePost(@Param('id') id: string, @Req() req: any, @Headers('x-idempotency-key') operationId: string, @Headers('x-resource-revision') revision: string) {
+  async deletePost(
+    @Param('id') id: string,
+    @Req() req: { user: { id: string; name?: string } },
+    @Headers('x-idempotency-key') operationId: string,
+    @Headers('x-resource-revision') revision: string,
+  ) {
     const userId = req.user.id;
-    return this.communityService.delete(id, userId, operationId, revision === undefined ? undefined : Number(revision));
+    return this.communityService.delete(
+      id,
+      userId,
+      operationId,
+      revision === undefined ? undefined : Number(revision),
+    );
   }
 
   @Post(':id/like')
   @AbusePolicy('reaction')
-  async setLike(@Param('id') id: string, @Req() req: any, @Body() dto: ReactionDto, @Headers('x-idempotency-key') operationId: string) {
+  async setLike(
+    @Param('id') id: string,
+    @Req() req: { user: { id: string; name?: string } },
+    @Body() dto: ReactionDto,
+    @Headers('x-idempotency-key') operationId: string,
+  ) {
     const userId = req.user.id;
     return this.communityService.setLike(id, userId, dto.liked, operationId);
   }

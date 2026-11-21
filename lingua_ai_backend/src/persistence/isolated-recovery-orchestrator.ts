@@ -9,6 +9,7 @@ import {
   IsolatedCoordinationError,
 } from './isolated-coordination-contract';
 import type { RecoveryDecision } from './resume-contract';
+import { IsolatedGenerationCoordinator } from './isolated-generation-coordinator';
 
 /** One bounded pass, no startup hook, lease expiry, new intent or ownership change. */
 export class IsolatedRecoveryOrchestrator {
@@ -17,10 +18,16 @@ export class IsolatedRecoveryOrchestrator {
     private readonly authority: IsolatedAuthority,
     private readonly application: ApplicationDatabase,
     confirmation?: 'synthetic-m4d-recovery-tests',
+    private readonly profile: 'm4d-recovery' | 'wp1-runtime' = 'm4d-recovery',
   ) {
     if (
       confirmation !== 'synthetic-m4d-recovery-tests' ||
-      !isIsolatedAuthority(authority) ||
+      !['m4d-recovery', 'wp1-runtime'].includes(profile) ||
+      !isIsolatedAuthority(
+        authority,
+        profile === 'wp1-runtime' ? profile : undefined,
+        profile === 'wp1-runtime' ? 'timeline_operator' : undefined,
+      ) ||
       application.config.role !== 'lc_app_operator'
     )
       throw new ApplicationPgError('DISABLED');
@@ -78,6 +85,39 @@ export class IsolatedRecoveryOrchestrator {
       const existing = await this.authority.recoveryOutcome(deliveryId);
       if (existing && existing.outcome !== 'VERIFIED_COMMITTED')
         return { ...existing, intentId };
+      if (this.profile === 'wp1-runtime') {
+        // Reuse the witnessed exact-plan protocol, including both checkpoint
+        // boundaries. The delivery capability still fences every authority write.
+        let decision: RecoveryDecision;
+        let unknown = false;
+        try {
+          await new IsolatedGenerationCoordinator(
+            scoped,
+            this.application,
+            'synthetic-m4e-generation-tests',
+            'wp1-runtime',
+          ).control(plan);
+          decision = {
+            outcome: 'VERIFIED_COMMITTED',
+            reason: 'MATCHING_DURABLE_EVIDENCE',
+          };
+        } catch (error) {
+          unknown = coordinationError(error).category === 'UNKNOWN_COMMIT';
+          decision = this.failure(error);
+        }
+        await this.authority.recoveryFinish(
+          token,
+          decision.outcome,
+          decision.outcome === 'VERIFIED_COMMITTED'
+            ? 'MATCHING_DURABLE_EVIDENCE'
+            : decision.outcome === 'INCONSISTENT_MANUAL_INTERVENTION'
+              ? 'EVIDENCE_CONFLICT'
+              : unknown
+                ? 'UNKNOWN_COMMIT'
+                : 'RETRY_REQUIRED',
+        );
+        return { ...decision, intentId };
+      }
       const c =
         plan.kind === 'CLOSE'
           ? new IsolatedCloseCoordinator(

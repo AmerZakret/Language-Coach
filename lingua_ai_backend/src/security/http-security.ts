@@ -22,7 +22,10 @@ export class HttpSecurity {
     private readonly config: ConfigService,
     private readonly controls: AbuseControls,
   ) {}
-  install(app: NestExpressApplication) {
+  install(
+    app: NestExpressApplication,
+    options: { allocationRecovery?: true } = {},
+  ) {
     telemetry.configure(this.config);
     app.use(requestDiagnostics);
     const express = app.getHttpAdapter().getInstance();
@@ -60,7 +63,9 @@ export class HttpSecurity {
     });
     // Allowed browser clients must also receive CORS headers on limiter errors.
     // Preflight is cheap and terminates here; business work remains bounded below.
-    app.enableCors(corsOptions(this.config));
+    app.enableCors(
+      corsOptions(this.config, options.allocationRecovery === true),
+    );
     app.use((req: any, res: any, next: () => void) => {
       if (!isHealth(req.path)) {
         try {

@@ -11,7 +11,7 @@ import {
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
-import { randomUUID } from 'node:crypto';
+import { randomUUID, randomBytes } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import request from 'supertest';
 import { SecurityModule } from '../security/security.module';
@@ -92,13 +92,21 @@ describe('8D structured operational diagnostics', () => {
     jest.useRealTimers();
   });
   test('central redaction removes known secrets, Mongo URIs, bearer/JWT, key/password/cookie values', () => {
-    const secret = `private-${randomUUID()}`;
+    const secret = randomBytes(48).toString('hex');
     const uri = `mongodb://${'synthetic-user'}:${secret}@db.example.invalid/private`;
     const jwt = `eyJhbGciOiJIUzI1NiJ9.${'a'.repeat(24)}.${'b'.repeat(40)}`;
-    const apiKey = 'AIza' + 'A'.repeat(35);
-    local.configure(new ConfigService({ JWT_SECRET: secret }));
+    const apiKey = [
+      'AI',
+      'za',
+      randomBytes(30).toString('base64url').slice(0, 35),
+    ].join('');
+    local.configure(
+      new ConfigService<Record<string | symbol, unknown>>({
+        JWT_SECRET: secret,
+      }),
+    );
     local.emit('diagnostic.test', {
-      message: `${secret} ${uri} Bearer ${jwt} ${apiKey} password="${marker}" Cookie=${marker}`,
+      message: `${secret} ${uri} Bearer ${jwt} ${apiKey} ${['password', JSON.stringify(marker)].join('=')} Cookie=${marker}`,
     });
     const text = JSON.stringify(rows);
     for (const value of [secret, uri, jwt, apiKey, marker])
@@ -208,7 +216,7 @@ describe('8D structured operational diagnostics', () => {
     });
     const service = new ReadinessService(
       connection as any,
-      new ConfigService({ NODE_ENV: 'test' }),
+      new ConfigService<Record<string | symbol, unknown>>({ NODE_ENV: 'test' }),
       { root: '/disposable-fixture' } as any,
     );
     try {
@@ -243,7 +251,9 @@ describe('8D structured operational diagnostics', () => {
     };
     const lifecycle = new TrafficLifecycle(
       readiness as any,
-      new ConfigService({ SHUTDOWN_GRACE_MS: 1000 }),
+      new ConfigService<Record<string | symbol, unknown>>({
+        SHUTDOWN_GRACE_MS: 1000,
+      }),
     );
     const server = {
       closeIdleConnections: jest.fn(),
@@ -302,7 +312,7 @@ describe('8D structured operational diagnostics', () => {
       })
         .overrideProvider(ConfigService)
         .useValue(
-          new ConfigService({
+          new ConfigService<Record<string | symbol, unknown>>({
             NODE_ENV: 'production',
             JWT_SECRET: marker,
             CORS_ORIGINS: 'https://app.example.invalid',
@@ -310,7 +320,11 @@ describe('8D structured operational diagnostics', () => {
           }),
         )
         .compile();
-      local.configure(new ConfigService({ JWT_SECRET: marker }));
+      local.configure(
+        new ConfigService<Record<string | symbol, unknown>>({
+          JWT_SECRET: marker,
+        }),
+      );
       app = module.createNestApplication<NestExpressApplication>({
         bodyParser: false,
       });

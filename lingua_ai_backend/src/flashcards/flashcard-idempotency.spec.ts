@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { MutationTimeline } from '../operations/mutation-timeline';
 import { initializeTestTimeline } from '../../test/timeline-fixture';
 import {
@@ -133,12 +134,20 @@ describe('Queued flashcard idempotency', () => {
       app.get<Model<Lesson>>(getModelToken(Lesson.name)).deleteMany({}),
     ]);
     [a, b] = await users.create([
-      { name: 'A', email: 'a@example.com', passwordHash: 'fixture' },
-      { name: 'B', email: 'b@example.com', passwordHash: 'fixture' },
+      {
+        name: 'A',
+        email: 'a@example.com',
+        passwordHash: randomBytes(24).toString('hex'),
+      },
+      {
+        name: 'B',
+        email: 'b@example.com',
+        passwordHash: randomBytes(24).toString('hex'),
+      },
     ]);
     [cardA, cardB] = await cards.create([
-      { ...body, userId: a._id, history: [] },
-      { ...body, userId: b._id, history: [] },
+      { ...body, userId: a._id.toString(), history: [] },
+      { ...body, userId: b._id.toString(), history: [] },
     ]);
   });
 
@@ -236,18 +245,18 @@ describe('Queued flashcard idempotency', () => {
   });
 
   it('create retry avoids a second logical card and AI regeneration', async () => {
-    await cards.deleteMany({ userId: a._id });
+    await cards.deleteMany({ userId: a._id.toString() });
     const first = await create().expect(201);
     const duplicate = await create().expect(201);
     expect((duplicate.body as { _id: string })._id).toBe(
       (first.body as { _id: string })._id,
     );
-    expect(await cards.countDocuments({ userId: a._id })).toBe(1);
+    expect(await cards.countDocuments({ userId: a._id.toString() })).toBe(1);
     expect(ai.generateContext).toHaveBeenCalledTimes(1);
   });
 
   it('concurrent duplicate creates claim the key before AI/business effects', async () => {
-    await cards.deleteMany({ userId: a._id });
+    await cards.deleteMany({ userId: a._id.toString() });
     const replies = await Promise.all(
       Array.from({ length: 4 }, () => create()),
     );
@@ -256,11 +265,11 @@ describe('Queued flashcard idempotency', () => {
       new Set(replies.map((r) => (r.body as { _id: string })._id)).size,
     ).toBe(1);
     expect(ai.generateContext).toHaveBeenCalledTimes(1);
-    expect(await cards.countDocuments({ userId: a._id })).toBe(1);
+    expect(await cards.countDocuments({ userId: a._id.toString() })).toBe(1);
   });
 
   it('aborts a saved create when final receipt reference persistence fails', async () => {
-    await cards.deleteMany({ userId: a._id });
+    await cards.deleteMany({ userId: a._id.toString() });
     jest.spyOn(operations, 'updateOne').mockImplementationOnce(
       () =>
         ({
@@ -269,10 +278,10 @@ describe('Queued flashcard idempotency', () => {
         }) as unknown as ReturnType<typeof operations.updateOne>,
     );
     await create().expect(500);
-    expect(await cards.countDocuments({ userId: a._id })).toBe(0);
+    expect(await cards.countDocuments({ userId: a._id.toString() })).toBe(0);
     expect(await operations.countDocuments()).toBe(0);
     await create().expect(201);
-    expect(await cards.countDocuments({ userId: a._id })).toBe(1);
+    expect(await cards.countDocuments({ userId: a._id.toString() })).toBe(1);
   });
 
   it('same word with a new operation still updates details legitimately', async () => {
@@ -280,7 +289,7 @@ describe('Queued flashcard idempotency', () => {
     await create('create-2', { ...body, note: 'new note' }).expect(201);
     const oldRetry = await create().expect(201);
     expect((oldRetry.body as { note: string }).note).toBe('new note');
-    expect(await cards.countDocuments({ userId: a._id })).toBe(1);
+    expect(await cards.countDocuments({ userId: a._id.toString() })).toBe(1);
     expect(ai.generateContext).toHaveBeenCalledTimes(2);
   });
 
@@ -297,7 +306,7 @@ describe('Queued flashcard idempotency', () => {
     expect(((await create().expect(201)).body as { _id: string })._id).toBe(
       (created.body as { _id: string })._id,
     );
-    expect(await cards.countDocuments({ userId: a._id })).toBe(0);
+    expect(await cards.countDocuments({ userId: a._id.toString() })).toBe(0);
     expect(ai.generateContext).toHaveBeenCalledTimes(1);
   });
 
@@ -365,8 +374,9 @@ describe('Queued flashcard idempotency', () => {
 
   it('enforces a durable owner/type/key unique index without TTL expiration', async () => {
     await review().expect(200);
-    const receipt = (await operations.findOne())!.toObject();
-    delete receipt._id;
+    const { _id: originalReceiptId, ...receipt } =
+      (await operations.findOne())!.toObject();
+    expect(originalReceiptId).toBeDefined();
     await expect(operations.create(receipt)).rejects.toMatchObject({
       code: 11000,
     });
@@ -415,7 +425,7 @@ describe('Queued flashcard idempotency', () => {
     expect(((await create().expect(201)).body as { _id: string })._id).toBe(
       (created.body as { _id: string })._id,
     );
-    expect(await cards.countDocuments({ userId: a._id })).toBe(0);
+    expect(await cards.countDocuments({ userId: a._id.toString() })).toBe(0);
     expect(ai.generateContext).toHaveBeenCalledTimes(1);
     expect(await operations.countDocuments()).toBe(1);
   });

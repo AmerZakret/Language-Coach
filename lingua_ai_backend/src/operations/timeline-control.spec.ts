@@ -104,7 +104,7 @@ describe('10A control plane (disposable replica set only)', () => {
     root = await mkdtemp(join(tmpdir(), 'timeline-10a-'));
     draining = false;
     infrastructureReady = true;
-    config = new ConfigService({
+    config = new ConfigService<Record<string | symbol, unknown>>({
       DATA_TIMELINE_ID: A,
       DATA_WRITE_MODE: 'OPEN',
       CLIENT_PROTOCOL_POLICY: 'ENFORCE_MUTATIONS',
@@ -350,7 +350,7 @@ describe('10A control plane (disposable replica set only)', () => {
     );
     const future = new TimelineWriteGate(
       connection,
-      new ConfigService({
+      new ConfigService<Record<string | symbol, unknown>>({
         DATA_TIMELINE_ID: B,
         DATA_WRITE_MODE: 'OPEN',
         CLIENT_PROTOCOL_POLICY: 'ENFORCE_MUTATIONS',
@@ -394,7 +394,7 @@ describe('10A control plane (disposable replica set only)', () => {
     for (let i = 0; i < 3; i++) {
       const instance = new TimelineWriteGate(
         connection,
-        new ConfigService({
+        new ConfigService<Record<string | symbol, unknown>>({
           DATA_TIMELINE_ID: A,
           DATA_WRITE_MODE: 'OPEN',
           CLIENT_PROTOCOL_POLICY: 'ENFORCE_MUTATIONS',
@@ -805,7 +805,7 @@ describe('10A explicit bounded production configuration', () => {
     const local = {
       NODE_ENV: 'test',
       MONGODB_URI: 'mongodb://localhost/disposable',
-      JWT_SECRET: 'test-only',
+      JWT_SECRET: randomUUID(),
     };
     expect(validateEnvironment(local)).toMatchObject({
       DATA_TIMELINE_ID: '',

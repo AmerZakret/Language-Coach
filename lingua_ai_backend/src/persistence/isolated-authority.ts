@@ -32,7 +32,13 @@ import {
   type CoordinationIntent,
   type CoordinationSnapshot,
 } from './isolated-coordination-contract';
-const authorities = new WeakSet<IsolatedAuthority>();
+const authorities = new WeakMap<
+  IsolatedAuthority,
+  Readonly<{
+    profile: CoordinationProfile;
+    role: IsolatedAuthorityConfig['role'];
+  }>
+>();
 export interface RecoveryDelivery {
   readonly intentId: string;
   readonly deliveryId: string;
@@ -41,8 +47,14 @@ export interface RecoveryDelivery {
   readonly requestSha256: string;
 }
 const deliveries = new WeakMap<RecoveryDelivery, IsolatedAuthorityConfig>();
-export const isIsolatedAuthority = (value: IsolatedAuthority) =>
+export const isIsolatedAuthority = (
+  value: IsolatedAuthority,
+  profile?: CoordinationProfile,
+  role?: IsolatedAuthorityConfig['role'],
+) =>
   authorities.has(value) &&
+  (profile === undefined || authorities.get(value)?.profile === profile) &&
+  (role === undefined || authorities.get(value)?.role === role) &&
   Object.getPrototypeOf(value) === IsolatedAuthority.prototype;
 
 /** Real synthetic DB only. No injected snapshot/mutation callbacks, cached OPEN,
@@ -64,11 +76,17 @@ export class IsolatedAuthority {
     this.config = checkedIsolatedAuthorityConfig(config);
     checkedCoordinationProfile(profile);
     if (
-      profile === 'm4e-generation' &&
+      ['m4e-generation', 'wp1-runtime'].includes(profile) &&
       (!highWater || !isIsolatedHighWater(highWater))
     )
       throw new ApplicationPgError('DISABLED');
-    authorities.add(this);
+    if (
+      profile === 'wp1-runtime' &&
+      this.config.role === 'timeline_reader' &&
+      !isIsolatedHighWater(highWater!, 'timeline_reader')
+    )
+      throw new ApplicationPgError('DISABLED');
+    authorities.set(this, Object.freeze({ profile, role: this.config.role }));
   }
   private async connection<T>(
     work: (client: Client, commit: () => void) => Promise<T>,
@@ -204,7 +222,7 @@ export class IsolatedAuthority {
   }
   async snapshot(): Promise<Readonly<CoordinationSnapshot>> {
     const observed = await this.checkpointObservation();
-    if (this.profile === 'm4e-generation')
+    if (['m4e-generation', 'wp1-runtime'].includes(this.profile))
       await this.highWater!.assertObservation(observed);
     const { authorityDatabase, ...s } = observed;
     void authorityDatabase;
@@ -212,7 +230,7 @@ export class IsolatedAuthority {
   }
   async reconcileHighWater() {
     if (
-      this.profile !== 'm4e-generation' ||
+      !['m4e-generation', 'wp1-runtime'].includes(this.profile) ||
       this.config.role !== 'timeline_operator'
     )
       throw new ApplicationPgError('DISABLED');
@@ -249,7 +267,11 @@ export class IsolatedAuthority {
         await client.query(
           "SELECT set_config('lock_timeout','500ms',true),set_config('statement_timeout','1s',true),set_config('transaction_timeout','3s',true),set_config('synchronous_commit','on',true)",
         );
-        const result = ['m4d-recovery', 'm4e-generation'].includes(this.profile)
+        const result = [
+          'm4d-recovery',
+          'm4e-generation',
+          'wp1-runtime',
+        ].includes(this.profile)
           ? await client.query<{ result: CoordinationIntent }>(
               'SELECT timeline_authority.m4d_progress($1::jsonb,$2::text,$3::int,$4::jsonb,$5::jsonb) AS result',
               [
@@ -434,7 +456,9 @@ export class IsolatedAuthority {
         await client.query(
           "SELECT set_config('lock_timeout','500ms',true),set_config('transaction_timeout','3s',true),set_config('synchronous_commit','on',true)",
         );
-        const sql = ['m4d-recovery', 'm4e-generation'].includes(this.profile)
+        const sql = ['m4d-recovery', 'm4e-generation', 'wp1-runtime'].includes(
+          this.profile,
+        )
           ? 'SELECT timeline_authority.m4d_progress($1::jsonb,$2::text,$3::int,$4::jsonb,$5::jsonb) AS result'
           : operation === 'begin'
             ? 'SELECT timeline_authority.begin_resume($1::jsonb) AS result'
@@ -443,7 +467,9 @@ export class IsolatedAuthority {
               : 'SELECT timeline_authority.record_resume_step($1::jsonb,$2::int,$3::jsonb) AS result';
         const { rows } = await client.query<{ result: ResumeIntent }>(
           sql,
-          ['m4d-recovery', 'm4e-generation'].includes(this.profile)
+          ['m4d-recovery', 'm4e-generation', 'wp1-runtime'].includes(
+            this.profile,
+          )
             ? [
                 JSON.stringify(plan),
                 operation,
@@ -468,7 +494,9 @@ export class IsolatedAuthority {
   }
   private requireRecovery() {
     if (
-      !['m4d-recovery', 'm4e-generation'].includes(this.profile) ||
+      !['m4d-recovery', 'm4e-generation', 'wp1-runtime'].includes(
+        this.profile,
+      ) ||
       this.config.role !== 'timeline_operator'
     )
       throw new ApplicationPgError('DISABLED');
@@ -629,7 +657,7 @@ export class IsolatedAuthority {
   }
   private requireGeneration() {
     this.requireRecovery();
-    if (this.profile !== 'm4e-generation')
+    if (!['m4e-generation', 'wp1-runtime'].includes(this.profile))
       throw new ApplicationPgError('DISABLED');
   }
   private sealIntent(v: SealIntent, p: SealPlan) {

@@ -1,5 +1,6 @@
 // Inactive synthetic composition. No request can supply SQL, a callback or Tx.
 import { JwtService } from '@nestjs/jwt';
+import { inactiveJwtScope } from './inactive-runtime-contract';
 import { ExtractJwt } from 'passport-jwt';
 import { UnauthorizedException } from '@nestjs/common';
 import { isDeepStrictEqual } from 'node:util';
@@ -132,6 +133,9 @@ export function createIsolatedReadAdapters(
       const p = await jwt.verifyAsync<{ sub: unknown }>(token, {
         algorithms: ['HS256'],
         ignoreExpiration: false,
+        ...(profile === 'wp1-runtime'
+          ? inactiveJwtScope(database.config.identity!)
+          : {}),
       });
       if (typeof p.sub !== 'string' || !/^[a-f0-9]{24}$/i.test(p.sub))
         return unauthorized();

@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { createConnection, Types, type Connection, type Model } from 'mongoose';
@@ -83,7 +84,7 @@ describe('synthetic Mongo Users/Lessons source contract oracle', () => {
   it('records hydrated user profiles, absence/null, ID casting and opaque hashes', async () => {
     const common = {
       name: 'Synthetic Profile',
-      passwordHash: 'synthetic-b1-opaque-hash',
+      passwordHash: randomBytes(24).toString('hex'),
       isGuest: false,
       level: 'Advanced',
       totalXp: 200,
@@ -107,7 +108,7 @@ describe('synthetic Mongo Users/Lessons source contract oracle', () => {
         _id: new Types.ObjectId(id(2)),
         name: 'Synthetic Missing',
         email: 'missing@example.invalid',
-        passwordHash: 'synthetic-b1-missing',
+        passwordHash: randomBytes(24).toString('hex'),
       },
       {
         ...common,
@@ -130,7 +131,7 @@ describe('synthetic Mongo Users/Lessons source contract oracle', () => {
         _id: new Types.ObjectId(id(4)),
         email: 'guest@guest.lingua.local',
         isGuest: true,
-        passwordHash: '!guest-no-password!',
+        passwordHash: randomBytes(24).toString('hex'),
       },
       {
         ...common,
@@ -138,7 +139,7 @@ describe('synthetic Mongo Users/Lessons source contract oracle', () => {
         email: "x' OR 1=1--@example.invalid",
         name: 'Synthetic \\ NUL\0 😀',
         targetLanguage: 'old-unknown-language',
-        passwordHash: 'synthetic-b1-\\\0opaque',
+        passwordHash: randomBytes(24).toString('hex') + '\\\0opaque',
       },
       {
         ...common,
@@ -333,7 +334,7 @@ describe('synthetic Mongo Users/Lessons source contract oracle', () => {
       new users({
         name: '',
         email: 'synthetic-invalid@example.invalid',
-        passwordHash: 'synthetic-invalid',
+        passwordHash: randomBytes(24).toString('hex'),
       }).validate(),
     ).rejects.toMatchObject({ name: 'ValidationError' });
     await expect(
@@ -387,7 +388,7 @@ describe('synthetic Mongo Users/Lessons source contract oracle', () => {
         _id: new Types.ObjectId(id(20 + index)),
         name: 'Synthetic Legacy',
         email: `legacy-r1-${index}@example.invalid`,
-        passwordHash: 'synthetic-r1-legacy',
+        passwordHash: randomBytes(24).toString('hex'),
       };
       await users.collection.insertOne(raw);
       const result = await service.updateProfile(
@@ -432,19 +433,20 @@ describe('synthetic Mongo Users/Lessons source contract oracle', () => {
       [HTTP_OWNER, 'http-owner@example.invalid'],
       [HTTP_OTHER, 'http-other@example.invalid'],
     ]) {
-      await users.create({
+      const fixtureUser = {
         _id: new Types.ObjectId(_id),
         name: 'Synthetic HTTP',
         email,
         passwordHash,
         createdAt: stamp,
         updatedAt: stamp,
-      });
+      };
+      await users.create(fixtureUser);
       corpus.httpUsers.push(
         json(await users.collection.findOne({ _id: new Types.ObjectId(_id) })),
       );
     }
-    await lessons.create({
+    const fixtureLesson = {
       _id: new Types.ObjectId('333333333333333333333333'),
       id: 'r1_http',
       targetLanguage: 'es',
@@ -459,7 +461,8 @@ describe('synthetic Mongo Users/Lessons source contract oracle', () => {
       questions: [],
       createdAt: stamp,
       updatedAt: stamp,
-    });
+    };
+    await lessons.create(fixtureLesson);
     corpus.httpLessons.push(
       json(
         await lessons.collection.findOne({

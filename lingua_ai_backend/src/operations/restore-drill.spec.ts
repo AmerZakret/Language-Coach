@@ -71,7 +71,7 @@ describe('10E physical disposable snapshot/restore drill', () => {
     })
       .png()
       .toBuffer();
-  async function postImage(key = randomUUID()) {
+  async function postImage(key: string = randomUUID()) {
     return drill
       .call('post', '/community/posts', A, key)
       .field('learningLanguage', 'en')

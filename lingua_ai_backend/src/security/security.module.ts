@@ -1,6 +1,6 @@
 import { ClientProtocolGuard } from '../compatibility/client-protocol.guard';
 import { CompatibilityController } from '../compatibility/compatibility.controller';
-import { Global, Module } from '@nestjs/common';
+import { Global, Module, type DynamicModule } from '@nestjs/common';
 import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { AbuseControls } from './abuse-controls';
 import { ProviderBudget } from './provider-budget';
@@ -25,4 +25,12 @@ import { SafeExceptionFilter } from './safe-exception.filter';
   ],
   exports: [AbuseControls, ProviderBudget, HttpSecurity],
 })
-export class SecurityModule {}
+export class SecurityModule {
+  /** Explicit owner for isolated construction, including failed Nest creation. */
+  static withControls(controls: AbuseControls): DynamicModule {
+    return {
+      module: SecurityModule,
+      providers: [{ provide: AbuseControls, useValue: controls }],
+    };
+  }
+}

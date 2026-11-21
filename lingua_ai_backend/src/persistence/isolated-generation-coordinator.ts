@@ -15,7 +15,10 @@ import {
   type ResumePlan,
   type RecoveryDecision,
 } from './resume-contract';
-import { verifyGenerationSchema } from './generation-migrations';
+import {
+  verifySelectedCoordinationSchema,
+  type CoordinationProfile,
+} from './resume-migrations';
 import { IsolatedCloseCoordinator } from './isolated-close-coordinator';
 import { IsolatedResumeCoordinator } from './isolated-resume-coordinator';
 /** Exact-plan synthetic coordinator. No INSTALL/import/adoption/lease takeover. */
@@ -24,10 +27,19 @@ export class IsolatedGenerationCoordinator {
     private readonly authority: IsolatedAuthority,
     private readonly application: ApplicationDatabase,
     confirmation?: 'synthetic-m4e-generation-tests',
+    private readonly profile: Extract<
+      CoordinationProfile,
+      'm4e-generation' | 'wp1-runtime'
+    > = 'm4e-generation',
   ) {
     if (
       confirmation !== 'synthetic-m4e-generation-tests' ||
-      !isIsolatedAuthority(authority) ||
+      !['m4e-generation', 'wp1-runtime'].includes(profile) ||
+      !isIsolatedAuthority(
+        authority,
+        profile === 'wp1-runtime' ? profile : undefined,
+        profile === 'wp1-runtime' ? 'timeline_operator' : undefined,
+      ) ||
       application.config.role !== 'lc_app_operator'
     )
       throw new ApplicationPgError('DISABLED');
@@ -36,7 +48,12 @@ export class IsolatedGenerationCoordinator {
     return this.application.withClient(async (c) => {
       let committing = false;
       try {
-        await verifyGenerationSchema(c, 'application', this.application.config);
+        await verifySelectedCoordinationSchema(
+          c,
+          'application',
+          this.application.config,
+          this.profile,
+        );
         await c.query(
           write ? 'BEGIN' : 'BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY',
         );
@@ -253,13 +270,13 @@ export class IsolatedGenerationCoordinator {
             this.authority,
             this.application,
             'synthetic-m4c-resume-tests',
-            'm4e-generation',
+            this.profile,
           )
         : new IsolatedCloseCoordinator(
             this.authority,
             this.application,
             'synthetic-m4b-tests',
-            'm4e-generation',
+            this.profile,
           );
     let i =
       p.kind === 'OPEN'
@@ -311,6 +328,7 @@ export class IsolatedGenerationCoordinator {
         scoped,
         this.application,
         'synthetic-m4e-generation-tests',
+        this.profile,
       );
       let d = await c.recoverSeal(p);
       if (d.outcome === 'PENDING_RECOVERY') {

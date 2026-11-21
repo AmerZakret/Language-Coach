@@ -32,9 +32,9 @@ describe('7E authoritative mutations (disposable replica set)', () => {
     receipts: Model<MutationReceipt>;
   let a: string, b: string, tokenA: string, tokenB: string, png: Buffer;
   let provider: jest.SpyInstance;
-  const auth = (r: request.Test, token = tokenA, key = randomUUID()) =>
+  const auth = (r: request.Test, token = tokenA, key: string = randomUUID()) =>
     r.auth(token, { type: 'bearer' }).set('X-Idempotency-Key', key);
-  const create = (key = randomUUID(), text = 'post', token = tokenA) =>
+  const create = (key: string = randomUUID(), text = 'post', token = tokenA) =>
     auth(
       request(app.getHttpServer() as import('node:http').Server).post(
         '/community/posts',
@@ -45,7 +45,7 @@ describe('7E authoritative mutations (disposable replica set)', () => {
   const like = (
     id: string,
     liked: boolean,
-    key = randomUUID(),
+    key: string = randomUUID(),
     token = tokenA,
   ) =>
     auth(
@@ -59,7 +59,7 @@ describe('7E authoritative mutations (disposable replica set)', () => {
     id: string,
     revision: number,
     text: string,
-    key = randomUUID(),
+    key: string = randomUUID(),
   ) =>
     auth(
       request(app.getHttpServer() as import('node:http').Server).put(
@@ -71,7 +71,7 @@ describe('7E authoritative mutations (disposable replica set)', () => {
   const remove = (
     id: string,
     revision: number,
-    key = randomUUID(),
+    key: string = randomUUID(),
     token = tokenA,
   ) =>
     auth(
@@ -82,7 +82,7 @@ describe('7E authoritative mutations (disposable replica set)', () => {
       key,
     ).set('X-Resource-Revision', String(revision));
   const send = (
-    key = randomUUID(),
+    key: string = randomUUID(),
     message = 'hello',
     language = 'en',
     token = tokenA,
@@ -98,7 +98,7 @@ describe('7E authoritative mutations (disposable replica set)', () => {
       language: 'en',
       targetLanguage: language,
     });
-  const clear = (key = randomUUID(), language = 'en', token = tokenA) =>
+  const clear = (key: string = randomUUID(), language = 'en', token = tokenA) =>
     auth(
       request(app.getHttpServer() as import('node:http').Server).delete(
         '/ai-coach/clear',
@@ -183,10 +183,9 @@ describe('7E authoritative mutations (disposable replica set)', () => {
     // Deliberately misleading emails: identity must come from JWT sub.
     tokenA = app.get(JwtService).sign({ sub: a, email: 'b@example.test' });
     tokenB = app.get(JwtService).sign({ sub: b, email: 'a@example.test' });
-    provider = jest.spyOn(global, 'fetch').mockResolvedValue({
-      ok: true,
-      json: () =>
-        Promise.resolve({
+    provider = jest.spyOn(global, 'fetch').mockImplementation(() =>
+      Promise.resolve(
+        Response.json({
           candidates: [
             {
               content: {
@@ -202,7 +201,8 @@ describe('7E authoritative mutations (disposable replica set)', () => {
             },
           ],
         }),
-    });
+      ),
+    );
   });
   afterEach(() => jest.restoreAllMocks());
   afterAll(async () => {

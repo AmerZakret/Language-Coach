@@ -18,7 +18,7 @@ export interface WitnessConfig {
   readonly minimumCheckpointId: string;
 }
 const configurations = new WeakSet<WitnessConfig>(),
-  instances = new WeakSet<IsolatedHighWater>();
+  instances = new WeakMap<IsolatedHighWater, WitnessConfig['role']>();
 export function witnessConfig(
   uri: string,
   identity: string,
@@ -115,8 +115,13 @@ interface Checkpoint {
   actor: string;
   valid: boolean;
 }
-export const isIsolatedHighWater = (v: IsolatedHighWater) =>
-  instances.has(v) && Object.getPrototypeOf(v) === IsolatedHighWater.prototype;
+export const isIsolatedHighWater = (
+  v: IsolatedHighWater,
+  role?: WitnessConfig['role'],
+) =>
+  instances.has(v) &&
+  (role === undefined || instances.get(v) === role) &&
+  Object.getPrototypeOf(v) === IsolatedHighWater.prototype;
 export class IsolatedHighWater {
   private active = 0;
   constructor(
@@ -128,7 +133,7 @@ export class IsolatedHighWater {
       !configurations.has(cfg)
     )
       throw new ApplicationPgError('DISABLED');
-    instances.add(this);
+    instances.set(this, cfg.role);
   }
   private async connection<T>(
     work: (c: Client, commit: () => void) => Promise<T>,

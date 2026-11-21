@@ -2,6 +2,7 @@ import type { ClientBase } from 'pg';
 import { verifyRecoveryAuthoritySchema } from './recovery-migrations';
 import { verifyGenerationSchema } from './generation-migrations';
 import { verifyMediaExclusionSchema } from './media-exclusion-schema';
+import { verifyInactiveRuntime } from './inactive-runtime-migrations';
 import { readFileSync, readdirSync, lstatSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
@@ -26,6 +27,7 @@ import {
 } from './coordination-migrations';
 
 export type CoordinationProfile =
+  | 'wp1-runtime'
   | 'm4b'
   | 'm4c-resume'
   | 'm4d-recovery'
@@ -34,6 +36,7 @@ export type CoordinationProfile =
 export function checkedCoordinationProfile(value: CoordinationProfile) {
   if (
     ![
+      'wp1-runtime',
       'm4b',
       'm4c-resume',
       'm4d-recovery',
@@ -46,7 +49,12 @@ export function checkedCoordinationProfile(value: CoordinationProfile) {
 }
 export function usesResumeCoordination(profile: CoordinationProfile) {
   checkedCoordinationProfile(profile);
-  return ['m4c-resume', 'm4d-recovery', 'm4e-generation'].includes(profile);
+  return [
+    'm4c-resume',
+    'm4d-recovery',
+    'm4e-generation',
+    'wp1-runtime',
+  ].includes(profile);
 }
 interface ResumeManifest {
   format: 1;
@@ -176,6 +184,10 @@ export function verifySelectedCoordinationSchema(
   config: ApplicationPgConfig | IsolatedAuthorityConfig,
   profile: CoordinationProfile,
 ) {
+  if (checkedCoordinationProfile(profile) === 'wp1-runtime')
+    return store === 'application'
+      ? verifyInactiveRuntime(client, config as ApplicationPgConfig)
+      : verifyGenerationSchema(client, store, config);
   if (checkedCoordinationProfile(profile) === 'm6e-media')
     return store === 'application'
       ? verifyMediaExclusionSchema(client, config as ApplicationPgConfig)

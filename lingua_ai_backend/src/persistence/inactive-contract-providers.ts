@@ -52,8 +52,11 @@ import { AiContextService } from '../flashcards/services/ai-context.service';
 import { RateLimitError } from '../security/abuse-controls';
 import { PronunciationService } from '../pronunciation/pronunciation.service';
 import type { AssessPronunciationDto } from '../pronunciation/dto/assess-pronunciation.dto';
+import type { PrincipalAllocation } from './principal-allocation';
 
 interface RequestBinding {
+  readonly allocationKey: unknown;
+  readonly allocationToken: unknown;
   readonly bearer: string;
   readonly headers: TimelineHeaders;
   active: boolean;
@@ -71,7 +74,10 @@ export function createInactiveContractProviders(
   profile: CoordinationProfile = 'm4b',
   metadata?: ApplicationDatabase,
   simulation?: 'synthetic-m6d-inference-only',
+  allocation?: PrincipalAllocation,
 ) {
+  if (profile === 'wp1-runtime' && simulation !== undefined)
+    throw new ApplicationPgError('DISABLED');
   const inference =
     simulation === 'synthetic-m6d-inference-only'
       ? new SyntheticInference(async (id) => {
@@ -246,7 +252,8 @@ export function createInactiveContractProviders(
         );
       }
       // An unknown COMMIT is never translated to a successful domain result.
-      if (e instanceof ApplicationPgError)
+      if (e instanceof ApplicationPgError) {
+        database.emit({ event: 'transaction_failure', category: e.category });
         throw new ServiceUnavailableException({
           code:
             e.category === 'UNKNOWN_COMMIT'
@@ -254,6 +261,7 @@ export function createInactiveContractProviders(
               : 'BACKEND_NOT_READY',
           message: 'Backend is temporarily unavailable.',
         });
+      }
       throw new ServiceUnavailableException({
         code: 'BACKEND_NOT_READY',
         message: 'Backend is temporarily unavailable.',
@@ -438,11 +446,23 @@ export function createInactiveContractProviders(
     },
   });
   class InactivePasswordAuth extends AuthService {
-    register() {
-      return unsupported();
+    register(name: string, email: string, password: string) {
+      if (!allocation || profile !== 'wp1-runtime') return unsupported();
+      const b = current();
+      return boundary(() =>
+        allocation.register(
+          { name, email, password },
+          b.allocationKey,
+          b.allocationToken,
+        ),
+      );
     }
     guest() {
-      return unsupported();
+      if (!allocation || profile !== 'wp1-runtime') return unsupported();
+      const b = current();
+      return boundary(() =>
+        allocation.guest(b.allocationKey, b.allocationToken),
+      );
     }
     async login(email: string, password: string) {
       const b = current();
@@ -678,6 +698,8 @@ export function createInactiveContractProviders(
     inference,
     middleware: (req: Request, res: Response, next: NextFunction) => {
       const b: RequestBinding = {
+        allocationKey: req.headers['x-idempotency-key'],
+        allocationToken: req.headers['x-allocation-token'],
         bearer:
           typeof req.headers.authorization === 'string'
             ? req.headers.authorization

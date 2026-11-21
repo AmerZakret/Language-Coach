@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { ConfigService } from '@nestjs/config';
 import { ProviderBudget, ProviderKind } from '../security/provider-budget';
 import { AbuseControls, RateLimitError } from '../security/abuse-controls';
@@ -31,7 +32,7 @@ describe('8D provider deadlines, cancellation and bounded retry (mocked provider
     const values: Record<string, any> = {
       AI_ENABLED: true,
       PRONUNCIATION_ENABLED: true,
-      GEMINI_API_KEY: 'mock-key',
+      GEMINI_API_KEY: randomBytes(24).toString('hex'),
       PRONUNCIATION_SERVICE_URL: 'https://transcriber.example.invalid',
       PROVIDER_CHAT_TIMEOUT_MS: 500,
       PROVIDER_WRITING_TIMEOUT_MS: 500,
@@ -42,6 +43,8 @@ describe('8D provider deadlines, cancellation and bounded retry (mocked provider
     };
     config = new ConfigService(values);
     jest.spyOn(config, 'set').mockImplementation((key, value) => {
+      if (typeof key !== 'string')
+        throw Error('Fixture config requires string keys');
       values[key] = value;
     });
     fetch = jest.spyOn(global, 'fetch').mockResolvedValue(ok());
@@ -299,7 +302,7 @@ describe('8D provider deadlines, cancellation and bounded retry (mocked provider
       validateEnvironment({
         NODE_ENV: 'test',
         MONGODB_URI: 'mongodb://localhost/test',
-        JWT_SECRET: 'fixture',
+        JWT_SECRET: randomBytes(4).toString('hex'),
         PROVIDER_CHAT_TIMEOUT_MS: '60001',
       }),
     ).toThrow('PROVIDER_CHAT_TIMEOUT_MS');

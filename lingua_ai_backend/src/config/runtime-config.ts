@@ -97,7 +97,10 @@ function httpUrl(value: string, name: string): URL {
     return invalid(name, 'must be a valid HTTP(S) URL');
   }
 }
-export function corsOptions(config: Pick<ConfigService, 'get'>): CorsOptions {
+export function corsOptions(
+  config: Pick<ConfigService, 'get'>,
+  allocationRecovery = false,
+): CorsOptions {
   return {
     credentials: false,
     allowedHeaders: [
@@ -108,6 +111,7 @@ export function corsOptions(config: Pick<ConfigService, 'get'>): CorsOptions {
       'X-Request-ID',
       CLIENT_PROTOCOL_HEADER,
       'X-Data-Timeline',
+      ...(allocationRecovery ? ['X-Allocation-Token'] : []),
     ],
     exposedHeaders: ['Retry-After', 'X-Request-ID'],
     origin: (origin, done) => done(null, originAllowed(config, origin)),

@@ -27,7 +27,7 @@ export interface IsolatedWriteTx extends FoundationTx {
   readonly isolatedWriteTransactionBrand: unique symbol;
 }
 interface Admission {
-  owner: string;
+  owner: string | null;
   snapshot: Readonly<CoordinationSnapshot>;
 }
 interface State {
@@ -57,7 +57,10 @@ export class IsolatedWriteTransactions {
       confirmation !== 'synthetic-m4b-tests' ||
       database.config.role !== 'lc_app_runtime' ||
       !database.config.identity?.environment.startsWith('synthetic-') ||
-      !isIsolatedAuthority(authority)
+      !isIsolatedAuthority(
+        authority,
+        profile === 'wp1-runtime' ? profile : undefined,
+      )
     )
       throw new ApplicationPgError('DISABLED');
     checkedCoordinationProfile(profile);
@@ -89,6 +92,16 @@ export class IsolatedWriteTransactions {
     this.check(snapshot);
     const admission = Object.freeze({}) as IsolatedAdmission;
     this.admissions.set(admission, { owner, snapshot });
+    return admission;
+  }
+  /** Separate pre-principal admission. It grants no existing-owner operations. */
+  async admitAllocation(): Promise<IsolatedAdmission> {
+    if (this.profile !== 'wp1-runtime')
+      throw new ApplicationPgError('DISABLED');
+    const snapshot = await this.authority.snapshot();
+    this.check(snapshot);
+    const admission = Object.freeze({}) as IsolatedAdmission;
+    this.admissions.set(admission, { owner: null, snapshot });
     return admission;
   }
   private state(tx: FoundationTx) {
@@ -131,7 +144,12 @@ export class IsolatedWriteTransactions {
     }
   }
   owner(tx: IsolatedWriteTx) {
-    return this.state(tx).admission.owner;
+    const owner = this.state(tx).admission.owner;
+    if (owner === null) {
+      this.states.get(tx)!.failed = true;
+      throw new ApplicationPgError('TRANSACTION_USAGE');
+    }
+    return owner;
   }
   timeline(tx: IsolatedWriteTx) {
     return this.state(tx).admission.snapshot.timeline_id;

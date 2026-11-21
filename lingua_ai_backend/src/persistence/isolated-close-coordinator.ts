@@ -26,7 +26,11 @@ export class IsolatedCloseCoordinator {
   ) {
     if (
       confirmation !== 'synthetic-m4b-tests' ||
-      !isIsolatedAuthority(authority) ||
+      !isIsolatedAuthority(
+        authority,
+        profile === 'wp1-runtime' ? profile : undefined,
+        profile === 'wp1-runtime' ? 'timeline_operator' : undefined,
+      ) ||
       application.config.role !== 'lc_app_operator'
     )
       throw new ApplicationPgError('DISABLED');

@@ -1,3 +1,5 @@
+import type { NestApplicationContext } from '@nestjs/core';
+import type { INestApplication } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Controller, Get, Logger, Injectable, UseGuards } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
@@ -92,6 +94,14 @@ class DrainTestController {
     return { done: true };
   }
 }
+
+const signalClose = (
+  app: INestApplication,
+): NestApplicationContext['close'] => {
+  // Nest's concrete context accepts the shutdown signal; INestApplication omits it.
+  return (signal?: string) =>
+    (app as unknown as Pick<NestApplicationContext, 'close'>).close(signal);
+};
 
 describe('8B readiness with disposable MongoDB and temporary storage only', () => {
   jest.setTimeout(120000);
@@ -398,7 +408,7 @@ describe('8B readiness with disposable MongoDB and temporary storage only', () =
   });
   test('missing performance-only indexes do not block readiness', async () => {
     for (const index of PERFORMANCE_INDEXES) {
-      const listed = await connection
+      const listed: { key: unknown }[] = await connection
         .db!.collection(index.collection)
         .indexes()
         .catch(() => []);
@@ -464,7 +474,7 @@ describe('8B readiness with disposable MongoDB and temporary storage only', () =
           validateEnvironment({
             NODE_ENV: 'test',
             MONGODB_URI: 'mongodb://localhost/disposable',
-            JWT_SECRET: 'test-only',
+            JWT_SECRET: randomUUID(),
             [name]: value,
           }),
         ).toThrow(name);
@@ -687,7 +697,7 @@ describe('8B readiness with disposable MongoDB and temporary storage only', () =
         .get('/work')
         .then((response) => response);
       await started;
-      const closing = app.close('SIGTERM');
+      const closing = signalClose(app)('SIGTERM');
       for (
         let i = 0;
         i < 20 && app.get(ReadinessService).snapshot().status === 'ready';
@@ -703,7 +713,7 @@ describe('8B readiness with disposable MongoDB and temporary storage only', () =
       expect(close).not.toHaveBeenCalled();
       release();
       expect((await work).status).toBe(200);
-      await Promise.all([closing, app.close('SIGTERM')]);
+      await Promise.all([closing, signalClose(app)('SIGTERM')]);
       expect(hook).toHaveBeenCalledTimes(1);
       expect(close).toHaveBeenCalledTimes(1);
       expect(db.readyState).toBe(0);
@@ -732,7 +742,7 @@ describe('8B readiness with disposable MongoDB and temporary storage only', () =
         );
       await started;
       const start = Date.now();
-      await app.close('SIGTERM');
+      await signalClose(app)('SIGTERM');
       expect(Date.now() - start).toBeLessThan(1500);
       expect(await work).toBe('closed');
     } finally {
@@ -758,7 +768,7 @@ describe('8B readiness with disposable MongoDB and temporary storage only', () =
       );
       await started;
       work.abort();
-      const closing = app.close('SIGTERM');
+      const closing = signalClose(app)('SIGTERM');
       await new Promise((done) => setTimeout(done, 30));
       expect(close).not.toHaveBeenCalled();
       release();
@@ -787,7 +797,7 @@ describe('8B readiness with disposable MongoDB and temporary storage only', () =
         .get('/guarded-work')
         .then((result) => result);
       await started;
-      const closing = app.close('SIGTERM');
+      const closing = signalClose(app)('SIGTERM');
       await new Promise((done) => setTimeout(done, 20));
       expect(close).not.toHaveBeenCalled();
       release();

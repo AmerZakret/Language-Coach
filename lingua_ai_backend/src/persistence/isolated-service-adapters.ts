@@ -1,5 +1,6 @@
 import { UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
+import { inactiveJwtScope } from './inactive-runtime-contract';
 import { ExtractJwt } from 'passport-jwt';
 import type { Request } from 'express';
 import { ApplicationDatabase } from './application-database';
@@ -46,7 +47,10 @@ export function createIsolatedServiceAdapters(
   profile: CoordinationProfile = 'm4b',
   inference?: SyntheticInference,
 ) {
-  if (inference !== undefined && !isSyntheticInference(inference))
+  if (
+    (profile === 'wp1-runtime' && inference !== undefined) ||
+    (inference !== undefined && !isSyntheticInference(inference))
+  )
     throw new ApplicationPgError('DISABLED');
   dataProperties(configuration, [
     'confirmation',
@@ -92,6 +96,7 @@ export function createIsolatedServiceAdapters(
   // I/O or ambiguous external execution. Real provider preparation is deferred.
   const cards = new PgFlashcardsRepository(scope, {
     generateContext: (word, translation, language) => {
+      if (profile === 'wp1-runtime') return disabled();
       contextCalls++;
       if (inference)
         return inference.generateContext(word, translation, language);
@@ -103,6 +108,7 @@ export function createIsolatedServiceAdapters(
   });
   const chat = new PgChatRepository(scope, {
     generateReply: (message) => {
+      if (profile === 'wp1-runtime') return disabled();
       replyCalls++;
       if (inference) return inference.generateReply(message);
       return Promise.resolve({
@@ -124,6 +130,9 @@ export function createIsolatedServiceAdapters(
       const payload = await jwt.verifyAsync<Record<string, unknown>>(token, {
         algorithms: ['HS256'],
         ignoreExpiration: false,
+        ...(profile === 'wp1-runtime'
+          ? inactiveJwtScope(database.config.identity!)
+          : {}),
       });
       if (
         !payload ||
@@ -301,7 +310,11 @@ export function createIsolatedServiceAdapters(
       return result;
     },
     providerEvidence: () =>
-      Object.freeze({ scope: 'SIMULATED_ONLY', contextCalls, replyCalls }),
+      Object.freeze({
+        scope: profile === 'wp1-runtime' ? 'UNAVAILABLE' : 'SIMULATED_ONLY',
+        contextCalls,
+        replyCalls,
+      }),
     register: disabled,
     guest: disabled,
     uploadMedia: disabled,
