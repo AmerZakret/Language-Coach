@@ -59,13 +59,18 @@ export class PrincipalAllocation {
     private readonly database: ApplicationDatabase,
     private readonly authority: IsolatedAuthority,
     key: string,
-    confirmation: 'isolated-wp1-only',
+    confirmation: 'isolated-wp1-only' | 'isolated-wp2-only',
     expected: { dataTimelineId: string; generation: string },
+    profile: 'wp1-runtime' | 'wp2-runtime' = 'wp1-runtime',
   ) {
     dataProperties(expected, ['dataTimelineId', 'generation']);
     if (
-      confirmation !== 'isolated-wp1-only' ||
-      !isIsolatedAuthority(authority, 'wp1-runtime', 'timeline_reader') ||
+      !['wp1-runtime', 'wp2-runtime'].includes(profile) ||
+      confirmation !==
+        (profile === 'wp2-runtime'
+          ? 'isolated-wp2-only'
+          : 'isolated-wp1-only') ||
+      !isIsolatedAuthority(authority, profile, 'timeline_reader') ||
       database.config.role !== 'lc_app_runtime' ||
       !database.config.enabled ||
       !database.config.identity?.environment.startsWith('synthetic-') ||
@@ -85,7 +90,7 @@ export class PrincipalAllocation {
       database,
       authority,
       'synthetic-m4b-tests',
-      'wp1-runtime',
+      profile,
     );
     this.scope = isolatedWriteRepositoryScope(
       this.transactions,

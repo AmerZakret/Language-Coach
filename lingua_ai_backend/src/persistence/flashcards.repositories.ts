@@ -102,7 +102,10 @@ const inputKeys = [
   'exampleSentence',
   'note',
 ] as const;
-function snapshotInput(input: NewFlashcard | FlashcardPatch, create: boolean) {
+export function snapshotFlashcardInput(
+  input: NewFlashcard | FlashcardPatch,
+  create: boolean,
+) {
   dataProperties(input, inputKeys);
   const result: Record<string, string | null | undefined> = {};
   for (const key of inputKeys) {
@@ -349,7 +352,10 @@ export class PgFlashcardsRepository implements FlashcardsRepository {
     let input: Readonly<Record<string, string | null | undefined>> = {};
     if (type === 'create-flashcard' || type === 'update-flashcard') {
       if (!('input' in command)) return invalid();
-      input = snapshotInput(command.input, type === 'create-flashcard');
+      input = snapshotFlashcardInput(
+        command.input,
+        type === 'create-flashcard',
+      );
     }
     const score = 'score' in command ? command.score : undefined;
     if (

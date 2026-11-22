@@ -31,6 +31,7 @@ import {
 } from './community-mapping';
 import {
   SyntheticCommunityMedia,
+  type CommunityMediaPort,
   type SyntheticPreparedImage,
 } from './community-media';
 import {
@@ -111,7 +112,7 @@ export class PgCommunityRepository implements CommunityRepository {
   private readonly receipts: PgMutationReceiptsRepository<CommunityOperationType>;
   constructor(
     private readonly scope: DisposableRepositoryScope,
-    private readonly media: SyntheticCommunityMedia,
+    private readonly media: CommunityMediaPort,
     private readonly clock: () => Date,
   ) {
     this.receipts = new PgMutationReceiptsRepository(scope, operations);

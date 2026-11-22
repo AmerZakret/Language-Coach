@@ -1,7 +1,23 @@
+interface TranscriptionReply {
+  recognizedText: string;
+  detectedLanguage?: string;
+  languageProbability?: number;
+}
+interface FeedbackReply {
+  candidates?: { content?: { parts?: { text?: string }[] } }[];
+}
 import { providerJson, ProviderFailure } from '../operations/provider-client';
 import { telemetry } from '../operations/telemetry';
-import { targetLanguageCode, TARGET_LANGUAGE_NAMES } from '../common/target-language';
-import { Injectable, HttpException, HttpStatus, Optional } from '@nestjs/common';
+import {
+  targetLanguageCode,
+  TARGET_LANGUAGE_NAMES,
+} from '../common/target-language';
+import {
+  Injectable,
+  HttpException,
+  HttpStatus,
+  Optional,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AssessPronunciationDto } from './dto/assess-pronunciation.dto';
 import { featureEnabled } from '../config/runtime-config';
@@ -10,11 +26,17 @@ import { OUTPUT_TOKENS } from '../security/abuse-policy';
 
 @Injectable()
 export class PronunciationService {
-  constructor(private readonly configService: ConfigService, @Optional() private readonly budget?: ProviderBudget) {}
+  constructor(
+    private readonly configService: ConfigService,
+    @Optional() private readonly budget?: ProviderBudget,
+  ) {}
 
   async assess(file: Express.Multer.File, dto: AssessPronunciationDto) {
     if (!featureEnabled(this.configService, 'PRONUNCIATION_ENABLED')) {
-      throw new HttpException({ code: 'FEATURE_DISABLED', message: 'Pronunciation is disabled.' }, HttpStatus.SERVICE_UNAVAILABLE);
+      throw new HttpException(
+        { code: 'FEATURE_DISABLED', message: 'Pronunciation is disabled.' },
+        HttpStatus.SERVICE_UNAVAILABLE,
+      );
     }
     if (!file) {
       throw new HttpException('Audio file is required', HttpStatus.BAD_REQUEST);
@@ -23,7 +45,10 @@ export class PronunciationService {
       throw new HttpException('targetText is required', HttpStatus.BAD_REQUEST);
     }
     if (!dto.targetLanguage) {
-      throw new HttpException('targetLanguage is required', HttpStatus.BAD_REQUEST);
+      throw new HttpException(
+        'targetLanguage is required',
+        HttpStatus.BAD_REQUEST,
+      );
     }
 
     const targetCode = targetLanguageCode(dto.targetLanguage);
@@ -32,7 +57,9 @@ export class PronunciationService {
       'http://localhost:8001'
     ).trim();
 
-    const serviceToken = this.configService.get<string>('PRONUNCIATION_SERVICE_TOKEN');
+    const serviceToken = this.configService.get<string>(
+      'PRONUNCIATION_SERVICE_TOKEN',
+    );
     if (this.configService.get('NODE_ENV') === 'production' && !serviceToken)
       throw new ProviderFailure('PROVIDER_CONFIGURATION', false);
     telemetry.configure(this.configService);
@@ -51,23 +78,49 @@ export class PronunciationService {
       formData.append('audio', fileBlob, file.originalname || 'audio.wav');
       formData.append('language', whisperLanguage);
 
-      const data = await providerJson(this.configService, this.budget, 'pronunciation',`${whisperUrl}/transcribe`, {
-        method: 'POST',
-        headers: serviceToken ? { 'X-Service-Token': serviceToken } : undefined,
-        redirect: 'error', // A redirect must never forward the service credential elsewhere.
-        body: formData,
-      });
+      const data = (await providerJson(
+        this.configService,
+        this.budget,
+        'pronunciation',
+        `${whisperUrl}/transcribe`,
+        {
+          method: 'POST',
+          headers: serviceToken
+            ? { 'X-Service-Token': serviceToken }
+            : undefined,
+          redirect: 'error', // A redirect must never forward the service credential elsewhere.
+          body: formData,
+        },
+      )) as TranscriptionReply;
 
-      if (typeof data.recognizedText !== 'string' || data.recognizedText.length > 4000) throw new Error('Invalid transcription response');
+      if (
+        typeof data.recognizedText !== 'string' ||
+        data.recognizedText.length > 4000
+      )
+        throw new Error('Invalid transcription response');
       recognizedText = data.recognizedText;
       detectedLanguage = data.detectedLanguage || targetCode;
       languageProbability = data.languageProbability ?? 1.0;
     } catch (error) {
       if (error instanceof HttpException) throw error;
-      telemetry.emit('provider.invalid_response', { dependency: 'pronunciation' }, 'warn');
+      telemetry.emit(
+        'provider.invalid_response',
+        { dependency: 'pronunciation' },
+        'warn',
+      );
       throw new ProviderFailure('PROVIDER_INVALID_RESPONSE', false);
     }
 
+    return this.evaluateTranscript(dto, recognizedText);
+  }
+
+  // Pure scoring/feedback policy shared by the explicit inactive ASR adapter.
+  // Its isolated ConfigService disables remote feedback; normal behavior is unchanged.
+  async evaluateTranscript(
+    dto: AssessPronunciationDto,
+    recognizedText: string,
+  ) {
+    const targetCode = targetLanguageCode(dto.targetLanguage);
     // 2. Normalize and compute similarity
     const score = this.calculateSimilarity(dto.targetText, recognizedText);
 
@@ -159,7 +212,9 @@ export class PronunciationService {
     result: 'correct' | 'almost' | 'try_again',
   ): Promise<string> {
     const apiKey = this.configService.get<string>('GEMINI_API_KEY')?.trim();
-    const model = (this.configService.get<string>('GEMINI_MODEL') || 'gemini-2.5-flash').trim();
+    const model = (
+      this.configService.get<string>('GEMINI_MODEL') || 'gemini-2.5-flash'
+    ).trim();
 
     const fallbackMessages = {
       correct: 'Excellent job! Your pronunciation is clear and correct.',
@@ -185,7 +240,10 @@ export class PronunciationService {
     - Keep it under 2 short sentences.`;
 
     try {
-      const data = await providerJson(this.configService, this.budget, 'feedback',
+      const data = (await providerJson(
+        this.configService,
+        this.budget,
+        'feedback',
         `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`,
         {
           method: 'POST',
@@ -195,14 +253,29 @@ export class PronunciationService {
             generationConfig: { maxOutputTokens: OUTPUT_TOKENS.feedback },
           }),
         },
-      );
-      const aiResponse = data.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+      )) as FeedbackReply;
+      const aiResponse =
+        data.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
 
-      if (!aiResponse) throw new ProviderFailure('PROVIDER_INVALID_RESPONSE', false);
+      if (!aiResponse)
+        throw new ProviderFailure('PROVIDER_INVALID_RESPONSE', false);
       return aiResponse;
     } catch (error) {
-      telemetry.emit('provider.fallback', { dependency: 'feedback', code: error instanceof ProviderFailure ? error.code
-        : error instanceof HttpException ? (error.getStatus() === 429 ? 'RATE_LIMITED' : 'LOCAL_PROVIDER_CONTROL') : 'PROVIDER_INVALID_RESPONSE' }, 'warn');
+      telemetry.emit(
+        'provider.fallback',
+        {
+          dependency: 'feedback',
+          code:
+            error instanceof ProviderFailure
+              ? error.code
+              : error instanceof HttpException
+                ? error.getStatus() === 429
+                  ? 'RATE_LIMITED'
+                  : 'LOCAL_PROVIDER_CONTROL'
+                : 'PROVIDER_INVALID_RESPONSE',
+        },
+        'warn',
+      );
       return fallbackMessages[result];
     }
   }

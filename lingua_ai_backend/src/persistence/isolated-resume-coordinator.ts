@@ -32,8 +32,12 @@ export class IsolatedResumeCoordinator {
       confirmation !== 'synthetic-m4c-resume-tests' ||
       !isIsolatedAuthority(
         authority,
-        profile === 'wp1-runtime' ? profile : undefined,
-        profile === 'wp1-runtime' ? 'timeline_operator' : undefined,
+        profile === 'wp1-runtime' || profile === 'wp2-runtime'
+          ? profile
+          : undefined,
+        profile === 'wp1-runtime' || profile === 'wp2-runtime'
+          ? 'timeline_operator'
+          : undefined,
       ) ||
       application.config.role !== 'lc_app_operator'
     )
@@ -107,7 +111,10 @@ export class IsolatedResumeCoordinator {
       inventorySha256: e.inventorySha256,
       applicationSchemaSha256: loadResumeMigration('application').digest,
       authoritySchemaSha256: loadResumeMigration('authority').digest,
-      profile: 'same-lineage-no-effects-v1',
+      profile:
+        this.profile === 'wp2-runtime'
+          ? 'same-lineage-wp2-uploads-v1'
+          : 'same-lineage-no-effects-v1',
     });
   }
   begin(input: ResumePlan) {

@@ -29,6 +29,9 @@ class Settings:
     timeout: float = 35
     shutdown_timeout: float = 5
     model_load_timeout: float = 120
+    job_directory: str | None = None
+    job_binding: str | None = None
+    model_identity: str | None = None
 
     @classmethod
     def from_env(cls, env=None):
@@ -88,6 +91,16 @@ class Settings:
         download = flag("WHISPER_ALLOW_DOWNLOAD")
         if production and download:
             fail("WHISPER_ALLOW_DOWNLOAD")
+        job_directory = env.get("WHISPER_JOB_DIRECTORY")
+        job_binding = env.get("WHISPER_JOB_BINDING")
+        model_identity = env.get("WHISPER_MODEL_ID")
+        if any((job_directory, job_binding, model_identity)):
+            if (mode != "test" or env.get("LC_LOCAL_ASR") != "disposable-wp2-only"
+                    or not token or not job_directory or not Path(job_directory).is_absolute()
+                    or not job_binding or not re.fullmatch(r"wp2-[a-z0-9-]{1,64}", job_binding)
+                    or not model_identity or not re.fullmatch(r"faster-whisper-base@[a-f0-9]{64}", model_identity)
+                    or not Path(model).is_absolute() or download):
+                fail("WHISPER_JOB_CONFIGURATION")
         return cls(
             environment=mode, token=token, insecure_local=insecure, host=host,
             port=integer("PRONUNCIATION_PORT", 8001, 1, 65535), model=model,
@@ -98,6 +111,7 @@ class Settings:
             timeout=integer("INFERENCE_TIMEOUT_SECONDS", 35, 1, 40),
             shutdown_timeout=integer("SHUTDOWN_TIMEOUT_SECONDS", 5, 1, 10),
             model_load_timeout=integer("MODEL_LOAD_TIMEOUT_SECONDS", 120, 1, 300),
+            job_directory=job_directory, job_binding=job_binding, model_identity=model_identity,
         )
 
 

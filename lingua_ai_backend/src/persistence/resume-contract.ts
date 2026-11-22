@@ -14,7 +14,9 @@ export interface ResumePlan extends Omit<ClosePlan, 'kind'> {
   readonly inventorySha256: string;
   readonly applicationSchemaSha256: string;
   readonly authoritySchemaSha256: string;
-  readonly profile: 'same-lineage-no-effects-v1';
+  readonly profile:
+    | 'same-lineage-no-effects-v1'
+    | 'same-lineage-wp2-uploads-v1';
 }
 const baseFields = [
   'intentId',
@@ -69,7 +71,9 @@ export function captureResumePlan(value: unknown): Readonly<ResumePlan> {
     );
     if (
       captured.kind !== 'OPEN' ||
-      captured.profile !== 'same-lineage-no-effects-v1' ||
+      !['same-lineage-no-effects-v1', 'same-lineage-wp2-uploads-v1'].includes(
+        captured.profile,
+      ) ||
       !IDENTITY_V4.test(captured.sourceCloseIntentId) ||
       !IDENTITY_V4.test(captured.sourceCloseAppEventId) ||
       ![

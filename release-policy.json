@@ -84,6 +84,7 @@
       "main.py",
       "config.py",
       "audio.py",
+        "durable_jobs.py",
       "requirements.txt",
       "requirements-installer.txt"
     ]

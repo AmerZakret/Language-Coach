@@ -59,7 +59,9 @@ export class IsolatedWriteTransactions {
       !database.config.identity?.environment.startsWith('synthetic-') ||
       !isIsolatedAuthority(
         authority,
-        profile === 'wp1-runtime' ? profile : undefined,
+        profile === 'wp1-runtime' || profile === 'wp2-runtime'
+          ? profile
+          : undefined,
       )
     )
       throw new ApplicationPgError('DISABLED');
@@ -96,7 +98,7 @@ export class IsolatedWriteTransactions {
   }
   /** Separate pre-principal admission. It grants no existing-owner operations. */
   async admitAllocation(): Promise<IsolatedAdmission> {
-    if (this.profile !== 'wp1-runtime')
+    if (!['wp1-runtime', 'wp2-runtime'].includes(this.profile))
       throw new ApplicationPgError('DISABLED');
     const snapshot = await this.authority.snapshot();
     this.check(snapshot);

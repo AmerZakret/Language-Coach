@@ -8,8 +8,8 @@ import { IsolatedRecoveryOrchestrator } from './isolated-recovery-orchestrator';
 import { IsolatedImportAssessment } from './isolated-import-assessment';
 import { createIsolatedWriteRepositories } from './isolated-write-repositories';
 import { captureClosePlan } from './isolated-coordination-contract';
-export async function createRecoveryFixture() {
-  const f = await createResumeFixture(),
+export async function createRecoveryFixture(storage?: 'isolated-wp2-only') {
+  const f = await createResumeFixture(storage),
     resources: IsolatedAuthority[] = [];
   try {
     await f.dispose();

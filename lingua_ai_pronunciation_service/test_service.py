@@ -391,14 +391,16 @@ class HttpTests(unittest.IsolatedAsyncioTestCase):
             file = real_spool(*args, **kwargs)
             files.append(file)
             return file
-        async with self.service(config=settings(timeout=0.04)) as (client, state, model):
+        # Exercise cleanup of a genuinely started partial upload. A 40 ms total
+        # budget could expire during Windows/ASGI setup before any spool existed,
+        # which tested scheduling rather than partial-file cleanup.
+        async with self.service(config=settings(timeout=2)) as (client, state, model):
             async def chunks():
                 yield b'--boundary\r\nContent-Disposition: form-data; name="audio"; filename="a.wav"\r\n\r\npartial'
-                await asyncio.sleep(0.2)
-                yield b'--boundary--\r\n'
+                await asyncio.Event().wait()  # Body stalls until the real service deadline cancels it.
             with patch('starlette.formparsers.SpooledTemporaryFile', side_effect=spool):
-                response = await client.post('/transcribe', content=chunks(), headers={
-                    'X-Service-Token': state.settings.token, 'Content-Type': 'multipart/form-data; boundary=boundary'})
+                response = await asyncio.wait_for(client.post('/transcribe', content=chunks(), headers={
+                    'X-Service-Token': state.settings.token, 'Content-Type': 'multipart/form-data; boundary=boundary'}), timeout=5)
             self.assertEqual(response.status_code, 504)
             self.assertTrue(files and all(file.closed for file in files))
             self.assertEqual(state.active, 0)

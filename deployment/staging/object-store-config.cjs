@@ -7,10 +7,10 @@ function configure(env=process.env,base='/object-config',data='/object-data') {
   if(values.some(v=>!/^[a-f0-9]{64}$/.test(v))||new Set(values).size!==4)throw Error('DISTINCT_SYNTHETIC_CREDENTIALS_REQUIRED');
   const bucket='language-coach-c2-local',prefix='community/language-coach-11b-local';
   const policy={Version:'2012-10-17',Statement:[
-    {Effect:'Allow',Action:['s3:GetObject','s3:GetObjectVersion','s3:PutObject','s3:DeleteObject'],Resource:[`arn:aws:s3:::${bucket}/${prefix}/*`]},
+    {Effect:'Allow',Action:['s3:GetObject','s3:GetObjectVersion','s3:PutObject'],Resource:[`arn:aws:s3:::${bucket}/${prefix}/*`]},
     {Effect:'Allow',Action:['s3:GetObject'],Resource:[`arn:aws:s3:::${bucket}/control/identity.json`]},
     {Effect:'Allow',Action:['s3:GetBucketVersioning'],Resource:[`arn:aws:s3:::${bucket}`]},
-    {Effect:'Deny',Action:['s3:DeleteObjectVersion','s3:PutBucket*','s3:DeleteBucket*','s3:CreateBucket','s3:List*','iam:*','sts:*'],Resource:['*']},
+    {Effect:'Deny',Action:['s3:DeleteObject','s3:DeleteObjectVersion','s3:PutBucket*','s3:DeleteBucket*','s3:CreateBucket','s3:List*','iam:*','sts:*'],Resource:['*']},
   ]};
   const config={identities:[
     {name:'c2-bootstrap-admin',credentials:[{accessKey:values[0],secretKey:values[1]}],actions:['Admin','Read','Write','List','Tagging']},

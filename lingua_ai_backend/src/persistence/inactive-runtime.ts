@@ -18,6 +18,19 @@ import { ApplicationPgError } from './pg-errors';
 import { createInactiveContractProviders } from './inactive-contract-providers';
 import { createIsolatedReadAdapters } from './isolated-read-adapters';
 import { PrincipalAllocation } from './principal-allocation';
+import { EffectJournal } from './effect-journal';
+import { EffectsMedia } from './effects-media';
+import {
+  EffectsSpeech,
+  type SpeechEffectConfiguration,
+} from './effects-speech';
+import {
+  EffectsInference,
+  type GeminiEffectConfiguration,
+} from './effects-inference';
+import type { ObjectConfig } from '../community/object-storage';
+import { CommunityImageStorage } from '../community/community-image.storage';
+import { CommunityObjectController } from '../community/community-object.controller';
 import { SecurityModule } from '../security/security.module';
 import { HttpSecurity } from '../security/http-security';
 import { AbuseControls } from '../security/abuse-controls';
@@ -53,7 +66,11 @@ import { IDENTITY_V4 } from './pg-config';
 import { withVerifiedReadSnapshot } from './read-snapshot-broker';
 
 export interface InactiveRuntimeDependencies {
-  confirmation: 'isolated-wp1-only';
+  confirmation: 'isolated-wp1-only' | 'isolated-wp2-only';
+  profile?: 'wp1-runtime' | 'wp2-runtime';
+  objectStorage?: ObjectConfig;
+  textInference?: GeminiEffectConfiguration;
+  speechInference?: SpeechEffectConfiguration;
   database: ApplicationDatabase;
   metadata: ApplicationDatabase;
   authority: IsolatedAuthority;
@@ -85,15 +102,27 @@ export async function createInactiveRuntime(
     'key',
     'dataTimelineId',
     'generation',
+    'profile',
+    'objectStorage',
+    'textInference',
+    'speechInference',
   ]);
   const cfg = Object.freeze({ ...input });
+  const profile = cfg.profile ?? 'wp1-runtime';
   if (
-    cfg.confirmation !== 'isolated-wp1-only' ||
+    !['wp1-runtime', 'wp2-runtime'].includes(profile) ||
+    cfg.confirmation !==
+      (profile === 'wp2-runtime' ? 'isolated-wp2-only' : 'isolated-wp1-only') ||
+    (profile === 'wp1-runtime' &&
+      (cfg.objectStorage !== undefined ||
+        cfg.textInference !== undefined ||
+        cfg.speechInference !== undefined)) ||
+    (profile === 'wp2-runtime' && cfg.objectStorage === undefined) ||
     process.env.APPLICATION_PG_DISPOSABLE !== 'true' ||
     process.env.NODE_ENV === 'production' ||
     !(cfg.database instanceof ApplicationDatabase) ||
     !(cfg.metadata instanceof ApplicationDatabase) ||
-    !isIsolatedAuthority(cfg.authority, 'wp1-runtime', 'timeline_reader') ||
+    !isIsolatedAuthority(cfg.authority, profile, 'timeline_reader') ||
     Object.getPrototypeOf(cfg.database) !== ApplicationDatabase.prototype ||
     Object.getPrototypeOf(cfg.metadata) !== ApplicationDatabase.prototype ||
     cfg.database.config.role !== 'lc_app_runtime' ||
@@ -124,31 +153,74 @@ export async function createInactiveRuntime(
     cfg.key,
     cfg.confirmation,
     { dataTimelineId: cfg.dataTimelineId, generation: cfg.generation },
+    profile,
   );
-  const composition = createInactiveContractProviders(
-    cfg.database,
-    cfg.authority,
-    cfg.key,
-    pin,
-    'wp1-runtime',
-    cfg.metadata,
-    undefined,
-    allocation,
-  );
+  const media =
+    profile === 'wp2-runtime'
+      ? new EffectsMedia(
+          new EffectJournal(
+            cfg.database,
+            cfg.authority,
+            cfg.key,
+            'isolated-wp2-only',
+          ),
+          cfg.objectStorage!,
+          'isolated-wp2-only',
+        )
+      : undefined;
+  const realInference =
+    cfg.textInference && media
+      ? new EffectsInference(
+          media.journal,
+          cfg.textInference,
+          'isolated-wp2-only',
+        )
+      : undefined;
+  let composition: ReturnType<typeof createInactiveContractProviders>;
+  let realSpeech: EffectsSpeech | undefined;
+  try {
+    realSpeech =
+      cfg.speechInference && media
+        ? new EffectsSpeech(
+            media.journal,
+            cfg.speechInference,
+            'isolated-wp2-only',
+          )
+        : undefined;
+    composition = createInactiveContractProviders(
+      cfg.database,
+      cfg.authority,
+      cfg.key,
+      pin,
+      profile,
+      cfg.metadata,
+      undefined,
+      allocation,
+      media,
+      realInference,
+      realSpeech,
+    );
+  } catch (error) {
+    realInference?.close();
+    realSpeech?.close();
+    throw error;
+  }
   const reads = createIsolatedReadAdapters(
     cfg.database,
     cfg.authority,
     cfg.key,
     pin,
-    'wp1-runtime',
+    profile,
     cfg.metadata,
   );
   let stopped = false,
     checkedAt = 0,
-    healthy = false;
+    healthy = false,
+    storageHealthy = false,
+    speechHealthy = false;
   let flight: Promise<void> | undefined;
   const recheckMs = 5000;
-  const assertCurrent = async () => {
+  const assertCurrent = async (recoveryBootstrap = false) => {
     if (stopped) throw new ApplicationPgError('SHUTDOWN');
     const s = await cfg.authority.snapshot();
     if (
@@ -156,7 +228,8 @@ export async function createInactiveRuntime(
       s.generation !== cfg.generation ||
       s.mode !== 'OPEN' ||
       s.pending_intent_count !== '0' ||
-      s.orphan_effect_count !== '0' ||
+      (s.orphan_effect_count !== '0' &&
+        !(recoveryBootstrap && profile === 'wp2-runtime')) ||
       s.application_storage_identity !==
         cfg.database.config.identity!.storageIdentity ||
       s.application_database_instance_id !==
@@ -165,12 +238,8 @@ export async function createInactiveRuntime(
       throw new ApplicationPgError('IDENTITY');
     // Observation owns only the reserved metadata connection. Actual business
     // reads import a verified snapshot; commands independently acquire WriteTx.
-    await withVerifiedReadSnapshot(
-      cfg.metadata,
-      cfg.database,
-      s,
-      'wp1-runtime',
-      () => Promise.resolve(),
+    await withVerifiedReadSnapshot(cfg.metadata, cfg.database, s, profile, () =>
+      Promise.resolve(),
     );
     if (!isDeepStrictEqual(s, await cfg.authority.snapshot()))
       throw new ApplicationPgError('IDENTITY');
@@ -214,6 +283,15 @@ export async function createInactiveRuntime(
       try {
         await assertCurrent();
       } catch (error) {
+        if (
+          profile === 'wp2-runtime' &&
+          (await composition.recoveryAdmission().catch(() => undefined))
+        )
+          return Object.freeze({
+            dataTimelineId: cfg.dataTimelineId,
+            protocol: version,
+            legacyReceipts: false,
+          });
         cfg.database.emit({
           event: 'transaction_failure',
           category:
@@ -234,12 +312,31 @@ export async function createInactiveRuntime(
   const refresh = () =>
     (flight ??= assertCurrent()
       .then(
-        () => {
+        async () => {
           healthy = true;
           checkedAt = Date.now();
+          storageHealthy = false;
+          speechHealthy = false;
+          if (media)
+            try {
+              await media.verifyConfiguration(cfg.metadata);
+              await media.checkAvailability();
+              storageHealthy = true;
+            } catch {
+              storageHealthy = false;
+            }
+          if (realSpeech)
+            try {
+              await realSpeech.checkAvailability();
+              speechHealthy = true;
+            } catch {
+              speechHealthy = false;
+            }
         },
         () => {
           healthy = false;
+          storageHealthy = false;
+          speechHealthy = false;
           checkedAt = Date.now();
         },
       )
@@ -249,7 +346,15 @@ export async function createInactiveRuntime(
   const readiness = {
     snapshot: () => ({
       // Real storage/inference are required capabilities still missing in WP1.
-      status: 'not_ready' as const,
+      status:
+        !stopped &&
+        healthy &&
+        storageHealthy &&
+        speechHealthy &&
+        realInference &&
+        Date.now() - checkedAt < recheckMs + 1000
+          ? ('ready' as const)
+          : ('not_ready' as const),
       checks: {
         database:
           !stopped && healthy && Date.now() - checkedAt < recheckMs + 1000
@@ -259,8 +364,21 @@ export async function createInactiveRuntime(
           !stopped && healthy && Date.now() - checkedAt < recheckMs + 1000
             ? 'ok'
             : 'failed',
-        uploads: 'pending',
-        inference: 'pending',
+        uploads: media
+          ? !stopped &&
+            storageHealthy &&
+            Date.now() - checkedAt < recheckMs + 1000
+            ? 'ok'
+            : 'failed'
+          : 'pending',
+        inference:
+          realSpeech && realInference
+            ? !stopped &&
+              speechHealthy &&
+              Date.now() - checkedAt < recheckMs + 1000
+              ? 'ok'
+              : 'failed'
+            : 'pending',
       },
     }),
     stop: () => {
@@ -268,7 +386,7 @@ export async function createInactiveRuntime(
       healthy = false;
       clearInterval(timer);
     },
-    timelineGate: { assertWritesPermitted: assertCurrent },
+    timelineGate: { assertWritesPermitted: () => assertCurrent() },
   };
   const configValues: Readonly<Record<string | symbol, unknown>> =
     Object.freeze({
@@ -303,6 +421,8 @@ export async function createInactiveRuntime(
   let timer: ReturnType<typeof setInterval> | undefined;
   const closeResources = async () => {
     readiness.stop();
+    realInference?.close();
+    realSpeech?.close();
     await Promise.all([
       cfg.database.close(),
       cfg.metadata.close(),
@@ -325,6 +445,17 @@ export async function createInactiveRuntime(
     providers: [
       ...composition.providers,
       { provide: PrincipalAllocation, useValue: allocation },
+      ...(media
+        ? [
+            {
+              provide: CommunityImageStorage,
+              useValue: Object.freeze({
+                shared: () => true,
+                readShared: composition.mediaRead,
+              }),
+            },
+          ]
+        : []),
       {
         provide: PRINCIPAL_AUTHENTICATOR,
         inject: [JwtService, UsersService],
@@ -351,6 +482,7 @@ export async function createInactiveRuntime(
       ),
       PRINCIPAL_AUTHENTICATOR,
       PrincipalAllocation,
+      ...(media ? [CommunityImageStorage] : []),
       ConfigService,
       TimelineWriteGate,
       MutationTimeline,
@@ -362,8 +494,13 @@ export async function createInactiveRuntime(
   });
   try {
     // Validate real schema/control/witness before allocating the Nest provider graph.
-    await reads.assertCurrent();
-    await assertCurrent();
+    await assertCurrent(profile === 'wp2-runtime');
+    if ((await cfg.authority.snapshot()).orphan_effect_count === '0')
+      await reads.assertCurrent();
+    if (media) {
+      await media.verifyConfiguration(cfg.metadata);
+      await media.checkAvailability();
+    }
     controls = new AbuseControls();
     app = await NestFactory.create<NestExpressApplication>(
       {
@@ -380,6 +517,7 @@ export async function createInactiveRuntime(
           FlashcardsController,
           AiCoachController,
           PronunciationController,
+          ...(media ? [CommunityObjectController] : []),
         ],
         providers: [AppService],
       },

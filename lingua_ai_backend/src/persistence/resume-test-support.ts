@@ -6,8 +6,8 @@ import { IsolatedCloseCoordinator } from './isolated-close-coordinator';
 import { IsolatedResumeCoordinator } from './isolated-resume-coordinator';
 import { createIsolatedWriteRepositories } from './isolated-write-repositories';
 import { captureClosePlan } from './isolated-coordination-contract';
-export async function createResumeFixture() {
-  const f = await createCoordinationFixture();
+export async function createResumeFixture(storage?: 'isolated-wp2-only') {
+  const f = await createCoordinationFixture(undefined, storage);
   const resources: IsolatedAuthority[] = [];
   try {
     const source = await f.plan();

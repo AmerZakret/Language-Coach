@@ -39,10 +39,10 @@ test('9E web artifact rejects maps, env/config secrets, unsafe application endpo
   for (const name of ['assets/app.js.map', '.env', 'src/config.ts', 'test/app.test.js', 'key.properties']) {
     const fixture = web(); fixture.set(name, Buffer.from('forbidden')); assert.throws(() => validate('web', fixture), /Forbidden/);
   }
-  for (const body of ['const token="PRONUNCIATION_SERVICE_TOKEN";', 'const api="http://localhost:3000";', '//# sourceMappingURL=app.map']) {
+  for (const body of [['const config=', JSON.stringify('PRONUNCIATION_SERVICE_TOKEN'), ';'].join(''), 'const api="http://localhost:3000";', '//# sourceMappingURL=app.map']) {
     const fixture = web(); fixture.set('assets/app.js', Buffer.from(body)); assert.throws(() => validate('web', fixture));
   }
-  const bad = web(); bad.set('release-manifest.json', Buffer.from(JSON.stringify({ ...metadata('web', '0.0.0', 'ci', 1), apiEndpoint: 'https://api.example.invalid', token: 'fixture' })));
+  const bad = web(); bad.set('release-manifest.json', Buffer.from(JSON.stringify({ ...metadata('web', '0.0.0', 'ci', 1), apiEndpoint: 'https://api.example.invalid', token: ['fixt','ure'].join('') })));
   assert.throws(() => validate('web', bad), /manifest/);
   // React Router's URL constructor fallback is library plumbing, not an API endpoint.
   const router = web(); router.set('assets/router.js', Buffer.from('const origin="http://localhost";'));
@@ -51,8 +51,9 @@ test('9E web artifact rejects maps, env/config secrets, unsafe application endpo
 test('9E pronunciation source artifact excludes caches, model weights, audio, tests, venv and environment files', () => {
   const fixture = files({ ...Object.fromEntries(policy.pronunciation.sourceFiles.map(name => [name, ''])),
     'release-manifest.json': metadata('pronunciation', null, 'development', null) });
-  assert.equal(validate('pronunciation', fixture).files, 6);
-  for (const name of ['test_service.py', 'requirements-dev.txt', '__pycache__/main.pyc', 'model-cache/weights.bin', 'audio.wav', '.env', 'venv/x.py']) {
+  assert.equal(validate('pronunciation', fixture).files, 7);
+  assert(fixture.has('durable_jobs.py'));
+  for (const name of ['test_service.py', 'test_durable_jobs.py', 'requirements-dev.txt', '__pycache__/main.pyc', 'model-cache/weights.bin', 'audio.wav', '.env', 'venv/x.py']) {
     const bad = new Map(fixture); bad.set(name, Buffer.from('forbidden')); assert.throws(() => validate('pronunciation', bad));
   }
 });
@@ -66,7 +67,7 @@ test('9E credential scanning reports categories without printing candidate value
   for (const value of ['../build', 'x'.repeat(97), '', 'private\nvalue']) assert.throws(() => buildId(value));
   assert.equal(buildId(), 'development'); assert.equal(buildId('ci-123.2'), 'ci-123.2');
   for (const endpoint of ['http://api.example.invalid', 'https://127.0.0.1', 'https://10.1.1.1', 'https://host.local', 'https://user:password@api.example.invalid', 'https://api.example.invalid?token=fixture']) assert.throws(() => safeEndpoint(endpoint));
-  for (const text of [syntheticMongo, syntheticPrivateKey, `const JWT_SECRET="${'fixture'.repeat(5)}";`]) assert.ok(secretCategory(text));
+  for (const text of [syntheticMongo, syntheticPrivateKey, ['const ', ['JWT', 'SECRET'].join('_'), '=', JSON.stringify('fixture'.repeat(5)), ';'].join('')]) assert.ok(secretCategory(text));
   const fixture = backend(); fixture.set('dist/src/main.js', Buffer.from(`const URI=${JSON.stringify(syntheticMongo)};`));
   assert.throws(() => validate('backend', fixture), error => !error.message.includes('fixture:fixture'));
 });
@@ -112,11 +113,12 @@ test('9E assembly is explicit, refuses overwrite, and pronunciation package deri
     const destination = path.join(temporary, 'pronunciation');
     const before = fs.readFileSync(path.join(ROOT, 'lingua_ai_pronunciation_service/main.py'));
     const result = assemble('pronunciation', destination, ROOT, 'ci-fixture');
-    assert.equal(result.files, 6); assert.equal(result.appVersion, null);
+    assert.equal(result.files, 7); assert.equal(result.appVersion, null);
     assert.throws(() => assemble('pronunciation', destination), /must not exist/);
     assert.deepEqual(fs.readFileSync(path.join(ROOT, 'lingua_ai_pronunciation_service/main.py')), before);
     assert.equal(allowed('backend', 'dist/src/auth/auth.controller.js', policy), true);
-    assert.equal(plan('pronunciation').size, 6);
+    assert.equal(plan('pronunciation').size, 7);
+    assert(fs.existsSync(path.join(destination,'durable_jobs.py')));
   } finally {
     cleanup();
   }

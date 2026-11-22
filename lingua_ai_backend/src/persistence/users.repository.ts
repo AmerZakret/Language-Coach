@@ -114,7 +114,7 @@ function userDefaults(): Readonly<Record<string, unknown>> {
     levelPerLanguage: Object.create(null) as Record<string, string>,
   };
 }
-function userRecord(row: Record<string, unknown>): UserRecord {
+export function userRecord(row: Record<string, unknown>): UserRecord {
   const data = mapDomainRow(row, fields, userDefaults());
   for (const key of ['xpPerLanguage', 'levelPerLanguage'] as const) {
     const value = data[key];

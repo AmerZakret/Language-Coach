@@ -11,11 +11,23 @@ export interface SyntheticImageFingerprint {
   imageMime: string;
   imageExtension: 'png' | 'jpg' | 'jpeg' | 'webp';
 }
-export interface SyntheticPreparedImage {
+export interface PreparedCommunityImage {
   readonly syntheticPreparedImageBrand: unique symbol;
 }
+// Compatibility name for existing fixture-only callers; real capabilities are
+// minted by an independent implementation of the port, never a synthetic class.
+export type SyntheticPreparedImage = PreparedCommunityImage;
 export interface SyntheticImageEvidence extends SyntheticImageFingerprint {
   readonly url: string;
+}
+export interface CommunityMediaPort {
+  capture(
+    cap: PreparedCommunityImage,
+    owner: string,
+    admission: MutationTestAdmission,
+  ): SyntheticImageEvidence;
+  link(image: SyntheticImageEvidence): void;
+  assertSyntheticRemoval(url: string | null | undefined): void;
 }
 // This capability models fixture metadata ONLY. It is not an object-store permit,
 // uploader, deletion intent or M4 reference authorization. No I/O/callback exists.

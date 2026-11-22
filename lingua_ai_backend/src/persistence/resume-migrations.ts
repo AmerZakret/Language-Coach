@@ -3,6 +3,8 @@ import { verifyRecoveryAuthoritySchema } from './recovery-migrations';
 import { verifyGenerationSchema } from './generation-migrations';
 import { verifyMediaExclusionSchema } from './media-exclusion-schema';
 import { verifyInactiveRuntime } from './inactive-runtime-migrations';
+import { verifyEffectsRuntime } from './effects-runtime-migrations';
+import { verifyEffectsAuthority } from './effects-authority-migrations';
 import { readFileSync, readdirSync, lstatSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
@@ -27,6 +29,7 @@ import {
 } from './coordination-migrations';
 
 export type CoordinationProfile =
+  | 'wp2-runtime'
   | 'wp1-runtime'
   | 'm4b'
   | 'm4c-resume'
@@ -36,6 +39,7 @@ export type CoordinationProfile =
 export function checkedCoordinationProfile(value: CoordinationProfile) {
   if (
     ![
+      'wp2-runtime',
       'wp1-runtime',
       'm4b',
       'm4c-resume',
@@ -50,6 +54,7 @@ export function checkedCoordinationProfile(value: CoordinationProfile) {
 export function usesResumeCoordination(profile: CoordinationProfile) {
   checkedCoordinationProfile(profile);
   return [
+    'wp2-runtime',
     'm4c-resume',
     'm4d-recovery',
     'm4e-generation',
@@ -184,6 +189,10 @@ export function verifySelectedCoordinationSchema(
   config: ApplicationPgConfig | IsolatedAuthorityConfig,
   profile: CoordinationProfile,
 ) {
+  if (checkedCoordinationProfile(profile) === 'wp2-runtime')
+    return store === 'application'
+      ? verifyEffectsRuntime(client, config as ApplicationPgConfig)
+      : verifyEffectsAuthority(client, config as IsolatedAuthorityConfig);
   if (checkedCoordinationProfile(profile) === 'wp1-runtime')
     return store === 'application'
       ? verifyInactiveRuntime(client, config as ApplicationPgConfig)

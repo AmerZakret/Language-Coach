@@ -117,6 +117,10 @@ class Runtime:
         self.stopping = False
         self.active = 0
         self.pending = set()
+        self.jobs = None
+        if settings.job_directory:
+            from durable_jobs import DurableJobs
+            self.jobs = DurableJobs(settings)
 
     @property
     def ready(self):
@@ -178,6 +182,10 @@ class Runtime:
         self.executor.shutdown(wait=False, cancel_futures=True)
         event("shutdown.completed")
 
+    def run_job(self, upload, language, deadline, spec):
+        return self.jobs.execute(spec, upload, language, self.settings.max_bytes,
+                                 lambda: self.run(upload, language, deadline))
+
 
 def create_app(settings=None, model_loader=load_model):
     @asynccontextmanager
@@ -224,8 +232,25 @@ def create_app(settings=None, model_loader=load_model):
     @app.get("/health/ready")
     async def ready():
         state = getattr(app.state, "runtime", None)
-        ok = bool(state and state.ready)
-        return JSONResponse({"status": "ready" if ok else "not_ready"}, status_code=200 if ok else 503)
+        ok = bool(state and state.ready and (not state.jobs or state.jobs.available()))
+        data = {"status": "ready" if ok else "not_ready"}
+        if state and state.jobs:
+            data["durableJobs"] = {"binding": state.jobs.binding, "model": state.jobs.model}
+        return JSONResponse(data, status_code=200 if ok else 503)
+
+    @app.get("/jobs/{job_id}")
+    async def observe_job(job_id: str, request: Request):
+        state = getattr(app.state, "runtime", None)
+        supplied = request.headers.get("x-service-token", "")
+        try:
+            if not state or not state.jobs:
+                raise ServiceError("JOB_STORE_UNAVAILABLE", 503)
+            if not supplied or len(supplied) > 256 or not supplied.isascii() or not hmac.compare_digest(supplied, state.settings.token):
+                raise ServiceError("UNAUTHORIZED", 401)
+            from durable_jobs import job_spec
+            return state.jobs.observe(job_spec(request, job_id))
+        except ServiceError as error:
+            return JSONResponse({"code": error.code}, status_code=error.status)
 
     @app.post("/transcribe")
     async def transcribe(request: Request):
@@ -246,6 +271,8 @@ def create_app(settings=None, model_loader=load_model):
                     raise ServiceError("UNAUTHORIZED", 401)
             if not state.ready:
                 raise ServiceError("MODEL_NOT_READY", 503)
+            if state.jobs and not request.headers.get("x-asr-job-id"):
+                raise ServiceError("INVALID_JOB_IDENTITY", 400)
             if state.active >= config.concurrency:
                 raise ServiceError("SERVICE_BUSY", 429)
             state.active += 1  # Event-loop admission is atomic, before upload parsing.
@@ -280,8 +307,15 @@ def create_app(settings=None, model_loader=load_model):
                     raise ServiceError("INVALID_AUDIO")
                 if state.stopping:
                     raise ServiceError("MODEL_NOT_READY", 503)
-                future = asyncio.get_running_loop().run_in_executor(
-                    state.executor, state.run, upload, language, deadline)
+                if request.headers.get("x-asr-job-id"):
+                    if not state.jobs:
+                        raise ServiceError("JOB_STORE_UNAVAILABLE", 503)
+                    from durable_jobs import job_spec
+                    future = asyncio.get_running_loop().run_in_executor(
+                        state.executor, state.run_job, upload, language, deadline, job_spec(request))
+                else:
+                    future = asyncio.get_running_loop().run_in_executor(
+                        state.executor, state.run, upload, language, deadline)
                 state.track(future)
                 def release(completed):
                     if completed.cancelled():

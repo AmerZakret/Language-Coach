@@ -13,6 +13,7 @@ export class CommitBoundaryProxy {
     | 'm4e_apply_seal'
     | 'INSERT INTO lc_app.flashcard_operations'
     | 'INSERT INTO lc_app.principal_allocations'
+    | 'INSERT INTO lc_app.wp2_objects'
     | 'append_checkpoint';
   private releaseCommit: (() => void) | undefined;
   private reachedResolve: () => void = () => undefined;
@@ -128,6 +129,7 @@ export class CommitBoundaryProxy {
       | 'm4e_apply_seal'
       | 'INSERT INTO lc_app.flashcard_operations'
       | 'INSERT INTO lc_app.principal_allocations'
+      | 'INSERT INTO lc_app.wp2_objects'
       | 'append_checkpoint',
   ) {
     this.queryMarker = marker;

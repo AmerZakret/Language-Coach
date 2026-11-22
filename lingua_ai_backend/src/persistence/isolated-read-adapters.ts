@@ -133,7 +133,7 @@ export function createIsolatedReadAdapters(
       const p = await jwt.verifyAsync<{ sub: unknown }>(token, {
         algorithms: ['HS256'],
         ignoreExpiration: false,
-        ...(profile === 'wp1-runtime'
+        ...(profile === 'wp1-runtime' || profile === 'wp2-runtime'
           ? inactiveJwtScope(database.config.identity!)
           : {}),
       });

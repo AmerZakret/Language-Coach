@@ -396,6 +396,36 @@ export class S3ObjectStorage implements ObjectStorage {
       (await this.request('HEAD', key, { versionId: version })).headers,
     );
   }
+  /** Observe an exact immutable plan after an uncertain PUT, never list keys.
+   * A precondition failure is observation, not permission to overwrite. */
+  async recoverImmutable(key: string, body: Buffer, contentType: string) {
+    this.key(key);
+    let info: ObjectInfo;
+    try {
+      info = this.info((await this.request('HEAD', key)).headers);
+    } catch (error) {
+      if (!(error instanceof ObjectRequestError) || error.status !== 404)
+        throw error;
+      try {
+        return await this.createImmutable(key, body, contentType);
+      } catch (putError) {
+        if (
+          !(putError instanceof ObjectRequestError) ||
+          putError.status !== 412
+        )
+          throw putError;
+        info = this.info((await this.request('HEAD', key)).headers);
+      }
+    }
+    if (
+      info.size !== body.length ||
+      info.contentType !== contentType ||
+      info.sha256 !== hash(body) ||
+      !(await this.read(key, info.version)).equals(body)
+    )
+      throw new Error('OBJECT_CHECKSUM_MISMATCH');
+    return info;
+  }
   delete(key: string): Promise<void> {
     return Promise.resolve().then(() => {
       this.key(key);

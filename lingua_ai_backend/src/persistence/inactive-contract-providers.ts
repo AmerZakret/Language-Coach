@@ -33,6 +33,7 @@ import { IsolatedAuthority } from './isolated-authority';
 import { createIsolatedServiceAdapters } from './isolated-service-adapters';
 import { ProgressPersistenceError } from './progress.repositories';
 import { ApplicationPgError } from './pg-errors';
+import { isEffectsMedia } from './effects-media';
 import type { CoordinationProfile } from './resume-migrations';
 import {
   FlashcardPersistenceError,
@@ -53,6 +54,9 @@ import { RateLimitError } from '../security/abuse-controls';
 import { PronunciationService } from '../pronunciation/pronunciation.service';
 import type { AssessPronunciationDto } from '../pronunciation/dto/assess-pronunciation.dto';
 import type { PrincipalAllocation } from './principal-allocation';
+import { isEffectsInference, type EffectsInference } from './effects-inference';
+import { isEffectsSpeech, type EffectsSpeech } from './effects-speech';
+import type { RealEffectKind } from './effect-journal';
 
 interface RequestBinding {
   readonly allocationKey: unknown;
@@ -61,6 +65,8 @@ interface RequestBinding {
   readonly headers: TimelineHeaders;
   active: boolean;
   readonly login: boolean;
+  readonly recoveryKind?: RealEffectKind;
+  recoveryOnly?: boolean;
 }
 export function createInactiveContractProviders(
   database: ApplicationDatabase,
@@ -75,8 +81,40 @@ export function createInactiveContractProviders(
   metadata?: ApplicationDatabase,
   simulation?: 'synthetic-m6d-inference-only',
   allocation?: PrincipalAllocation,
+  media?: import('./effects-media').EffectsMedia,
+  realInference?: EffectsInference,
+  realSpeech?: EffectsSpeech,
 ) {
-  if (profile === 'wp1-runtime' && simulation !== undefined)
+  if (
+    realSpeech &&
+    (profile !== 'wp2-runtime' ||
+      !isEffectsSpeech(realSpeech) ||
+      !media ||
+      realSpeech.journal !== media.journal ||
+      simulation !== undefined)
+  )
+    throw new ApplicationPgError('DISABLED');
+  if (
+    realInference &&
+    (profile !== 'wp2-runtime' ||
+      !isEffectsInference(realInference) ||
+      realInference.journal.database !== database ||
+      realInference.journal.authority !== authority ||
+      simulation !== undefined)
+  )
+    throw new ApplicationPgError('DISABLED');
+  if (
+    media &&
+    (profile !== 'wp2-runtime' ||
+      !isEffectsMedia(media, media.journal) ||
+      media.journal.database !== database ||
+      media.journal.authority !== authority)
+  )
+    throw new ApplicationPgError('DISABLED');
+  if (
+    (profile === 'wp1-runtime' || profile === 'wp2-runtime') &&
+    simulation !== undefined
+  )
     throw new ApplicationPgError('DISABLED');
   const inference =
     simulation === 'synthetic-m6d-inference-only'
@@ -189,6 +227,13 @@ export function createInactiveContractProviders(
           throw new ServerTimelineError(e.code);
         const messages: Record<string, string> = {
           INVALID_OPERATION_ID: 'A valid X-Idempotency-Key is required',
+          EFFECT_RECEIPT_CONFLICT: 'The existing receipt requires observation',
+          EFFECT_RECEIPT_INCONSISTENT:
+            'The completed effect requires observation',
+          EFFECT_INPUT_CHANGED: 'The resource changed during inference',
+          EFFECT_INPUT_INVALID: 'Invalid inference input',
+          EFFECT_RESOURCE_DENIED: 'Inference resource is unavailable',
+          EFFECT_OUTCOME_PENDING: 'The effect outcome requires observation',
           IDEMPOTENCY_CONFLICT: 'Operation key payload changed',
           INVALID_RESOURCE_REVISION: 'Expected revision is required',
           STALE_RESOURCE_REVISION:
@@ -270,7 +315,7 @@ export function createInactiveContractProviders(
   }
   async function bound(id: string, mutation = false) {
     const b = current();
-    const user = await boundary(() => commands.me(b.bearer));
+    const user = await boundary(principal);
     if (typeof id !== 'string' || user.id !== id.toLowerCase())
       throw new ForbiddenException();
     // Recheck lifetime after asynchronous admission, before issuing another command.
@@ -284,6 +329,32 @@ export function createInactiveContractProviders(
         throw new ServerTimelineError('SERVER_TIMELINE_CHANGED');
     }
     return { bearer: b.bearer, user };
+  }
+  async function recoveryAdmission() {
+    const b = current();
+    if (!media || !b.recoveryKind || b.headers['x-data-timeline'] !== timeline)
+      return undefined;
+    mutationProtocol(b.headers, 'ENFORCE_MUTATIONS', 'inactive-wp2');
+    const user = await media.journal.recoveryPrincipal(
+      b.bearer,
+      b.recoveryKind,
+      operationKey(b.allocationKey),
+    );
+    if (user && b.active) {
+      b.recoveryOnly = true;
+      return user;
+    }
+    return undefined;
+  }
+  async function principal() {
+    const b = current();
+    try {
+      return await commands.me(b.bearer);
+    } catch (error) {
+      const recovered = await recoveryAdmission();
+      if (recovered) return recovered;
+      throw error;
+    }
   }
   const users = Object.freeze({
     findById: async (id: string) => {
@@ -374,7 +445,7 @@ export function createInactiveContractProviders(
     );
   }
   const posts = Object.freeze({
-    create: (
+    create: async (
       id: string,
       _name: string,
       learningLanguage: string,
@@ -382,11 +453,18 @@ export function createInactiveContractProviders(
       image?: Express.Multer.File,
       operationId?: string,
     ) => {
-      if (image) return unsupported();
+      if (image) {
+        if (!media) return unsupported();
+        const { bearer } = await bound(id, true);
+        return boundary(() =>
+          media.createPost(bearer, operationId!, learningLanguage, text, image),
+        );
+      }
       if (!text)
         throw new BadRequestException(
           'Post must contain either text or an image',
         );
+      if (current().recoveryOnly) return unsupported();
       return community(
         id,
         { type: 'community-create', learningLanguage, text },
@@ -447,7 +525,8 @@ export function createInactiveContractProviders(
   });
   class InactivePasswordAuth extends AuthService {
     register(name: string, email: string, password: string) {
-      if (!allocation || profile !== 'wp1-runtime') return unsupported();
+      if (!allocation || !['wp1-runtime', 'wp2-runtime'].includes(profile))
+        return unsupported();
       const b = current();
       return boundary(() =>
         allocation.register(
@@ -458,7 +537,8 @@ export function createInactiveContractProviders(
       );
     }
     guest() {
-      if (!allocation || profile !== 'wp1-runtime') return unsupported();
+      if (!allocation || !['wp1-runtime', 'wp2-runtime'].includes(profile))
+        return unsupported();
       const b = current();
       return boundary(() =>
         allocation.guest(b.allocationKey, b.allocationToken),
@@ -483,15 +563,24 @@ export function createInactiveContractProviders(
           file: Express.Multer.File,
           dto: AssessPronunciationDto,
         ) => {
-          if (!inference) return unsupported();
+          if (!inference && !realSpeech) return unsupported();
           const captured = Object.freeze({ ...dto });
           const audio = file && { ...file, buffer: Buffer.from(file.buffer) };
           const b = current();
-          const principal = await boundary(() => commands.me(b.bearer));
-          const { user } = await bound(principal.id, true);
+          const actor = await boundary(principal);
+          const { user } = await bound(actor.id, true);
+          if (realSpeech)
+            return boundary(() =>
+              realSpeech.assess(
+                b.bearer,
+                operationKey(b.allocationKey),
+                audio,
+                captured,
+              ),
+            );
           const result = await boundary(() =>
-            inference.runAs(user, () =>
-              inference.assessPronunciation(audio, captured),
+            inference!.runAs(user, () =>
+              inference!.assessPronunciation(audio, captured),
             ),
           );
           await boundary(() => reads.assertCurrent());
@@ -589,14 +678,14 @@ export function createInactiveContractProviders(
               score: input.score as number,
             };
           else if (
-            simulation === 'synthetic-m6d-inference-only' &&
+            (simulation === 'synthetic-m6d-inference-only' || realInference) &&
             type === 'create-flashcard'
           ) {
             const { userId, ...values } = input;
             if (userId !== id) throw new ForbiddenException();
             command = { type, input: values as unknown as NewFlashcard };
           } else if (
-            simulation === 'synthetic-m6d-inference-only' &&
+            (simulation === 'synthetic-m6d-inference-only' || realInference) &&
             type === 'update-flashcard'
           ) {
             const { id: cardId, ...values } = input;
@@ -607,6 +696,21 @@ export function createInactiveContractProviders(
             };
           } else return unsupported();
           const { bearer, user } = await bound(id, true);
+          if (
+            realInference &&
+            (command.type === 'create-flashcard' ||
+              command.type === 'update-flashcard')
+          )
+            return boundary(
+              () =>
+                realInference.flashcard(
+                  bearer,
+                  operationKey(operationId),
+                  command,
+                ),
+              undefined,
+              type,
+            );
           // Require durable identity even though the legacy API permits unkeyed
           // card calls. Staging never guesses success after an uncertain commit.
           return boundary(
@@ -654,9 +758,17 @@ export function createInactiveContractProviders(
           targetLanguage: string | undefined,
           operationId: string,
         ) => {
-          if (simulation !== 'synthetic-m6d-inference-only')
+          if (simulation !== 'synthetic-m6d-inference-only' && !realInference)
             return unsupported();
           const { bearer, user } = await bound(id, true);
+          if (realInference)
+            return boundary(() =>
+              realInference.chat(bearer, operationId, {
+                message,
+                language,
+                targetLanguage,
+              }),
+            );
           return boundary(() =>
             inference!.runAs(user, () =>
               commands.sendMessage(
@@ -674,11 +786,27 @@ export function createInactiveContractProviders(
           language: string,
           targetLanguage: string,
         ) => {
-          if (!inference) return unsupported();
+          if (!inference && !realInference) return unsupported();
+          if (realInference) {
+            const { bearer } = await bound(id, true);
+            return boundary(() =>
+              realInference.writing(
+                bearer,
+                operationKey(current().allocationKey),
+                { topic, text, language, targetLanguage },
+              ),
+            );
+          }
           const { user } = await bound(id, true);
           const result = await boundary(() =>
-            inference.runAs(user, () =>
-              inference.checkWriting(id, topic, text, language, targetLanguage),
+            inference!.runAs(user, () =>
+              inference!.checkWriting(
+                id,
+                topic,
+                text,
+                language,
+                targetLanguage,
+              ),
             ),
           );
           await boundary(() => reads.assertCurrent());
@@ -696,6 +824,14 @@ export function createInactiveContractProviders(
   return Object.freeze({
     providers,
     inference,
+    recoveryAdmission,
+    mediaRead: async (url: string) => {
+      if (!media) return unsupported();
+      const b = current();
+      const value = await boundary(() => media.read(b.bearer, url));
+      if (!b.active) throw new UnauthorizedException();
+      return value;
+    },
     middleware: (req: Request, res: Response, next: NextFunction) => {
       const b: RequestBinding = {
         allocationKey: req.headers['x-idempotency-key'],
@@ -710,6 +846,26 @@ export function createInactiveContractProviders(
         }),
         active: true,
         login: req.method === 'POST' && /^\/auth\/login\/?$/i.test(req.path),
+        recoveryKind:
+          req.method === 'POST' && /^\/pronunciation\/assess\/?$/.test(req.path)
+            ? 'pronunciation'
+            : req.method === 'POST' && /^\/ai-coach\/chat\/?$/.test(req.path)
+              ? 'chat'
+              : req.method === 'POST' &&
+                  /^\/ai-coach\/writing-check\/?$/.test(req.path)
+                ? 'writing'
+                : (req.method === 'POST' &&
+                      /^\/flashcards\/?$/.test(req.path)) ||
+                    (req.method === 'PUT' &&
+                      /^\/flashcards\/[a-f0-9]{24}\/?$/.test(req.path))
+                  ? 'flashcard'
+                  : req.method === 'POST' &&
+                      /^\/community\/posts\/?$/.test(req.path) &&
+                      /^multipart\/form-data;/.test(
+                        req.headers['content-type'] ?? '',
+                      )
+                    ? 'upload'
+                    : undefined,
       };
       res.once('finish', () => {
         b.active = false;

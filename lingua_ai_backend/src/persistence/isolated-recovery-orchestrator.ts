@@ -18,15 +18,22 @@ export class IsolatedRecoveryOrchestrator {
     private readonly authority: IsolatedAuthority,
     private readonly application: ApplicationDatabase,
     confirmation?: 'synthetic-m4d-recovery-tests',
-    private readonly profile: 'm4d-recovery' | 'wp1-runtime' = 'm4d-recovery',
+    private readonly profile:
+      | 'm4d-recovery'
+      | 'wp1-runtime'
+      | 'wp2-runtime' = 'm4d-recovery',
   ) {
     if (
       confirmation !== 'synthetic-m4d-recovery-tests' ||
-      !['m4d-recovery', 'wp1-runtime'].includes(profile) ||
+      !['m4d-recovery', 'wp1-runtime', 'wp2-runtime'].includes(profile) ||
       !isIsolatedAuthority(
         authority,
-        profile === 'wp1-runtime' ? profile : undefined,
-        profile === 'wp1-runtime' ? 'timeline_operator' : undefined,
+        profile === 'wp1-runtime' || profile === 'wp2-runtime'
+          ? profile
+          : undefined,
+        profile === 'wp1-runtime' || profile === 'wp2-runtime'
+          ? 'timeline_operator'
+          : undefined,
       ) ||
       application.config.role !== 'lc_app_operator'
     )
@@ -85,7 +92,7 @@ export class IsolatedRecoveryOrchestrator {
       const existing = await this.authority.recoveryOutcome(deliveryId);
       if (existing && existing.outcome !== 'VERIFIED_COMMITTED')
         return { ...existing, intentId };
-      if (this.profile === 'wp1-runtime') {
+      if (this.profile === 'wp1-runtime' || this.profile === 'wp2-runtime') {
         // Reuse the witnessed exact-plan protocol, including both checkpoint
         // boundaries. The delivery capability still fences every authority write.
         let decision: RecoveryDecision;
@@ -95,7 +102,7 @@ export class IsolatedRecoveryOrchestrator {
             scoped,
             this.application,
             'synthetic-m4e-generation-tests',
-            'wp1-runtime',
+            this.profile,
           ).control(plan);
           decision = {
             outcome: 'VERIFIED_COMMITTED',

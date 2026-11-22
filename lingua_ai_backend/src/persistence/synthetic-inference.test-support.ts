@@ -79,7 +79,9 @@ function installTransport() {
       url.hostname !== 'generativelanguage.googleapis.com' ||
       url.protocol !== 'https:' ||
       url.pathname !== '/v1beta/models/synthetic-local:generateContent' ||
-      url.searchParams.get('key') !== t.key ||
+      new Headers(init?.headers).get('x-goog-api-key') !== t.key ||
+      url.search !== '' ||
+      init?.redirect !== 'error' ||
       init?.method !== 'POST'
     )
       throw Error('EXTERNAL_INFERENCE_DISABLED');

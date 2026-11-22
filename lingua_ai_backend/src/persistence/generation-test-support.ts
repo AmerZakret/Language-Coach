@@ -88,8 +88,8 @@ export async function provisionWitnessBase(
     throw error;
   }
 }
-export async function createGenerationFixture() {
-  const f = await createRecoveryFixture(),
+export async function createGenerationFixture(storage?: 'isolated-wp2-only') {
+  const f = await createRecoveryFixture(storage),
     resources: IsolatedAuthority[] = [];
   const initial = await f.operator.snapshot(),
     w = await provisionWitnessBase(f.authorityName, initial.last_event);

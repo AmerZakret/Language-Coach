@@ -7,14 +7,20 @@ import { ApplicationDatabase } from './application-database';
 import { ApplicationPgError } from './pg-errors';
 import { IsolatedAuthority, isIsolatedAuthority } from './isolated-authority';
 import { createIsolatedWriteRepositories } from './isolated-write-repositories';
-import { isolatedWriteRepositoryScope } from './repository-scope';
+import {
+  isolatedWriteRepositoryScope,
+  repositoryQuery,
+} from './repository-scope';
 import {
   PgFlashcardsRepository,
   type FlashcardMutation,
 } from './flashcards.repositories';
 import { PgChatRepository, type ChatSendInput } from './chat.repositories';
 import { dataProperties } from './domain-row-mapping';
-import { mutationOperationId } from './mutation-receipts.repository';
+import {
+  mutationOperationId,
+  mutationFailure,
+} from './mutation-receipts.repository';
 import type { IsolatedWriteTx } from './isolated-write-transaction';
 import type { CoordinationProfile } from './resume-migrations';
 import { serializePgUser, type ProfilePatch } from './users.repository';
@@ -48,7 +54,8 @@ export function createIsolatedServiceAdapters(
   inference?: SyntheticInference,
 ) {
   if (
-    (profile === 'wp1-runtime' && inference !== undefined) ||
+    ((profile === 'wp1-runtime' || profile === 'wp2-runtime') &&
+      inference !== undefined) ||
     (inference !== undefined && !isSyntheticInference(inference))
   )
     throw new ApplicationPgError('DISABLED');
@@ -96,7 +103,8 @@ export function createIsolatedServiceAdapters(
   // I/O or ambiguous external execution. Real provider preparation is deferred.
   const cards = new PgFlashcardsRepository(scope, {
     generateContext: (word, translation, language) => {
-      if (profile === 'wp1-runtime') return disabled();
+      if (profile === 'wp1-runtime' || profile === 'wp2-runtime')
+        return disabled();
       contextCalls++;
       if (inference)
         return inference.generateContext(word, translation, language);
@@ -108,7 +116,8 @@ export function createIsolatedServiceAdapters(
   });
   const chat = new PgChatRepository(scope, {
     generateReply: (message) => {
-      if (profile === 'wp1-runtime') return disabled();
+      if (profile === 'wp1-runtime' || profile === 'wp2-runtime')
+        return disabled();
       replyCalls++;
       if (inference) return inference.generateReply(message);
       return Promise.resolve({
@@ -130,7 +139,7 @@ export function createIsolatedServiceAdapters(
       const payload = await jwt.verifyAsync<Record<string, unknown>>(token, {
         algorithms: ['HS256'],
         ignoreExpiration: false,
-        ...(profile === 'wp1-runtime'
+        ...(profile === 'wp1-runtime' || profile === 'wp2-runtime'
           ? inactiveJwtScope(database.config.identity!)
           : {}),
       });
@@ -259,7 +268,19 @@ export function createIsolatedServiceAdapters(
         'expectedRevision',
         'liked',
       ]);
-      return execute(bearer, (tx) => r.community(tx, captured, key));
+      return execute(bearer, async (tx) => {
+        if (profile === 'wp2-runtime' && captured.type === 'community-create') {
+          const pending = await repositoryQuery(
+            scope,
+            tx,
+            "SELECT 1 FROM lc_app.wp2_effect_operations WHERE owner_id=$1 AND kind='upload' AND operation_id=$2",
+            [t.owner(tx), mutationOperationId(key)],
+          );
+          if (pending.rowCount)
+            return mutationFailure('IDEMPOTENCY_CONFLICT', 409);
+        }
+        return r.community(tx, captured, key);
+      });
     },
     /** Read-only owner authorization, then independent journal/reference observation.
      * No app transaction is held while acquiring the observer's app connection.
@@ -311,7 +332,10 @@ export function createIsolatedServiceAdapters(
     },
     providerEvidence: () =>
       Object.freeze({
-        scope: profile === 'wp1-runtime' ? 'UNAVAILABLE' : 'SIMULATED_ONLY',
+        scope:
+          profile === 'wp1-runtime' || profile === 'wp2-runtime'
+            ? 'UNAVAILABLE'
+            : 'SIMULATED_ONLY',
         contextCalls,
         replyCalls,
       }),

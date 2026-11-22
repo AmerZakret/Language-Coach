@@ -36,6 +36,11 @@ async function main() {
     "deployment/local-postgres",
   ])
     list(relative);
+  if (
+    process.env.LC_WP2_VALIDATION === "disposable-effects-only" &&
+    process.env.WP2_ASR_BINDING
+  )
+    list("asr-source");
   const digest = (bytes) =>
     crypto.createHash("sha256").update(bytes).digest("hex");
   const hashes = {};
@@ -63,8 +68,17 @@ async function main() {
     ),
     { flag: "wx" },
   );
+  if (
+    process.env.LC_WP2_VALIDATION !== undefined &&
+    process.env.LC_WP2_VALIDATION !== "disposable-effects-only"
+  )
+    throw Error("UNSUPPORTED_SNAPSHOT_PROFILE");
+  const selected =
+    process.env.LC_WP2_VALIDATION === "disposable-effects-only"
+      ? require("/workspace/deployment/application-postgres/jest.effects-validation.config.cjs")
+      : require("/workspace/deployment/application-postgres/jest.cutover-validation.config.cjs");
   const config = {
-    ...require("/workspace/deployment/application-postgres/jest.cutover-validation.config.cjs"),
+    ...selected,
     rootDir: path.join(target, "lingua_ai_backend/src"),
   };
   // Workers inherit a local compiler config, rather than touching host mounts.

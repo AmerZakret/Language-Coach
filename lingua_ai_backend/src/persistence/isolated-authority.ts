@@ -1,4 +1,5 @@
 import { Client } from 'pg';
+import { randomUUID } from 'node:crypto';
 import { IsolatedHighWater, isIsolatedHighWater } from './isolated-high-water';
 import type { MediaLedgerEvidence } from './media-recovery-contract';
 import {
@@ -9,6 +10,9 @@ import {
 import { IDENTITY_V4 } from './pg-config';
 import type { RecoveryDecision } from './resume-contract';
 import { ApplicationPgError } from './pg-errors';
+import { mapPayloadJson } from './pg-row-mapping';
+export const ASR_MODEL_ID =
+  'faster-whisper-base@0c3dc4cad26687518c6d67003935c3839375afaf49351bb941d99d9de8236cc3';
 import {
   checkedIsolatedAuthorityConfig,
   type IsolatedAuthorityConfig,
@@ -76,12 +80,12 @@ export class IsolatedAuthority {
     this.config = checkedIsolatedAuthorityConfig(config);
     checkedCoordinationProfile(profile);
     if (
-      ['m4e-generation', 'wp1-runtime'].includes(profile) &&
+      ['m4e-generation', 'wp1-runtime', 'wp2-runtime'].includes(profile) &&
       (!highWater || !isIsolatedHighWater(highWater))
     )
       throw new ApplicationPgError('DISABLED');
     if (
-      profile === 'wp1-runtime' &&
+      (profile === 'wp1-runtime' || profile === 'wp2-runtime') &&
       this.config.role === 'timeline_reader' &&
       !isIsolatedHighWater(highWater!, 'timeline_reader')
     )
@@ -222,7 +226,7 @@ export class IsolatedAuthority {
   }
   async snapshot(): Promise<Readonly<CoordinationSnapshot>> {
     const observed = await this.checkpointObservation();
-    if (['m4e-generation', 'wp1-runtime'].includes(this.profile))
+    if (['m4e-generation', 'wp1-runtime', 'wp2-runtime'].includes(this.profile))
       await this.highWater!.assertObservation(observed);
     const { authorityDatabase, ...s } = observed;
     void authorityDatabase;
@@ -230,7 +234,9 @@ export class IsolatedAuthority {
   }
   async reconcileHighWater() {
     if (
-      !['m4e-generation', 'wp1-runtime'].includes(this.profile) ||
+      !['m4e-generation', 'wp1-runtime', 'wp2-runtime'].includes(
+        this.profile,
+      ) ||
       this.config.role !== 'timeline_operator'
     )
       throw new ApplicationPgError('DISABLED');
@@ -271,6 +277,7 @@ export class IsolatedAuthority {
           'm4d-recovery',
           'm4e-generation',
           'wp1-runtime',
+          'wp2-runtime',
         ].includes(this.profile)
           ? await client.query<{ result: CoordinationIntent }>(
               'SELECT timeline_authority.m4d_progress($1::jsonb,$2::text,$3::int,$4::jsonb,$5::jsonb) AS result',
@@ -407,6 +414,383 @@ export class IsolatedAuthority {
         ).rows[0].result,
     );
   }
+  /** Typed model dispatch, with the same H0 owner-connection fence as uploads.
+   * An unknown provider/persistence outcome leaves an orphan, never a retry lease.
+   */
+  async createInferenceEffect<T>(
+    intent: {
+      operationId: string;
+      ownerHash: string;
+      requestHash: string;
+      model: string;
+    },
+    generate: () => Promise<T>,
+    persist: (result: T) => Promise<void>,
+  ): Promise<void> {
+    if (
+      this.closed ||
+      this.profile !== 'wp2-runtime' ||
+      this.config.role !== 'timeline_reader'
+    )
+      throw new ApplicationPgError('DISABLED');
+    const captured = Object.freeze({ ...intent });
+    if (
+      !IDENTITY_V4.test(captured.operationId) ||
+      !/^[a-f0-9]{64}$/.test(captured.ownerHash) ||
+      !/^[a-f0-9]{64}$/.test(captured.requestHash) ||
+      !['gemini-3.1-flash-lite', ASR_MODEL_ID].includes(captured.model)
+    )
+      throw new ApplicationPgError('CONFIGURATION');
+    const s = await this.snapshot();
+    if (
+      s.mode !== 'OPEN' ||
+      s.orphan_effect_count !== '0' ||
+      s.pending_intent_count !== '0'
+    )
+      throw new ApplicationPgError('IDENTITY');
+    if (this.active >= 4) throw new ApplicationPgError('TIMEOUT');
+    this.active++;
+    const client = new Client({
+      connectionString: this.config.connectionString,
+      connectionTimeoutMillis: 500,
+      statement_timeout: 1000,
+      query_timeout: 1500,
+      application_name: 'synthetic-wp2-inference-effect',
+      options: '-c search_path=pg_catalog -c timezone=UTC',
+    });
+    client.on('error', () => undefined);
+    this.clients.add(client);
+    const effect = randomUUID();
+    const deadline = setTimeout(() => {
+      void client.end().catch(() => undefined);
+    }, 45000);
+    try {
+      await client.connect();
+      await verifySelectedCoordinationSchema(
+        client,
+        'authority',
+        this.config,
+        this.profile,
+      );
+      await client.query(
+        'SELECT timeline_authority.begin_inference_effect($1,$2,$3,$4,$5,$6,$7,$8,$9)',
+        [
+          s.environment,
+          s.storage_identity,
+          s.timeline_id,
+          s.generation,
+          effect,
+          captured.operationId,
+          captured.ownerHash,
+          captured.requestHash,
+          captured.model,
+        ],
+      );
+      const result = await generate();
+      await client.query(
+        'SELECT timeline_authority.wp2_record_result($1,$2::jsonb)',
+        [effect, JSON.stringify(mapPayloadJson(result))],
+      );
+      await persist(result);
+      await client.query('SELECT timeline_authority.finish_file_effect($1)', [
+        effect,
+      ]);
+    } finally {
+      // Even a provider timeout may have consumed quota remotely. No automatic
+      // redispatch, no SETTLED before durable result, no fabricated compensation.
+      clearTimeout(deadline);
+      this.clients.delete(client);
+      this.active--;
+      await client.end().catch(() => undefined);
+    }
+  }
+  /** Separate durable authority permit around an immutable upload. */
+  async createObjectEffect<T>(
+    record: {
+      operationId: string;
+      requestHash: string;
+      id: string;
+      publicName: string;
+      environment: string;
+      namespace: string;
+      bucket: string;
+      storageIdentity: string;
+      key: string;
+      ownerHash: string;
+      sha256: string;
+      bytes: number;
+      contentType: string;
+    },
+    put: () => Promise<{
+      version: string;
+      sha256: string;
+      size: number;
+      contentType: string;
+    }>,
+    persist: (
+      info: {
+        version: string;
+        sha256: string;
+        size: number;
+        contentType: string;
+      },
+      effectId: string,
+    ) => Promise<T>,
+  ): Promise<T> {
+    if (
+      this.profile !== 'wp2-runtime' ||
+      this.config.role !== 'timeline_reader' ||
+      this.closed
+    )
+      throw new ApplicationPgError('DISABLED');
+    const captured = Object.freeze({ ...record });
+    if (
+      !/^[a-f0-9]{64}$/.test(captured.ownerHash) ||
+      !/^[a-f0-9]{64}$/.test(captured.sha256) ||
+      !Number.isInteger(captured.bytes) ||
+      captured.bytes < 1 ||
+      captured.bytes > 5242880 ||
+      !['image/png', 'image/jpeg', 'image/webp'].includes(captured.contentType)
+    )
+      throw new ApplicationPgError('CONFIGURATION');
+    const s = await this.snapshot();
+    if (
+      s.mode !== 'OPEN' ||
+      s.orphan_effect_count !== '0' ||
+      s.pending_intent_count !== '0'
+    )
+      throw new ApplicationPgError('IDENTITY');
+    if (this.active >= 4) throw new ApplicationPgError('TIMEOUT');
+    this.active++;
+    const client = new Client({
+      connectionString: this.config.connectionString,
+      connectionTimeoutMillis: 500,
+      statement_timeout: 1000,
+      query_timeout: 1500,
+      application_name: 'synthetic-wp2-object-effect',
+      options: '-c search_path=pg_catalog -c timezone=UTC',
+    });
+    client.on('error', () => undefined);
+    this.clients.add(client);
+    const effectId = randomUUID();
+    let permit = false,
+      dispatched = false;
+    const deadline = setTimeout(() => {
+      void client.end().catch(() => undefined);
+    }, 60000);
+    try {
+      await client.connect();
+      await verifySelectedCoordinationSchema(
+        client,
+        'authority',
+        this.config,
+        this.profile,
+      );
+      await client.query(
+        'SELECT timeline_authority.wp2_begin_upload($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb)',
+        [
+          s.environment,
+          s.storage_identity,
+          s.timeline_id,
+          s.generation,
+          effectId,
+          captured.operationId,
+          captured.ownerHash,
+          captured.requestHash,
+          JSON.stringify(captured),
+        ],
+      );
+      permit = true;
+      dispatched = true;
+      const info = await put();
+      if (
+        info.sha256 !== captured.sha256 ||
+        info.size !== captured.bytes ||
+        info.contentType !== captured.contentType
+      )
+        throw new ApplicationPgError('IDENTITY');
+      await client.query(
+        'SELECT timeline_authority.object_record($1,$2,$3,$4)',
+        [captured.id, effectId, 'STORED', info.version],
+      );
+      await client.query(
+        'SELECT timeline_authority.wp2_record_result($1,$2::jsonb)',
+        [effectId, JSON.stringify(mapPayloadJson(info))],
+      );
+      const result = await persist(info, effectId);
+      await client.query('SELECT timeline_authority.finish_file_effect($1)', [
+        effectId,
+      ]);
+      permit = false;
+      return result;
+    } catch (e) {
+      // Only a definitely pre-dispatch failure may release a permit. A failed
+      // socket/commit after dispatch retains durable uncertainty and blocks reuse.
+      if (permit && !dispatched)
+        await client
+          .query('SELECT timeline_authority.finish_file_effect($1)', [effectId])
+          .catch(() => undefined);
+      throw e;
+    } finally {
+      clearTimeout(deadline);
+      this.clients.delete(client);
+      this.active--;
+      await client.end().catch(() => undefined);
+    }
+  }
+  /** Recover one exact operation. Never steals a live owner, resets a floor,
+   * changes timeline/generation, or regenerates unknown external Gemini work. */
+  async resumeEffect<T>(
+    intent: {
+      operationId: string;
+      ownerHash: string;
+      requestHash: string;
+      model: string;
+    },
+    fence: () => Promise<void>,
+    observeOrExecute: (known: T | undefined, effectId: string) => Promise<T>,
+    persist: (result: T) => Promise<void>,
+  ): Promise<boolean> {
+    if (
+      this.closed ||
+      this.profile !== 'wp2-runtime' ||
+      this.config.role !== 'timeline_reader' ||
+      !IDENTITY_V4.test(intent.operationId) ||
+      !/^[a-f0-9]{64}$/.test(intent.ownerHash) ||
+      !/^[a-f0-9]{64}$/.test(intent.requestHash) ||
+      !['gemini-3.1-flash-lite', ASR_MODEL_ID, 'upload-store'].includes(
+        intent.model,
+      )
+    )
+      throw new ApplicationPgError('DISABLED');
+    const before = await this.snapshot();
+    if (before.mode !== 'OPEN' || before.pending_intent_count !== '0')
+      throw new ApplicationPgError('IDENTITY');
+    if (this.active >= 4) throw new ApplicationPgError('TIMEOUT');
+    this.active++;
+    const client = new Client({
+      connectionString: this.config.connectionString,
+      connectionTimeoutMillis: 500,
+      statement_timeout: 1000,
+      query_timeout: 1500,
+      application_name: 'synthetic-wp2-effect-recovery',
+      options: '-c search_path=pg_catalog -c timezone=UTC',
+    });
+    client.on('error', () => undefined);
+    this.clients.add(client);
+    const deadline = setTimeout(() => {
+      void client.end().catch(() => undefined);
+    }, 60000);
+    try {
+      await client.connect();
+      await verifySelectedCoordinationSchema(
+        client,
+        'authority',
+        this.config,
+        this.profile,
+      );
+      const r = await client.query<{
+        value: { effectId: string; result: unknown; settled: boolean } | null;
+      }>('SELECT timeline_authority.wp2_take_effect($1,$2,$3,$4,$5) value', [
+        intent.operationId,
+        intent.ownerHash,
+        intent.requestHash,
+        intent.model,
+        randomUUID(),
+      ]);
+      const taken = r.rows[0].value;
+      if (!taken) return false;
+      // Multiple crashes must not deadlock one another's recovery. Normal
+      // admission still rejects every orphan. Observe a replay-safe outcome
+      // first only here; SETTLED describes external execution, not app COMPLETE.
+      const observationFirst =
+        !taken.settled && BigInt(before.orphan_effect_count) > 1n;
+      if (!observationFirst) await fence();
+      const known =
+        taken.result === null
+          ? undefined
+          : (mapPayloadJson(taken.result, true) as T);
+      const result = await observeOrExecute(known, taken.effectId);
+      if (!taken.settled && intent.model === 'upload-store') {
+        const info = result as {
+          version: string;
+          sha256: string;
+          size: number;
+          contentType: string;
+        };
+        const i = await client.query<{
+          record: {
+            id: string;
+            publicName: string;
+            sha256: string;
+            bytes: number;
+            contentType: string;
+          };
+        }>(
+          'SELECT record FROM timeline_authority.wp2_upload_intents WHERE effect_id=$1',
+          [taken.effectId],
+        );
+        const record = i.rows[0]?.record;
+        if (
+          !record ||
+          info.sha256 !== record.sha256 ||
+          info.size !== record.bytes ||
+          info.contentType !== record.contentType
+        )
+          throw new ApplicationPgError('IDENTITY');
+        const o = await client.query<{
+          value: { status: string; version_id: string };
+        }>('SELECT timeline_authority.object_lookup($1) value', [
+          record.publicName,
+        ]);
+        if (o.rows[0]?.value?.status === 'PENDING')
+          await client.query(
+            'SELECT timeline_authority.object_record($1,$2,$3,$4)',
+            [record.id, taken.effectId, 'STORED', info.version],
+          );
+        else if (
+          !['STORED', 'LINKED'].includes(o.rows[0]?.value?.status) ||
+          o.rows[0].value.version_id !== info.version
+        )
+          throw new ApplicationPgError('IDENTITY');
+      }
+      if (taken.settled) {
+        if (
+          JSON.stringify(mapPayloadJson(result)) !==
+          JSON.stringify(mapPayloadJson(known))
+        ) {
+          // jsonb key ordering may differ; compare in PostgreSQL instead.
+          const equal = await client.query<{ ok: boolean }>(
+            'SELECT result=$2::jsonb ok FROM timeline_authority.wp2_effect_results WHERE effect_id=$1',
+            [taken.effectId, JSON.stringify(mapPayloadJson(result))],
+          );
+          if (equal.rows[0]?.ok !== true)
+            throw new ApplicationPgError('IDENTITY');
+        }
+      } else
+        await client.query(
+          'SELECT timeline_authority.wp2_record_result($1,$2::jsonb)',
+          [taken.effectId, JSON.stringify(mapPayloadJson(result))],
+        );
+      if (observationFirst) {
+        await client.query('SELECT timeline_authority.finish_file_effect($1)', [
+          taken.effectId,
+        ]);
+        await fence();
+      }
+      await persist(result);
+      if (!taken.settled && !observationFirst)
+        await client.query('SELECT timeline_authority.finish_file_effect($1)', [
+          taken.effectId,
+        ]);
+      return true;
+    } finally {
+      clearTimeout(deadline);
+      this.clients.delete(client);
+      this.active--;
+      await client.end().catch(() => undefined);
+    }
+  }
   /** Read-only existing C2 journal. No effect claim/finish/adoption or SQL grants. */
   async mediaEvidence(id: string) {
     if (
@@ -442,6 +826,52 @@ export class IsolatedAuthority {
       return r.rows[0] ? Object.freeze(r.rows[0]) : null;
     });
   }
+  async objectObservation(
+    name: string,
+  ): Promise<Record<string, unknown> | null> {
+    if (
+      this.profile !== 'wp2-runtime' ||
+      this.config.role !== 'timeline_reader' ||
+      typeof name !== 'string' ||
+      !/^[a-f0-9-]{36}\.(png|jpg|webp)$/.test(name)
+    )
+      throw new ApplicationPgError('DISABLED');
+    await this.snapshot();
+    return this.connection(
+      async (c) =>
+        (
+          await c.query<{ value: Record<string, unknown> | null }>(
+            'SELECT timeline_authority.object_lookup($1) value',
+            [name],
+          )
+        ).rows[0].value,
+    );
+  }
+  async assertObjectBinding(binding: {
+    environment: string;
+    namespace: string;
+    bucket: string;
+    storageIdentity: string;
+  }) {
+    if (
+      this.profile !== 'wp2-runtime' ||
+      this.config.role !== 'timeline_reader'
+    )
+      throw new ApplicationPgError('DISABLED');
+    await this.snapshot();
+    await this.connection(async (c) => {
+      const r = await c.query<{ valid: boolean }>(
+        'SELECT timeline_authority.object_binding_matches($1,$2,$3,$4) valid',
+        [
+          binding.environment,
+          binding.namespace,
+          binding.bucket,
+          binding.storageIdentity,
+        ],
+      );
+      if (r.rows[0]?.valid !== true) throw new ApplicationPgError('IDENTITY');
+    });
+  }
   async resumeMutation(
     input: ResumePlan,
     operation: 'begin' | 'record' | 'complete',
@@ -456,9 +886,12 @@ export class IsolatedAuthority {
         await client.query(
           "SELECT set_config('lock_timeout','500ms',true),set_config('transaction_timeout','3s',true),set_config('synchronous_commit','on',true)",
         );
-        const sql = ['m4d-recovery', 'm4e-generation', 'wp1-runtime'].includes(
-          this.profile,
-        )
+        const sql = [
+          'm4d-recovery',
+          'm4e-generation',
+          'wp1-runtime',
+          'wp2-runtime',
+        ].includes(this.profile)
           ? 'SELECT timeline_authority.m4d_progress($1::jsonb,$2::text,$3::int,$4::jsonb,$5::jsonb) AS result'
           : operation === 'begin'
             ? 'SELECT timeline_authority.begin_resume($1::jsonb) AS result'
@@ -467,9 +900,12 @@ export class IsolatedAuthority {
               : 'SELECT timeline_authority.record_resume_step($1::jsonb,$2::int,$3::jsonb) AS result';
         const { rows } = await client.query<{ result: ResumeIntent }>(
           sql,
-          ['m4d-recovery', 'm4e-generation', 'wp1-runtime'].includes(
-            this.profile,
-          )
+          [
+            'm4d-recovery',
+            'm4e-generation',
+            'wp1-runtime',
+            'wp2-runtime',
+          ].includes(this.profile)
             ? [
                 JSON.stringify(plan),
                 operation,
@@ -494,9 +930,12 @@ export class IsolatedAuthority {
   }
   private requireRecovery() {
     if (
-      !['m4d-recovery', 'm4e-generation', 'wp1-runtime'].includes(
-        this.profile,
-      ) ||
+      ![
+        'm4d-recovery',
+        'm4e-generation',
+        'wp1-runtime',
+        'wp2-runtime',
+      ].includes(this.profile) ||
       this.config.role !== 'timeline_operator'
     )
       throw new ApplicationPgError('DISABLED');
@@ -657,7 +1096,9 @@ export class IsolatedAuthority {
   }
   private requireGeneration() {
     this.requireRecovery();
-    if (!['m4e-generation', 'wp1-runtime'].includes(this.profile))
+    if (
+      !['m4e-generation', 'wp1-runtime', 'wp2-runtime'].includes(this.profile)
+    )
       throw new ApplicationPgError('DISABLED');
   }
   private sealIntent(v: SealIntent, p: SealPlan) {

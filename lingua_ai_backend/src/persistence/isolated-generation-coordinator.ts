@@ -29,16 +29,20 @@ export class IsolatedGenerationCoordinator {
     confirmation?: 'synthetic-m4e-generation-tests',
     private readonly profile: Extract<
       CoordinationProfile,
-      'm4e-generation' | 'wp1-runtime'
+      'm4e-generation' | 'wp1-runtime' | 'wp2-runtime'
     > = 'm4e-generation',
   ) {
     if (
       confirmation !== 'synthetic-m4e-generation-tests' ||
-      !['m4e-generation', 'wp1-runtime'].includes(profile) ||
+      !['m4e-generation', 'wp1-runtime', 'wp2-runtime'].includes(profile) ||
       !isIsolatedAuthority(
         authority,
-        profile === 'wp1-runtime' ? profile : undefined,
-        profile === 'wp1-runtime' ? 'timeline_operator' : undefined,
+        profile === 'wp1-runtime' || profile === 'wp2-runtime'
+          ? profile
+          : undefined,
+        profile === 'wp1-runtime' || profile === 'wp2-runtime'
+          ? 'timeline_operator'
+          : undefined,
       ) ||
       application.config.role !== 'lc_app_operator'
     )

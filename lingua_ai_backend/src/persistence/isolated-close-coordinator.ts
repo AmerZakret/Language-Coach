@@ -28,8 +28,12 @@ export class IsolatedCloseCoordinator {
       confirmation !== 'synthetic-m4b-tests' ||
       !isIsolatedAuthority(
         authority,
-        profile === 'wp1-runtime' ? profile : undefined,
-        profile === 'wp1-runtime' ? 'timeline_operator' : undefined,
+        profile === 'wp1-runtime' || profile === 'wp2-runtime'
+          ? profile
+          : undefined,
+        profile === 'wp1-runtime' || profile === 'wp2-runtime'
+          ? 'timeline_operator'
+          : undefined,
       ) ||
       application.config.role !== 'lc_app_operator'
     )

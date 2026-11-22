@@ -38,7 +38,7 @@ export function fixturePassword(role: string) {
     throw Error('SYNTHETIC_FIXTURE_REQUIRED');
   return value;
 }
-export async function provisionCoordinationBase() {
+export async function provisionCoordinationBase(storage?: 'isolated-wp2-only') {
   if (
     process.env.APPLICATION_PG_DISPOSABLE !== 'true' ||
     process.env.APPLICATION_PG_ENVIRONMENT !== 'synthetic-m3a'
@@ -190,6 +190,13 @@ export async function provisionCoordinationBase() {
         'utf8',
       ),
     );
+    if (storage !== undefined) {
+      if (storage !== 'isolated-wp2-only')
+        throw Error('FIXTURE_STORAGE_REFUSED');
+      await authorityRoot.query(
+        "SELECT timeline_authority.bind_objects('synthetic-m4b','wp2-objects-a','language-coach-wp2-a','wp2-object-store')",
+      );
+    }
     const initialize = {
       action: 'initialize',
       environment: aConfig.environment,
@@ -242,8 +249,9 @@ export async function provisionCoordinationBase() {
 }
 export async function createCoordinationFixture(
   extension?: 'synthetic-m6e-media-only',
+  storage?: 'isolated-wp2-only',
 ) {
-  const f = await provisionCoordinationBase();
+  const f = await provisionCoordinationBase(storage);
   try {
     await migrateIsolatedCoordination(
       f.appMigrator,

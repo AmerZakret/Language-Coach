@@ -19,7 +19,9 @@ export async function withVerifiedReadSnapshot<T>(
 ): Promise<T> {
   if (
     metadata.config.role !==
-      (profile === 'wp1-runtime' ? 'lc_app_reference' : 'lc_app_operator') ||
+      (profile === 'wp1-runtime' || profile === 'wp2-runtime'
+        ? 'lc_app_reference'
+        : 'lc_app_operator') ||
     runtime.config.role !== 'lc_app_runtime' ||
     metadata.config.database !== runtime.config.database ||
     !isDeepStrictEqual(metadata.config.identity, runtime.config.identity)
@@ -44,7 +46,7 @@ export async function withVerifiedReadSnapshot<T>(
         await client.query("SELECT set_config('transaction_timeout',$1,true)", [
           `${Math.max(1, deadline - Date.now())}ms`,
         ]);
-        if (profile === 'wp1-runtime') {
+        if (profile === 'wp1-runtime' || profile === 'wp2-runtime') {
           const binding = await client.query<{ valid: boolean }>(
             'SELECT lc_app.wp1_read_binding($1::jsonb) AS valid',
             [JSON.stringify(before)],
