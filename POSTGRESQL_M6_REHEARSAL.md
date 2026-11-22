@@ -78,17 +78,42 @@ activation, authority call or external storage operation is exposed.
 
 Reconciliation compares counts and sorted typed-value checksums for all fourteen
 tables, including presence and derived metadata. Raw BSON backup identity is
-separate from logical projected PG hashes. SQL JSON-null flags prevent SQL NULL
-from masquerading as completed JSON null. Additional manual field assertions,
-M3 repository reads and converted-receipt replay checks supplement shared mapping
-checksums. This is not exhaustive cross-engine query equivalence.
+separate from logical projected PG hashes. The raw JSONB parser preserves the
+difference between SQL NULL and JSON null. A native JSONB comparison verifies
+that parsing and canonicalizing each value did not round a PostgreSQL numeric.
+Manual field assertions, M3 repository reads and converted receipt replay
+supplement the shared mapping checksums.
 
-A duplicate run succeeds only after exact reconciliation. Populated partial or
-changed targets refuse without repair. Lost COMMIT acknowledgment returns UNKNOWN;
-a fresh retry inspects actual data. Success requires a real COMMIT response and
-an exclusive-created, fsynced local witness. A conflicting/partial witness refuses.
-An older empty physical candidate with the newer retained witness refuses rollback.
-The target remains CLOSED, with no M4 adoption/binding and no cutover receipt.
+WP3 uses a single retained Linux fixture evidence directory per candidate. It
+must be shared by its test coordinators and preserved independently of the
+candidate snapshot. The exclusive migrator advisory lock covers inspection,
+transaction, and evidence publication. Sorted relation locks are acquired before
+the first transaction snapshot. The importer refuses CONNECT for other ordinary
+login roles, and rejects any other non-bootstrap session on the target. The
+fixture administrator controls the roles, target and evidence directory.
+
+- **Prepared.** Exclusive-create and fsync the versioned intent and its parent
+  directory before inserting rows. The intent binds the source pin, whole artifact
+  identity, schema, exact target identity and table digests. Rollback before the
+  commit boundary leaves only an identical retry eligible.
+- **Commit pending.** Retain and sync the dispatch marker before sending COMMIT.
+  The same SQL transaction installs the imported rows and an intent-bound table
+  comment on the sealed quarantine metadata table. A lost acknowledgment or a
+  crash leaves the commit pending. If the SQL marker is missing, automatic
+  recovery stays pending even when the candidate is empty.
+- **Verified.** A positive acknowledgment or exact SQL marker permits
+  publication only with a complete reconciliation. Subsequent attempts make an
+  observation under the same lock. A completed witness and missing SQL marker
+  indicate rollback. Matching rows alone cannot supply import provenance.
+- Exact version 1 witnesses can still verify already imported synthetic rows.
+  Corrupt or conflicting evidence is preserved for manual inspection. Bootstrap,
+  an alternate witness directory and coherent rewind are outside the fixture
+  trust boundary.
+
+The result explicitly denies INSTALL, import binding and deletion. The target
+remains CLOSED with no adoption and an empty cutover receipt table. Production
+high-water and restore isolation remain open. See
+`.release-validation/migration-wp3/REPORT.md` for observed evidence.
 
 ## Supported profile and unsupported source cases
 

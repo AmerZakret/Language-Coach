@@ -508,6 +508,73 @@ describe('M6-A real Mongo artifact to isolated PostgreSQL rehearsal', () => {
     await expect(run()).rejects.toThrow('IMPORT_REJECTED_PERMISSION');
     await empty();
   });
+  test('rollback retains exclusive intent and refuses a conflicting replacement', async () => {
+    await expect(
+      importSynthetic(f.appConfig('migrator'), plan, {
+        ...options(),
+        phase: (phase) => {
+          if (phase === 'inserted')
+            return Promise.reject(new Error('fixture stopped'));
+          return Promise.resolve();
+        },
+      }),
+    ).rejects.toThrow('IMPORT_REJECTED');
+    await empty();
+    const changed = syntheticDocuments();
+    changed.users[0].name = 'different before commit';
+    const conflict = convertSynthetic(
+      sourceBundle(syntheticBson(changed), rehearsalPin),
+      rehearsalPin,
+    );
+    await expect(
+      importSynthetic(f.appConfig('migrator'), conflict, options()),
+    ).rejects.toThrow('WITNESS_CONFLICT');
+    expect((await run()).complete).toBe(true);
+  });
+  test('a pending commit with no marker stays unknown and does not reinsert', async () => {
+    await expect(
+      importSynthetic(f.appConfig('migrator'), plan, {
+        ...options(),
+        phase: (phase) =>
+          phase === 'commit-pending'
+            ? Promise.reject(new Error('fixture stopped at commit-pending'))
+            : Promise.resolve(),
+      }),
+    ).rejects.toThrow('UNKNOWN_IMPORT_COMMIT');
+    await empty();
+    await expect(run()).rejects.toThrow('UNKNOWN_IMPORT_COMMIT');
+    await empty();
+  });
+  test('a locally committed import can resume publication after losing the coordinator', async () => {
+    await expect(
+      importSynthetic(f.appConfig('migrator'), plan, {
+        ...options(),
+        phase: (phase) =>
+          phase === 'commit-observed'
+            ? Promise.reject(new Error('fixture stopped at commit-observed'))
+            : Promise.resolve(),
+      }),
+    ).rejects.toThrow('UNKNOWN_IMPORT_COMMIT');
+    expect(await run()).toMatchObject({
+      complete: true,
+      installAuthorized: false,
+      importBindingAuthorized: false,
+      deletionAuthorized: false,
+    });
+  });
+  test('matching preexisting rows without import provenance cannot become a successful replay', async () => {
+    for (const row of rowsForImport(plan)) {
+      const columns = Object.keys(row.values);
+      await f.appRoot.query(
+        `INSERT INTO lc_app.${row.table} (${columns.join(',')}) VALUES (${columns.map((_, i) => '$' + (i + 1)).join(',')})`,
+        columns.map((column) => row.values[column]),
+      );
+    }
+    await expect(run()).rejects.toThrow('UNPROVEN_IMPORT');
+    expect((await f.appRoot.query('SELECT 1 FROM lc_app.users')).rowCount).toBe(
+      plan.tableCounts.users,
+    );
+  });
   test('different artifact cannot reuse an acknowledged witness or replay identity', async () => {
     await run();
     const d = syntheticDocuments();
@@ -535,6 +602,22 @@ describe('M6-A real Mongo artifact to isolated PostgreSQL rehearsal', () => {
       );
     }
     await expect(run()).rejects.toThrow('RECONCILIATION');
+  });
+  test('native JSON numeric changes cannot round into a matching JS digest', async () => {
+    const docs = syntheticDocuments();
+    (docs.flashcards[0].history as Record<string, unknown>[])[0].score =
+      9007199254740992;
+    const input = convertSynthetic(
+      sourceBundle(syntheticBson(docs), rehearsalPin),
+      rehearsalPin,
+    );
+    const importCard = () =>
+      importSynthetic(f.appConfig('migrator'), input, options());
+    await importCard();
+    await f.appRoot.query(
+      "UPDATE lc_app.flashcards SET history=jsonb_set(history,'{0,score}','9007199254740993'::jsonb) WHERE history IS NOT NULL",
+    );
+    await expect(importCard()).rejects.toThrow('RECONCILIATION');
   });
   test('older physical candidate clone with retained witness is detected, never reimported', async () => {
     const oldName = 'lc_app_test_' + randomUUID().replaceAll('-', '');

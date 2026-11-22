@@ -760,8 +760,10 @@ describe('10A control plane (disposable replica set only)', () => {
       join(repository, 'scripts/quality-check.cjs'),
       'utf8',
     );
-    expect(quality).toContain(`DATA_TIMELINE_ID: '${A}'`);
-    expect(quality).toContain("DATA_WRITE_MODE: 'CLOSED'");
+    expect(quality).toMatch(
+      new RegExp(`\\bDATA_TIMELINE_ID:\\s*(["'])${A}\\1,`),
+    );
+    expect(quality).toMatch(/\bDATA_WRITE_MODE:\s*(["'])CLOSED\1,/);
     expect(quality).not.toContain('timeline-control-cli');
   });
 });
