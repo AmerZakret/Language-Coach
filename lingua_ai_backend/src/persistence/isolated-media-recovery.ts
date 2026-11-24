@@ -200,7 +200,7 @@ export class IsolatedMediaRecovery {
       ledger.delete_effect &&
       ledger.delete_valid
     )
-      return result('COMPLETE', 'DELETE_JOURNAL_RECORDED_VERSION_RETAINED');
+      return result('UNKNOWN', 'CROSS_STORE_REFERENCE_EXCLUSION_UNVERIFIED', n);
     return result(
       'PENDING',
       n

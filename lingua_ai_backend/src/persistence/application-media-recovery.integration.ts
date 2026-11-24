@@ -345,7 +345,7 @@ describe('M4-G inactive media reconciliation with real C2 evidence and synthetic
     expect(m.storage.removeCalls).toBe(1);
     expect(m.storage.hasCurrent(m.key)).toBe(false);
   });
-  test('settled deletion journal with no references verifies only its retained synthetic version; new references conflict', async () => {
+  test('settled deletion journal and retained version leave cross-store reconciliation unresolved', async () => {
     await ready();
     const { p } = await m.beginDelete();
     await f.appRoot.query('DELETE FROM lc_app.community_posts');
@@ -358,16 +358,30 @@ describe('M4-G inactive media reconciliation with real C2 evidence and synthetic
       [m.id, p],
     );
     await m.c.query('SELECT timeline_authority.finish_file_effect($1)', [p]);
-    expect(await inspect()).toMatchObject({
-      status: 'COMPLETE',
-      reason: 'DELETE_JOURNAL_RECORDED_VERSION_RETAINED',
+    const result = await inspect();
+    expect(result).toMatchObject({
+      status: 'UNKNOWN',
+      reason: 'CROSS_STORE_REFERENCE_EXCLUSION_UNVERIFIED',
+      references: 0,
+      allReferenceDomainsVerified: false,
+      referenceExclusionVerified: false,
+      deletionEligibility: 'DENY',
+      deletionActuator: 'DISABLED',
       deletionAuthorized: false,
+      authorityCompletionAuthorized: false,
     });
+    const restarted = new IsolatedMediaRecovery(
+      f.operator,
+      f.database(),
+      'synthetic-m4g-media-tests',
+    );
+    expect(await restarted.inspect(m.id, m.observation)).toEqual(result);
     await m.reference();
     expect(await inspect()).toMatchObject({
       status: 'INCONSISTENT',
       reason: 'DELETED_OBJECT_STILL_REFERENCED',
     });
+    expect(m.storage.removeCalls).toBe(0);
   });
   test('wrong owner, wrong version/hash/storage identity and missing version cannot establish completion', async () => {
     await ready();
