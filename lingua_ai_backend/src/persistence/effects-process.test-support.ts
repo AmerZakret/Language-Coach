@@ -33,6 +33,7 @@ interface Input {
     | 'claim-hold'
     | 'reference'
     | 'exclude'
+    | 'prepare-exclusion'
     | 'upload'
     | 'asr';
   speech?: SpeechEffectConfiguration;
@@ -219,6 +220,27 @@ process.once('message', (input: Input) => {
           } as Express.Multer.File,
         );
         value = { id: (post as { _id: string })._id };
+      } else if (input.action === 'prepare-exclusion') {
+        const media = new EffectsMedia(
+          journal,
+          input.storage!,
+          'isolated-wp2-only',
+        );
+        const exclude = media.exclude.bind(media) as typeof media.exclude;
+        media.exclude = async (...args: Parameters<typeof exclude>) => {
+          const guard = await exclude(...args);
+          if (input.hold) {
+            input.hold = false;
+            process.send?.({ event: 'COMMITTED' });
+            await wait();
+          }
+          return guard;
+        };
+        value = await media.prepareExclusion(
+          input.bearer,
+          input.id!,
+          input.operation!,
+        );
       } else if (input.action === 'prepare')
         value = {
           id: (

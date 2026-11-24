@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { createGenerationFixture } from './generation-test-support';
 import { migrateInactiveRuntime } from './inactive-runtime-migrations';
 import { migrateEffectsRuntime } from './effects-runtime-migrations';
@@ -10,6 +10,7 @@ import { M4B_TIMELINE } from './coordination-test-support';
 import { EffectJournal } from './effect-journal';
 import { migrateEffectsAuthority } from './effects-authority-migrations';
 import type { ObjectConfig } from '../community/object-storage';
+import { captureClosePlan } from './isolated-coordination-contract';
 
 export async function createEffectsFixture() {
   const f = await createGenerationFixture('isolated-wp2-only'),
@@ -78,6 +79,20 @@ export async function createEffectsFixture() {
       operator,
       resume,
       coordinator,
+      closePlan: async () => {
+        const snapshot = await operator.snapshot();
+        const control = await f.appRoot.query<{ control_version: string }>(
+          'SELECT control_version FROM lc_app.application_timeline_control',
+        );
+        return captureClosePlan({
+          ...f.source,
+          intentId: randomUUID(),
+          coordinatorId: randomUUID(),
+          appEventId: randomUUID(),
+          expectedRevision: snapshot.revision,
+          expectedControlVersion: control.rows[0].control_version,
+        });
+      },
       allocator,
       journal: () =>
         new EffectJournal(f.database(), authority(), key, 'isolated-wp2-only'),

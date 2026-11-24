@@ -565,6 +565,72 @@ describe('WP2 REAL durable native ASR and bounded recovery', () => {
     }
   });
 
+  test.each(['close', 'stop'] as const)(
+    'readiness revalidates %s after a real provider probe completes',
+    async (mode) => {
+      // Dedicated fixture: closing it must not change the surrounding ASR journey.
+      const isolated = await createEffectsFixture();
+      const runtime = await createInactiveRuntime({
+        ...isolated.dependencies(store()),
+        speechInference: speechConfig(),
+        textInference: {
+          provider: 'gemini',
+          model: 'gemini-3.1-flash-lite',
+          apiKey: randomBytes(24).toString('hex'),
+          timeoutMs: 1000,
+          maxOutputTokens: 512,
+        },
+      });
+      const native = global.fetch;
+      let reached!: () => void, release!: () => void;
+      const observed = new Promise<void>((r) => {
+        reached = r;
+      });
+      const held = new Promise<void>((r) => {
+        release = r;
+      });
+      let armed = true;
+      global.fetch = async (...args: Parameters<typeof fetch>) => {
+        const response = await native(...args);
+        if (armed && args[0] === 'http://pronunciation:8001/health/ready') {
+          armed = false;
+          reached();
+          await held;
+        }
+        return response;
+      };
+      let refresh: Promise<void> | undefined;
+      try {
+        refresh = runtime.refresh();
+        await Promise.race([
+          observed,
+          new Promise((_, reject) =>
+            setTimeout(
+              () => reject(Error('PROBE_BARRIER_TIMEOUT')),
+              10000,
+            ).unref(),
+          ),
+        ]);
+        if (mode === 'close')
+          await isolated.coordinator.control(await isolated.closePlan());
+        else runtime.readiness.stop();
+        release();
+        await refresh;
+        expect(runtime.readiness.snapshot().status).toBe('not_ready');
+        expect(
+          (await request(runtime.app.getHttpServer()).get('/health/ready'))
+            .status,
+        ).toBe(503);
+      } finally {
+        release();
+        await refresh?.catch(() => undefined);
+        global.fetch = native;
+        await runtime.app.close();
+        await isolated.dispose();
+      }
+    },
+  );
+
   test('actual Nest ASR route and readiness use the shared graph; missing capability remains unavailable', async () => {
     const dependencies = f.dependencies(store()),
       runtime = await createInactiveRuntime({

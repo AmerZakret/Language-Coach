@@ -27,6 +27,7 @@ import type {
 } from './community-media';
 import {
   mutationOperationId,
+  mutationRequestHash,
   type MutationTestAdmission,
 } from './mutation-receipts.repository';
 import { decodePayloadText } from './pg-row-mapping';
@@ -534,6 +535,15 @@ export class EffectsMedia implements CommunityMediaPort {
       });
     const o = await observe();
     if (!o) throw new NotFoundException();
+    const buffer = await this.verifyStored(o);
+    // Fresh visibility and generation checks after I/O prevent stale cached grants.
+    if (JSON.stringify(await observe()) !== JSON.stringify(o))
+      throw new NotFoundException();
+    return { buffer, contentType: o.content_type };
+  }
+  private async verifyStored(o: StoredImage) {
+    const url = o.public_url;
+    if (!urlPattern.test(url)) throw new ApplicationPgError('IDENTITY');
     if (
       o.object_key !==
       objectKey(
@@ -567,10 +577,69 @@ export class EffectsMedia implements CommunityMediaPort {
     const buffer = await this.store.read(o.object_key, o.version);
     if (buffer.length !== o.bytes || digest(buffer) !== o.sha256)
       throw new ApplicationPgError('IDENTITY');
-    // Fresh visibility and generation checks after I/O prevent stale cached grants.
-    if (JSON.stringify(await observe()) !== JSON.stringify(o))
+    return buffer;
+  }
+  /** Durable registered-PG exclusion followed by fresh, exact storage evidence.
+   * A crash/outage retains the permanent guard; a retry observes the same object.
+   * This is not all-store reference authority and never grants unlink/delete.
+   */
+  async prepareExclusion(bearer: string, id: string, key: string) {
+    if (typeof id !== 'string' || !IDENTITY_V4.test(id))
       throw new NotFoundException();
-    return { buffer, contentType: o.content_type };
+    mutationOperationId(key);
+    const observe = () =>
+      this.journal.transact(bearer, async (tx, owner) => {
+        const result = await repositoryQuery<StoredImage>(
+          this.journal.scope,
+          tx,
+          'SELECT * FROM lc_app.wp2_objects WHERE id=$1 AND owner_id=$2 AND tenant=$3',
+          [id, owner, this.journal.database.config.identity!.storageIdentity],
+        );
+        if (result.rowCount !== 1) throw new NotFoundException();
+        return result.rows[0];
+      });
+    const object = await observe();
+    await this.binding(bearer);
+    const requestHash = mutationRequestHash({
+      scope: 'registered-pg-reference-exclusion',
+      object,
+      namespace: this.config.namespace,
+      bucket: this.config.bucket,
+      storageIdentity: this.config.storageIdentity,
+    });
+    // No SQL lock spans object-store I/O. The immutable tombstone, not a held
+    // connection or a process-local flag, excludes all enrolled reference writes.
+    const guard = await this.exclude(bearer, id, key, requestHash);
+    await this.store.verifyIdentity();
+    const head = await this.store.head(object.object_key, object.version);
+    if (
+      head.version !== object.version ||
+      head.sha256 !== object.sha256 ||
+      head.size !== object.bytes ||
+      head.contentType !== object.content_type
+    )
+      throw new ApplicationPgError('IDENTITY');
+    await this.verifyStored(object);
+    if (!isDeepStrictEqual(object, await observe()))
+      throw new ApplicationPgError('IDENTITY');
+    // Re-observe the exact durable guard through fresh generation admission.
+    const retained = await this.exclude(bearer, id, key, requestHash);
+    if (!isDeepStrictEqual(guard, retained))
+      throw new ApplicationPgError('IDENTITY');
+    return Object.freeze({
+      scope: 'REGISTERED_POSTGRESQL_SOURCES_ONLY' as const,
+      guard,
+      object: Object.freeze({ ...object }),
+      operationId: key,
+      requestSha256: requestHash,
+      storageIdentity: this.config.storageIdentity,
+      namespace: this.config.namespace,
+      bucket: this.config.bucket,
+      allWritersVerified: false as const,
+      physicalDeletionAuthorized: false as const,
+      unlinkAuthorized: false as const,
+      deletionActuator: 'DISABLED' as const,
+    });
   }
   async exclude(bearer: string, id: string, key: string, requestHash: string) {
     return this.journal.transact(

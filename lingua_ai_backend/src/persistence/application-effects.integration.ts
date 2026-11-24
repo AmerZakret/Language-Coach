@@ -4,7 +4,7 @@ import { loadEffectsRuntime } from './effects-runtime-migrations';
 import { loadEffectsAuthority } from './effects-authority-migrations';
 import { coordinationCatalogDigest } from './coordination-migrations';
 import { createEffectsFixture } from './effects-runtime.test-support';
-import { randomBytes, randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID, createHash } from 'node:crypto';
 import { repositoryQuery } from './repository-scope';
 import { EffectsMedia, type StoredImage } from './effects-media';
 import type { ObjectConfig } from '../community/object-storage';
@@ -1371,6 +1371,331 @@ describe('WP2 real isolated effects and reference authority', () => {
 (process.env.WP2_OBJECT_ACCESS_KEY ? describe : describe.skip)(
   'WP2 REAL SeaweedFS and unified Nest runtime',
   () => {
+    async function unreferenced(
+      f: Awaited<ReturnType<typeof createEffectsFixture>>,
+    ) {
+      const a = await f
+        .allocator()
+        .guest(randomUUID(), randomBytes(32).toString('hex'));
+      const bearer = 'Bearer ' + a.access_token,
+        j = f.journal(),
+        config = storageConfig();
+      const id = randomUUID(),
+        name = id + '.png',
+        image = await raster();
+      const hash = createHash('sha256').update(image.buffer).digest('hex');
+      const object = objectKey(config, M4B_TIMELINE, 1, name);
+      const store = new S3ObjectStorage(config);
+      // Genuine unattached synthetic upload, with authority evidence; no business
+      // receipt/reference is removed to manufacture deletion eligibility.
+      await j.authority.createObjectEffect(
+        {
+          operationId: randomUUID(),
+          requestHash: hash,
+          id,
+          publicName: name,
+          environment: config.environment,
+          namespace: config.namespace,
+          bucket: config.bucket,
+          storageIdentity: config.storageIdentity,
+          key: object,
+          ownerHash: createHash('sha256').update(a.user.id).digest('hex'),
+          sha256: hash,
+          bytes: image.buffer.length,
+          contentType: 'image/png',
+        },
+        () => store.createImmutable(object, image.buffer, 'image/png'),
+        (info) =>
+          j.transact(bearer, (tx, owner) =>
+            repositoryQuery(
+              j.scope,
+              tx,
+              'INSERT INTO lc_app.wp2_objects(id,tenant,owner_id,public_url,object_key,version,sha256,bytes,content_type,timeline_id,generation) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,1)',
+              [
+                id,
+                f.appIdentity.storageIdentity,
+                owner,
+                '/uploads/community/' + name,
+                object,
+                info.version,
+                hash,
+                info.size,
+                info.contentType,
+                M4B_TIMELINE,
+              ],
+            ),
+          ),
+      );
+      return {
+        a,
+        bearer,
+        j,
+        id,
+        url: '/uploads/community/' + name,
+        image,
+        store,
+        media: new EffectsMedia(j, config, 'isolated-wp2-only'),
+      };
+    }
+    test('verified exclusion binds real object/version/store and protects other-owner references and permissions', async () => {
+      const f = await createEffectsFixture();
+      try {
+        const x = await unreferenced(f),
+          key = randomUUID();
+        const other = await f
+          .allocator()
+          .guest(randomUUID(), randomBytes(32).toString('hex'));
+        await expect(
+          x.media.prepareExclusion('Bearer ' + other.access_token, x.id, key),
+        ).rejects.toBeDefined();
+        await f.appRoot.query('UPDATE lc_app.users SET name=$1 WHERE id=$2', [
+          x.url,
+          other.user.id,
+        ]);
+        await expect(
+          x.media.prepareExclusion(x.bearer, x.id, key),
+        ).rejects.toBeDefined();
+        await f.appRoot.query('UPDATE lc_app.users SET name=$1 WHERE id=$2', [
+          'Guest',
+          other.user.id,
+        ]);
+        const first = await x.media.prepareExclusion(x.bearer, x.id, key);
+        expect(first).toMatchObject({
+          allWritersVerified: false,
+          physicalDeletionAuthorized: false,
+          unlinkAuthorized: false,
+          deletionActuator: 'DISABLED',
+          object: { id: x.id, owner_id: x.a.user.id },
+        });
+        expect(
+          await new EffectsMedia(
+            f.journal(),
+            storageConfig(),
+            'isolated-wp2-only',
+          ).prepareExclusion(x.bearer, x.id, key),
+        ).toEqual(first);
+        await expect(
+          x.media.prepareExclusion(x.bearer, x.id, randomUUID()),
+        ).rejects.toBeDefined();
+        const client = await f.appClient();
+        await expect(
+          client.query('DELETE FROM lc_app.wp2_exclusions'),
+        ).rejects.toMatchObject({ code: '42501' });
+        await expect(
+          client.query(
+            'ALTER TABLE lc_app.users DISABLE TRIGGER wp2_reference_before',
+          ),
+        ).rejects.toMatchObject({ code: '42501' });
+        await expect(
+          x.store.delete(first.object.object_key),
+        ).rejects.toBeDefined();
+        expect(
+          await x.store.read(first.object.object_key, first.object.version),
+        ).toEqual(x.image.buffer);
+      } finally {
+        await f.dispose();
+      }
+    });
+    test('denied real S3 verification retains the guard and a correct restarted retry verifies without deletion', async () => {
+      const f = await createEffectsFixture();
+      try {
+        const x = await unreferenced(f),
+          key = randomUUID();
+        const denied = new EffectsMedia(
+          f.journal(),
+          { ...storageConfig(), secretKey: randomBytes(32).toString('hex') },
+          'isolated-wp2-only',
+        );
+        await expect(
+          denied.prepareExclusion(x.bearer, x.id, key),
+        ).rejects.toBeDefined();
+        expect(
+          (
+            await f.appRoot.query<{ n: number }>(
+              'SELECT count(*)::int n FROM lc_app.wp2_exclusions WHERE object_id=$1',
+              [x.id],
+            )
+          ).rows[0].n,
+        ).toBe(1);
+        await expect(
+          f.appRoot.query('UPDATE lc_app.users SET name=$1 WHERE id=$2', [
+            x.url,
+            x.a.user.id,
+          ]),
+        ).rejects.toMatchObject({ code: '23514' });
+        expect(
+          await x.media.prepareExclusion(x.bearer, x.id, key),
+        ).toMatchObject({ physicalDeletionAuthorized: false });
+      } finally {
+        await f.dispose();
+      }
+    });
+    test('lost exclusion COMMIT acknowledgment never reports success and a fresh process recovers the exact guard', async () => {
+      const f = await createEffectsFixture(),
+        proxy = new CommitBoundaryProxy('app-postgres', 'drop-after-commit');
+      let database: ApplicationDatabase | undefined;
+      try {
+        const x = await unreferenced(f),
+          key = randomUUID(),
+          port = await proxy.listen();
+        database = new ApplicationDatabase(f.appConfig('runtime', port));
+        const media = new EffectsMedia(
+          new EffectJournal(
+            database,
+            f.authority(),
+            f.key,
+            'isolated-wp2-only',
+          ),
+          storageConfig(),
+          'isolated-wp2-only',
+        );
+        proxy.armOnQuery('wp2_exclude');
+        await expect(
+          media.prepareExclusion(x.bearer, x.id, key),
+        ).rejects.toMatchObject({ category: 'UNKNOWN_COMMIT' });
+        expect(
+          (
+            await f.appRoot.query<{ n: number }>(
+              'SELECT count(*)::int n FROM lc_app.wp2_exclusions WHERE object_id=$1',
+              [x.id],
+            )
+          ).rows[0].n,
+        ).toBe(1);
+        const restarted = worker({
+          ...processInput(f, x.bearer),
+          storage: storageConfig(),
+          operation: key,
+          id: x.id,
+          action: 'prepare-exclusion',
+        });
+        try {
+          await restarted.wait('READY');
+          restarted.child.send('GO');
+          expect((await restarted.wait('RESULT')).value).toMatchObject({
+            physicalDeletionAuthorized: false,
+            unlinkAuthorized: false,
+          });
+        } finally {
+          await stopCoordinationWorker(restarted.child);
+        }
+      } finally {
+        await proxy.close();
+        await database?.close();
+        await f.dispose();
+      }
+    });
+
+    test('independent exclusion workers survive guard-commit process death and concurrent retries', async () => {
+      const f = await createEffectsFixture(),
+        children: ChildProcess[] = [];
+      try {
+        const x = await unreferenced(f),
+          key = randomUUID();
+        const input = {
+          ...processInput(f, x.bearer),
+          storage: storageConfig(),
+          operation: key,
+          id: x.id,
+          action: 'prepare-exclusion',
+        };
+        const interrupted = worker({ ...input, hold: true });
+        children.push(interrupted.child);
+        await interrupted.wait('READY');
+        interrupted.child.send('GO');
+        await interrupted.wait('COMMITTED');
+        await expect(
+          f.appRoot.query('UPDATE lc_app.users SET name=$1 WHERE id=$2', [
+            x.url,
+            x.a.user.id,
+          ]),
+        ).rejects.toMatchObject({ code: '23514' });
+        await stopCoordinationWorker(interrupted.child);
+        const peers = [worker(input), worker(input)];
+        children.push(...peers.map((p) => p.child));
+        await Promise.all(peers.map((p) => p.wait('READY')));
+        peers.forEach((p) => p.child.send('GO'));
+        const results = await Promise.all(peers.map((p) => p.wait('RESULT')));
+        expect(results[0].value).toEqual(results[1].value);
+        expect(results[0].value).toMatchObject({
+          physicalDeletionAuthorized: false,
+          unlinkAuthorized: false,
+        });
+        expect(
+          (
+            await f.appRoot.query<{ n: number }>(
+              'SELECT count(*)::int n FROM lc_app.wp2_exclusions WHERE object_id=$1',
+              [x.id],
+            )
+          ).rows[0].n,
+        ).toBe(1);
+      } finally {
+        await Promise.all(children.map(stopCoordinationWorker));
+        await f.dispose();
+      }
+    });
+    test('CLOSE acknowledged during exact S3 observation refuses exclusion success and preserves its guard', async () => {
+      const f = await createEffectsFixture();
+      const native = Reflect.get(S3ObjectStorage.prototype, 'read');
+      let release!: () => void;
+      let pending: Promise<unknown> | undefined;
+      try {
+        const x = await unreferenced(f),
+          key = randomUUID();
+        let reached!: () => void,
+          armed = true;
+        const barrier = new Promise<void>((r) => {
+          reached = r;
+        });
+        const held = new Promise<void>((r) => {
+          release = r;
+        });
+        S3ObjectStorage.prototype.read = async function (
+          this: S3ObjectStorage,
+          ...args: Parameters<S3ObjectStorage['read']>
+        ) {
+          const result = await (native.apply(this, args) as Promise<Buffer>);
+          if (armed && String(args[0]).includes(x.id)) {
+            armed = false;
+            reached();
+            await held;
+          }
+          return result;
+        };
+        pending = x.media.prepareExclusion(x.bearer, x.id, key);
+        // Attach rejection handling immediately; an expected failure is not an unhandled effect.
+        const denied = expect(pending).rejects.toBeDefined();
+        await Promise.race([
+          barrier,
+          new Promise((_, reject) =>
+            setTimeout(
+              () => reject(Error('STORAGE_BARRIER_TIMEOUT')),
+              10000,
+            ).unref(),
+          ),
+        ]);
+        await f.coordinator.control(await f.closePlan());
+        release();
+        await denied;
+        expect(
+          (
+            await f.appRoot.query<{ n: number }>(
+              'SELECT count(*)::int n FROM lc_app.wp2_exclusions WHERE object_id=$1',
+              [x.id],
+            )
+          ).rows[0].n,
+        ).toBe(1);
+        await f.coordinator.control(await f.resume.plan());
+        expect(
+          await x.media.prepareExclusion(x.bearer, x.id, key),
+        ).toMatchObject({ physicalDeletionAuthorized: false });
+      } finally {
+        release?.();
+        await pending?.catch(() => undefined);
+        S3ObjectStorage.prototype.read = native;
+        await f.dispose();
+      }
+    });
+
     test('a completed real upload cannot create another post when its domain receipt is missing', async () => {
       const f = await createEffectsFixture();
       try {

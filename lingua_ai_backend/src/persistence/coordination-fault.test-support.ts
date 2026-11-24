@@ -14,7 +14,8 @@ export class CommitBoundaryProxy {
     | 'INSERT INTO lc_app.flashcard_operations'
     | 'INSERT INTO lc_app.principal_allocations'
     | 'INSERT INTO lc_app.wp2_objects'
-    | 'append_checkpoint';
+    | 'append_checkpoint'
+    | 'wp2_exclude';
   private releaseCommit: (() => void) | undefined;
   private reachedResolve: () => void = () => undefined;
   readonly reached = new Promise<void>((resolve) => {
@@ -130,7 +131,8 @@ export class CommitBoundaryProxy {
       | 'INSERT INTO lc_app.flashcard_operations'
       | 'INSERT INTO lc_app.principal_allocations'
       | 'INSERT INTO lc_app.wp2_objects'
-      | 'append_checkpoint',
+      | 'append_checkpoint'
+      | 'wp2_exclude',
   ) {
     this.queryMarker = marker;
   }

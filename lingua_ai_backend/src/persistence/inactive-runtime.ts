@@ -313,8 +313,7 @@ export async function createInactiveRuntime(
     (flight ??= assertCurrent()
       .then(
         async () => {
-          healthy = true;
-          checkedAt = Date.now();
+          healthy = false;
           storageHealthy = false;
           speechHealthy = false;
           if (media)
@@ -332,6 +331,18 @@ export async function createInactiveRuntime(
             } catch {
               speechHealthy = false;
             }
+          // Provider probes run outside SQL transactions. CLOSE, a generation
+          // change or shutdown may complete while a probe is in flight. Never
+          // publish its earlier admission as a newly healthy runtime.
+          try {
+            await assertCurrent();
+            healthy = !stopped;
+          } catch {
+            healthy = false;
+            storageHealthy = false;
+            speechHealthy = false;
+          }
+          checkedAt = Date.now();
         },
         () => {
           healthy = false;
