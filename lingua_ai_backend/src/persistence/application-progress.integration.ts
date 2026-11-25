@@ -1,4 +1,5 @@
 import { Client } from 'pg';
+import { FixtureDatabases } from './fixture-databases.test-support';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -83,6 +84,8 @@ async function owner(
   );
   return id;
 }
+const fixtureDatabases = new FixtureDatabases();
+
 beforeAll(async () => {
   if (
     process.env.APPLICATION_PG_DISPOSABLE !== 'true' ||
@@ -103,10 +106,7 @@ beforeAll(async () => {
       (await root.query<{ server_version: string }>('SHOW server_version'))
         .rows[0].server_version,
     ).toMatch(/^17\.9\b/);
-    name = 'lc_app_test_' + randomUUID().replaceAll('-', '');
-    if (!/^lc_app_test_[0-9a-f]{32}$/.test(name))
-      throw Error('Unsafe fixture name');
-    await root.query(`CREATE DATABASE ${name} OWNER lc_app_owner`);
+    name = await fixtureDatabases.create(root);
     await root.query(`REVOKE ALL ON DATABASE ${name} FROM PUBLIC`);
     await root.query(
       `GRANT CONNECT ON DATABASE ${name} TO lc_app_migrator,lc_app_runtime,lc_app_reference,lc_app_probe,lc_app_operator,lc_app_audit`,
@@ -156,7 +156,11 @@ afterEach(async () => {
   await Promise.all(pools.splice(0).map((db) => db.close()));
 });
 afterAll(async () => {
-  await admin?.end();
+  try {
+    await admin?.end();
+  } finally {
+    await fixtureDatabases.dispose();
+  }
 });
 const complete = (
   r: ReturnType<typeof repositories>,

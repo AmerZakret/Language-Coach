@@ -1,7 +1,7 @@
 // Opt-in LOCAL synthetic process entry. Excluded from production packaging.
 // Never import AppModule, ConfigModule.forRoot, dotenv or any Mongo connection.
 import 'reflect-metadata';
-import { chownSync, readFileSync, writeFileSync } from 'node:fs';
+import { chownSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import * as bcrypt from 'bcrypt';
 import {
@@ -84,7 +84,8 @@ async function main() {
   )
     throw Error('LOCAL_STAGING_ONLY');
   if (process.argv[2] === 'initialize') {
-    const f = await createCoordinationFixture();
+    if (existsSync(stateFile)) throw Error('STAGING_STATE_ALREADY_EXISTS');
+    const f = await createCoordinationFixture(undefined, undefined, 'staging');
     try {
       const password = randomBytes(32).toString('hex');
       await f.appRoot.query('UPDATE lc_app.users SET password_hash=$1', [
@@ -102,6 +103,7 @@ async function main() {
         }),
         { flag: 'wx', mode: 0o640 },
       );
+      f.retainStaging();
       chownSync(stateFile, 1000, 1000);
       chownSync('/evidence', 1000, 1000);
       console.log(

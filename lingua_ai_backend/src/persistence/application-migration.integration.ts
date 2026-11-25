@@ -620,11 +620,10 @@ describe('M6-A real Mongo artifact to isolated PostgreSQL rehearsal', () => {
     await expect(importCard()).rejects.toThrow('RECONCILIATION');
   });
   test('older physical candidate clone with retained witness is detected, never reimported', async () => {
-    const oldName = 'lc_app_test_' + randomUUID().replaceAll('-', '');
     // CREATE DATABASE TEMPLATE copies the empty pre-import physical candidate.
     // No existing DB is overwritten, dropped, restored or disconnected.
     const oldConfig = f.appConfig('migrator');
-    await f.dispose(); // release our own source-template sessions, never terminate others
+    await f.disconnect(); // close our source-template sessions before cloning
     const admin = new Client({
       host: 'app-postgres',
       user: 'lc_app_bootstrap',
@@ -632,12 +631,10 @@ describe('M6-A real Mongo artifact to isolated PostgreSQL rehearsal', () => {
       database: 'lc_app_m3a',
     });
     const url = new URL(oldConfig.connectionString!);
-    url.pathname = '/' + oldName;
     try {
       await admin.connect();
-      await admin.query(
-        `CREATE DATABASE ${oldName} TEMPLATE ${f.appName} OWNER lc_app_owner`,
-      );
+      const oldName = await f.cloneApp(admin);
+      url.pathname = '/' + oldName;
       await admin.query(
         `REVOKE ALL ON DATABASE ${oldName} FROM PUBLIC,lc_app_runtime,lc_app_reference,lc_app_probe,lc_app_operator,lc_app_audit`,
       );

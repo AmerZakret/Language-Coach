@@ -1,6 +1,7 @@
 // Explicit real PG fixture. This catalog intentionally cannot be a FoundationTx
 // or production WriteTx catalog. No authority, object storage or real data.
 import { Client } from 'pg';
+import { FixtureDatabases } from './fixture-databases.test-support';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { applicationPgConfig } from './pg-config';
@@ -99,6 +100,8 @@ async function blocked(client: Client) {
   }
   throw Error('REAL_LOCK_WAIT_NOT_OBSERVED');
 }
+const fixtureDatabases = new FixtureDatabases();
+
 beforeAll(async () => {
   if (
     process.env.APPLICATION_PG_DISPOSABLE !== 'true' ||
@@ -106,9 +109,7 @@ beforeAll(async () => {
   )
     throw Error('EXPLICIT_DISPOSABLE_FIXTURE_REQUIRED');
   const bootstrap = await connect('admin', 'lc_app_m3a');
-  name = 'lc_app_test_' + randomUUID().replaceAll('-', '');
-  if (!/^lc_app_test_[0-9a-f]{32}$/.test(name)) throw Error('INVALID_FIXTURE');
-  await bootstrap.query(`CREATE DATABASE ${name} OWNER lc_app_owner`);
+  name = await fixtureDatabases.create(bootstrap);
   await bootstrap.query(`REVOKE ALL ON DATABASE ${name} FROM PUBLIC`);
   await bootstrap.query(
     `GRANT CONNECT ON DATABASE ${name} TO lc_app_migrator,lc_app_runtime,lc_app_reference,lc_app_probe,lc_app_operator,lc_app_audit`,
@@ -186,6 +187,7 @@ afterAll(async () => {
   await Promise.all(
     clients.splice(0).map((client) => client.end().catch(() => undefined)),
   );
+  await fixtureDatabases.dispose();
 });
 
 describe('isolated app fence and CLOSE on real PostgreSQL', () => {

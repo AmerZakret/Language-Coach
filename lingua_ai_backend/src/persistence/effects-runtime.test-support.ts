@@ -1,4 +1,5 @@
 import { randomBytes, randomUUID } from 'node:crypto';
+import { closeFixtureResources, reportFixtureCleanup } from './fixture-databases.test-support';
 import { createGenerationFixture } from './generation-test-support';
 import { migrateInactiveRuntime } from './inactive-runtime-migrations';
 import { migrateEffectsRuntime } from './effects-runtime-migrations';
@@ -109,14 +110,16 @@ export async function createEffectsFixture() {
         generation: '1',
         objectStorage,
       }),
-      dispose: async () => {
-        await Promise.all(authorities.map((a) => a.close()));
-        await f.dispose();
-      },
+      dispose: () => reportFixtureCleanup(
+        () => closeFixtureResources(authorities.splice(0).map((a) => a.close())),
+        f.dispose,
+      ),
     };
   } catch (e) {
-    await Promise.all(authorities.map((a) => a.close()));
-    await f.dispose();
+    await reportFixtureCleanup(
+      () => closeFixtureResources(authorities.splice(0).map((a) => a.close())),
+      f.dispose,
+    );
     throw e;
   }
 }

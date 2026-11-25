@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { closeFixtureResources, reportFixtureCleanup } from './fixture-databases.test-support';
 import { createCoordinationFixture } from './coordination-test-support';
 import { migrateIsolatedResume } from './resume-migrations';
 import { IsolatedAuthority } from './isolated-authority';
@@ -12,7 +13,7 @@ export async function createResumeFixture(storage?: 'isolated-wp2-only') {
   try {
     const source = await f.plan();
     await f.coordinator.close(source);
-    await f.dispose();
+    await f.disconnect();
     const appRoot = await f.appClient('admin'),
       authorityRoot = await f.authorityClient('admin'),
       appMigrator = await f.appClient('migrator');
@@ -68,10 +69,14 @@ export async function createResumeFixture(storage?: 'isolated-wp2-only') {
       coordinator,
       resume,
       source,
-      dispose: async () => {
-        await Promise.all(resources.map((a) => a.close()));
-        await f.dispose();
+      disconnect: async () => {
+        await closeFixtureResources(resources.splice(0).map((a) => a.close()));
+        await f.disconnect();
       },
+      dispose: () => reportFixtureCleanup(
+        () => closeFixtureResources(resources.splice(0).map((a) => a.close())),
+        f.dispose,
+      ),
       plan: async () => {
         const s = await reader.snapshot();
         const c = await appRoot.query<{ control_version: string }>(
@@ -88,8 +93,10 @@ export async function createResumeFixture(storage?: 'isolated-wp2-only') {
       },
     };
   } catch (error) {
-    await Promise.all(resources.map((a) => a.close()));
-    await f.dispose();
+    await reportFixtureCleanup(
+      () => closeFixtureResources(resources.splice(0).map((a) => a.close())),
+      f.dispose,
+    );
     throw error;
   }
 }

@@ -1,4 +1,5 @@
 import { Client } from 'pg';
+import { FixtureDatabases, closeFixtureResources, reportFixtureCleanup } from './fixture-databases.test-support';
 import { randomUUID } from 'node:crypto';
 import { createRecoveryFixture } from './recovery-test-support';
 import { fixturePassword } from './coordination-test-support';
@@ -18,9 +19,13 @@ export async function provisionWitnessBase(
     !/^lc_authority_test_[a-f0-9]{32}$/.test(authorityDatabase)
   )
     throw Error('DISPOSABLE_REQUIRED');
-  const clients: Client[] = [],
-    database = 'lc_witness_test_' + randomUUID().replaceAll('-', ''),
-    identity = randomUUID();
+  const clients: Client[] = [], identity = randomUUID();
+  const databases = new FixtureDatabases();
+  const dispose = () => reportFixtureCleanup(
+    () => closeFixtureResources(clients.splice(0).map((client) => client.end())),
+    () => databases.dispose(),
+  );
+  let database: string;
   async function client(role: 'admin' | 'reader' | 'operator', db = database) {
     const c = new Client({
       host: 'witness-postgres',
@@ -38,9 +43,7 @@ export async function provisionWitnessBase(
   }
   try {
     const admin = await client('admin', 'lc_witness_m4e');
-    await admin.query(
-      `CREATE DATABASE ${database} OWNER lc_m4e_witness_bootstrap`,
-    );
+    database = await databases.create(admin);
     await admin.query(`REVOKE ALL ON DATABASE ${database} FROM PUBLIC`);
     await admin.query(
       `GRANT CONNECT ON DATABASE ${database} TO timeline_reader,timeline_operator`,
@@ -79,22 +82,22 @@ export async function provisionWitnessBase(
       root,
       client,
       config,
-      dispose: async () => {
-        await Promise.all(clients.map((c) => c.end().catch(() => undefined)));
-      },
+      dispose,
     };
   } catch (error) {
-    await Promise.all(clients.map((c) => c.end().catch(() => undefined)));
+    await dispose();
     throw error;
   }
 }
 export async function createGenerationFixture(storage?: 'isolated-wp2-only') {
   const f = await createRecoveryFixture(storage),
     resources: IsolatedAuthority[] = [];
-  const initial = await f.operator.snapshot(),
-    w = await provisionWitnessBase(f.authorityName, initial.last_event);
+  let witnessBase: Awaited<ReturnType<typeof provisionWitnessBase>> | undefined;
   try {
-    await f.dispose();
+    const initial = await f.operator.snapshot();
+    const w = await provisionWitnessBase(f.authorityName, initial.last_event);
+    witnessBase = w;
+    await f.disconnect();
     const appRoot = await f.appClient('admin'),
       appMigrator = await f.appClient('migrator'),
       authorityRoot = await f.authorityClient('admin');
@@ -216,16 +219,18 @@ export async function createGenerationFixture(storage?: 'isolated-wp2-only') {
         );
         return reader.snapshot();
       },
-      dispose: async () => {
-        await Promise.all(resources.map((a) => a.close()));
-        await f.dispose();
-        await w.dispose();
-      },
+      dispose: () => reportFixtureCleanup(
+        () => closeFixtureResources(resources.splice(0).map((a) => a.close())),
+        f.dispose,
+        w.dispose,
+      ),
     };
   } catch (error) {
-    await Promise.all(resources.map((a) => a.close()));
-    await f.dispose();
-    await w.dispose();
+    await reportFixtureCleanup(
+      () => closeFixtureResources(resources.splice(0).map((a) => a.close())),
+      f.dispose,
+      async () => witnessBase?.dispose(),
+    );
     throw error;
   }
 }

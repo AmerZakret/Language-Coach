@@ -1,5 +1,6 @@
 // Explicit disposable fixture provisioning only. Never imported by a service.
 import { Client } from 'pg';
+import { FixtureDatabases, closeFixtureResources, reportFixtureCleanup } from './fixture-databases.test-support';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { applicationPgConfig } from './pg-config';
@@ -38,7 +39,10 @@ export function fixturePassword(role: string) {
     throw Error('SYNTHETIC_FIXTURE_REQUIRED');
   return value;
 }
-export async function provisionCoordinationBase(storage?: 'isolated-wp2-only') {
+export async function provisionCoordinationBase(
+  storage?: 'isolated-wp2-only',
+  lifetime?: 'staging',
+) {
   if (
     process.env.APPLICATION_PG_DISPOSABLE !== 'true' ||
     process.env.APPLICATION_PG_ENVIRONMENT !== 'synthetic-m3a'
@@ -47,28 +51,15 @@ export async function provisionCoordinationBase(storage?: 'isolated-wp2-only') {
   const clients: Client[] = [],
     pools: ApplicationDatabase[] = [],
     authorities: IsolatedAuthority[] = [];
-  const dispose = async () => {
-    await Promise.all(
-      pools.splice(0).map((value) => value.close().catch(() => undefined)),
-    );
-    await Promise.all(
-      authorities
-        .splice(0)
-        .map((value) => value.close().catch(() => undefined)),
-    );
-    await Promise.all(
-      clients.splice(0).map((value) => value.end().catch(() => undefined)),
-    );
-  };
+  const databases = new FixtureDatabases(lifetime);
+  const disconnect = () => closeFixtureResources([
+    ...pools.splice(0).map((value) => value.close()),
+    ...authorities.splice(0).map((value) => value.close()),
+    ...clients.splice(0).map((value) => value.end()),
+  ]);
+  const dispose = () => reportFixtureCleanup(disconnect, () => databases.dispose());
   try {
-    const appName = 'lc_app_test_' + randomUUID().replaceAll('-', ''),
-      authorityName = 'lc_authority_test_' + randomUUID().replaceAll('-', '');
     const appIdentity = { ...m4bAppIdentity, databaseInstanceId: randomUUID() };
-    if (
-      !/^lc_app_test_[0-9a-f]{32}$/.test(appName) ||
-      !/^lc_authority_test_[0-9a-f]{32}$/.test(authorityName)
-    )
-      throw Error('INVALID_FIXTURE');
     async function client(
       store: 'application' | 'authority',
       role: string,
@@ -98,7 +89,7 @@ export async function provisionCoordinationBase(storage?: 'isolated-wp2-only') {
       return value;
     }
     const appAdmin = await client('application', 'admin', 'lc_app_m3a');
-    await appAdmin.query(`CREATE DATABASE ${appName} OWNER lc_app_owner`);
+    const appName = await databases.create(appAdmin);
     await appAdmin.query(`REVOKE ALL ON DATABASE ${appName} FROM PUBLIC`);
     await appAdmin.query(
       `GRANT CONNECT ON DATABASE ${appName} TO lc_app_migrator,lc_app_runtime,lc_app_reference,lc_app_probe,lc_app_operator,lc_app_audit`,
@@ -146,9 +137,7 @@ export async function provisionCoordinationBase(storage?: 'isolated-wp2-only') {
       'admin',
       'lc_authority_m4b',
     );
-    await authorityAdmin.query(
-      `CREATE DATABASE ${authorityName} OWNER lc_m4b_authority_bootstrap`,
-    );
+    const authorityName = await databases.create(authorityAdmin);
     await authorityAdmin.query(
       `REVOKE ALL ON DATABASE ${authorityName} FROM PUBLIC`,
     );
@@ -221,6 +210,9 @@ export async function provisionCoordinationBase(storage?: 'isolated-wp2-only') {
       appConfig,
       authorityConfig,
       dispose,
+      disconnect,
+      retainStaging: () => databases.retainStaging(),
+      cloneApp: (admin: Client) => databases.create(admin, appName),
       appClient: (role = 'runtime') => client('application', role, appName),
       authorityClient: (role = 'operator') =>
         client('authority', role, authorityName),
@@ -250,8 +242,9 @@ export async function provisionCoordinationBase(storage?: 'isolated-wp2-only') {
 export async function createCoordinationFixture(
   extension?: 'synthetic-m6e-media-only',
   storage?: 'isolated-wp2-only',
+  lifetime?: 'staging',
 ) {
-  const f = await provisionCoordinationBase(storage);
+  const f = await provisionCoordinationBase(storage, lifetime);
   try {
     await migrateIsolatedCoordination(
       f.appMigrator,

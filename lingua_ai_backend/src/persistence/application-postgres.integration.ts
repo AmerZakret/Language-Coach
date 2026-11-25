@@ -1,5 +1,6 @@
 // Explicit real disposable PostgreSQL suite. No skip/fallback/memory database.
 import { Client } from 'pg';
+import { FixtureDatabases } from './fixture-databases.test-support';
 import { randomUUID } from 'node:crypto';
 import { mkdtempSync, cpSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -95,11 +96,8 @@ function database(
   return db;
 }
 async function fresh(): Promise<string> {
-  const name = 'lc_app_test_' + randomUUID().replaceAll('-', '');
   const root = await admin();
-  // Name generated here and validated; never supplied by a user/export.
-  if (!/^lc_app_test_[0-9a-f]{32}$/.test(name)) throw Error('Invalid fixture');
-  await root.query(`CREATE DATABASE ${name} OWNER lc_app_owner`);
+  const name = await fixtureDatabases.create(root);
   await root.query(`REVOKE ALL ON DATABASE ${name} FROM PUBLIC`);
   await root.query(
     `GRANT CONNECT ON DATABASE ${name} TO lc_app_migrator,lc_app_runtime,lc_app_reference,lc_app_probe,lc_app_audit,lc_app_operator`,
@@ -144,6 +142,8 @@ async function waitFor(predicate: () => Promise<boolean>) {
     await new Promise((resolve) => setTimeout(resolve, 10));
   }
 }
+let fixtureDatabases = new FixtureDatabases();
+
 beforeAll(async () => {
   if (
     process.env.APPLICATION_PG_DISPOSABLE !== 'true' ||
@@ -164,6 +164,9 @@ afterEach(async () => {
   await Promise.all(
     clients.splice(0).map((client) => client.end().catch(() => undefined)),
   );
+  const finished = fixtureDatabases;
+  fixtureDatabases = new FixtureDatabases();
+  await finished.dispose();
 });
 
 describe('real application PostgreSQL foundation', () => {
