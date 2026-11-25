@@ -19,6 +19,20 @@ const scopes = new WeakMap<
   Pick<ApplicationTransactions, 'query'>
 >();
 
+// Fresh requests use ApplicationTransactions' store-local installation fence.
+// This scope cannot establish an isolated migration or external-effect permit.
+export function localFreshRepositoryScope(database: ApplicationDatabase) {
+  if (
+    database.config.profile !== 'local-fresh' ||
+    database.config.role !== 'lc_app_runtime'
+  )
+    throw new ApplicationPgError('DISABLED');
+  const transactions = new ApplicationTransactions(database);
+  const scope = Object.freeze({}) as DisposableRepositoryScope;
+  scopes.set(scope, transactions);
+  return { scope, transactions };
+}
+
 // Read-only M4 catalog profile. The manager refuses non-RR/non-read-only work;
 // PostgreSQL enforces READ ONLY. This is not a WriteTx or an admission grant.
 export function isolatedReadRepositoryScope(

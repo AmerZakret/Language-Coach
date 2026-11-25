@@ -91,6 +91,24 @@ describe('Phase 8A production configuration (no external services)', () => {
       connect.mockRestore();
     }
   });
+  test.each(['development', 'production'])(
+    'refuses fresh PostgreSQL initialization mode at HTTP startup in %s',
+    (mode) => {
+      expect(() =>
+        validateEnvironment(
+          production({ NODE_ENV: mode, APPLICATION_PG_MODE: 'local-fresh' }),
+        ),
+      ).toThrow('APPLICATION_PG_MODE');
+    },
+  );
+  test.each(['local-fersh', 'foundation-test', 'postgresql'])(
+    'refuses an unsupported PostgreSQL mode %s without admitting Mongo traffic',
+    (mode) => {
+      expect(() =>
+        validateEnvironment(production({ APPLICATION_PG_MODE: mode })),
+      ).toThrow('APPLICATION_PG_MODE');
+    },
+  );
   test('explicit self-hosted overrides permit configured local dependencies', () => {
     const env = production({
       MONGODB_URI: 'mongodb://127.0.0.1/db',

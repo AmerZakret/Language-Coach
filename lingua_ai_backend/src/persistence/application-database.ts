@@ -194,7 +194,11 @@ export class ApplicationDatabase implements OnApplicationShutdown {
         let cleanupTimer: ReturnType<typeof setTimeout> | undefined;
         try {
           await Promise.race([
-            lease.query('ROLLBACK; RESET ROLE; RESET ALL'),
+            lease.query(
+              this.config.profile === 'local-fresh'
+                ? 'ROLLBACK; RESET ROLE; RESET ALL; SELECT pg_catalog.pg_advisory_unlock_all()'
+                : 'ROLLBACK; RESET ROLE; RESET ALL',
+            ),
             new Promise<never>((_, reject) => {
               cleanupTimer = setTimeout(
                 () => {

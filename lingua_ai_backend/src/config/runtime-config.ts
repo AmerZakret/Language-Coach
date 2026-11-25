@@ -175,7 +175,19 @@ export function featureEnabled(
 /** Shape validation only. No network, filesystem writes, or topology probes. */
 export function validateEnvironment(
   env: Record<string, unknown>,
+  application: 'mongo' | 'postgresql-local' = 'mongo',
 ): RuntimeConfig {
+  const fresh = application === 'postgresql-local';
+  const pgMode = env.APPLICATION_PG_MODE;
+  if (
+    fresh
+      ? pgMode !== 'local-fresh' || env.NODE_ENV !== 'development'
+      : pgMode !== undefined && pgMode !== '' && pgMode !== 'disabled'
+  )
+    invalid(
+      'APPLICATION_PG_MODE',
+      'must select a supported application runtime',
+    );
   const mode = text(env, 'NODE_ENV') || 'development';
   if (!['development', 'test', 'production'].includes(mode))
     invalid('NODE_ENV', 'must be development, test or production');
@@ -203,6 +215,14 @@ export function validateEnvironment(
     env.DEPLOYMENT_PROFILE === undefined
       ? 'LEGACY_LOCAL'
       : text(env, 'DEPLOYMENT_PROFILE');
+  if (
+    fresh &&
+    (authorityMode !== 'LEGACY_LOCAL' || authorityProfile !== 'LEGACY_LOCAL')
+  )
+    invalid(
+      'TIMELINE_AUTHORITY_MODE',
+      'historical authority is not a fresh installation',
+    );
   if (
     !['LEGACY_LOCAL', 'DURABLE_REQUIRED'].includes(String(authorityMode)) ||
     !['LEGACY_LOCAL', 'DURABLE_REQUIRED'].includes(String(authorityProfile)) ||
@@ -269,34 +289,36 @@ export function validateEnvironment(
     );
   const proxy = env.TRUST_PROXY === undefined ? 'false' : env.TRUST_PROXY;
   trustedProxyPolicy(proxy);
-  const uri = text(env, 'MONGODB_URI');
-  if (!uri) invalid('MONGODB_URI', 'is required');
-  try {
-    if (!/^mongodb(?:\+srv)?:\/\//.test(uri))
-      invalid('MONGODB_URI', 'must use a MongoDB scheme');
-    const client = new mongo.MongoClient(uri); // Parse only; never connect.
-    const hosts = client.options.srvHost
-      ? [client.options.srvHost]
-      : client.options.hosts.map((host) => host.host);
-    if (
-      production &&
-      hosts.some(isLocalHost) &&
-      !flag(env, 'ALLOW_LOCAL_MONGODB', false)
-    )
+  const uri = fresh ? '' : text(env, 'MONGODB_URI');
+  if (!fresh) {
+    if (!uri) invalid('MONGODB_URI', 'is required');
+    try {
+      if (!/^mongodb(?:\+srv)?:\/\//.test(uri))
+        invalid('MONGODB_URI', 'must use a MongoDB scheme');
+      const client = new mongo.MongoClient(uri); // Parse only; never connect.
+      const hosts = client.options.srvHost
+        ? [client.options.srvHost]
+        : client.options.hosts.map((host) => host.host);
+      if (
+        production &&
+        hosts.some(isLocalHost) &&
+        !flag(env, 'ALLOW_LOCAL_MONGODB', false)
+      )
+        invalid(
+          'MONGODB_URI',
+          'requires ALLOW_LOCAL_MONGODB=true for self-hosted loopback deployments',
+        );
+    } catch {
       invalid(
         'MONGODB_URI',
-        'requires ALLOW_LOCAL_MONGODB=true for self-hosted loopback deployments',
+        'must be valid; local hosts require the explicit self-hosted override',
       );
-  } catch {
-    invalid(
-      'MONGODB_URI',
-      'must be valid; local hosts require the explicit self-hosted override',
-    );
+    }
   }
   const secret = text(env, 'JWT_SECRET');
   if (!secret) invalid('JWT_SECRET', 'is required');
   if (
-    production &&
+    (production || fresh) &&
     (secret.length < 32 ||
       new Set(secret).size < 12 ||
       /secret|password|changeme|change.me|placeholder|your[_-]|development|example|fallback|default/i.test(
@@ -463,7 +485,7 @@ export function validateEnvironment(
     return Number(value);
   };
   return {
-    ...env,
+    ...(fresh ? {} : env),
     UPLOAD_STORAGE_BACKEND: uploadBackend,
     TIMELINE_AUTHORITY_MODE: authorityMode,
     DEPLOYMENT_PROFILE: authorityProfile,

@@ -7,6 +7,7 @@ export interface ApplicationIdentity {
 }
 export interface ApplicationPgConfig {
   enabled: boolean;
+  profile?: 'local-fresh';
   connectionString?: string;
   identity?: ApplicationIdentity;
   database?: string;
@@ -57,10 +58,13 @@ export function applicationPgConfig(
   };
   if (!env.APPLICATION_PG_MODE || env.APPLICATION_PG_MODE === 'disabled')
     return config;
-  // M3-A deliberately has NO production/application write mode.
+  const fresh = env.APPLICATION_PG_MODE === 'local-fresh';
   if (
-    env.APPLICATION_PG_MODE !== 'foundation-test' ||
-    env.APPLICATION_PG_DISPOSABLE !== 'true'
+    fresh
+      ? env.NODE_ENV !== 'development' ||
+        env.APPLICATION_PG_DISPOSABLE !== undefined
+      : env.APPLICATION_PG_MODE !== 'foundation-test' ||
+        env.APPLICATION_PG_DISPOSABLE !== 'true'
   )
     return fail();
   let url: URL;
@@ -76,6 +80,8 @@ export function applicationPgConfig(
     return fail();
   }
   const database = url.pathname.slice(1);
+  const environment = env.APPLICATION_PG_ENVIRONMENT ?? '';
+  const storageIdentity = env.APPLICATION_PG_STORAGE_IDENTITY ?? '';
   if (
     url.protocol !== 'postgresql:' ||
     !['app-postgres', 'localhost', '127.0.0.1', '[::1]'].includes(
@@ -86,16 +92,21 @@ export function applicationPgConfig(
     !url.password ||
     url.search ||
     url.hash ||
-    !/^synthetic-[a-z0-9-]{1,48}$/.test(env.APPLICATION_PG_ENVIRONMENT ?? '') ||
-    !/^synthetic-[a-z0-9-]{1,64}$/.test(
-      env.APPLICATION_PG_STORAGE_IDENTITY ?? '',
-    ) ||
+    (fresh
+      ? !['127.0.0.1', '[::1]'].includes(url.hostname) ||
+        !/^lc_app_local_[a-z0-9_]{1,42}$/.test(database) ||
+        !['lc_app_migrator', 'lc_app_runtime'].includes(role) ||
+        !/^local-[a-z0-9-]{1,48}$/.test(environment) ||
+        !/^local-[a-z0-9-]{1,64}$/.test(storageIdentity)
+      : !/^synthetic-[a-z0-9-]{1,48}$/.test(environment) ||
+        !/^synthetic-[a-z0-9-]{1,64}$/.test(storageIdentity)) ||
     !IDENTITY_V4.test(env.APPLICATION_PG_INSTANCE_ID ?? '')
   )
     return fail();
   const result: ApplicationPgConfig = {
     ...config,
     enabled: true,
+    ...(fresh ? { profile: 'local-fresh' } : {}),
     max: Math.min(
       config.max,
       role === 'lc_app_reference' ? 2 : role === 'lc_app_probe' ? 1 : 8,
@@ -111,8 +122,8 @@ export function applicationPgConfig(
     database,
     role,
     identity: {
-      environment: env.APPLICATION_PG_ENVIRONMENT!,
-      storageIdentity: env.APPLICATION_PG_STORAGE_IDENTITY!,
+      environment,
+      storageIdentity,
       databaseInstanceId: env.APPLICATION_PG_INSTANCE_ID!,
     },
   };
@@ -131,9 +142,11 @@ export function checkedApplicationPgConfig(
   input: ApplicationPgConfig,
 ): ApplicationPgConfig {
   if (!input.enabled) return applicationPgConfig({});
+  const fresh = input.profile === 'local-fresh';
   const result = applicationPgConfig({
-    APPLICATION_PG_MODE: 'foundation-test',
-    APPLICATION_PG_DISPOSABLE: 'true',
+    NODE_ENV: fresh ? 'development' : undefined,
+    APPLICATION_PG_MODE: fresh ? 'local-fresh' : 'foundation-test',
+    APPLICATION_PG_DISPOSABLE: fresh ? undefined : 'true',
     APPLICATION_DATABASE_URL: input.connectionString,
     APPLICATION_PG_ENVIRONMENT: input.identity?.environment,
     APPLICATION_PG_STORAGE_IDENTITY: input.identity?.storageIdentity,
@@ -147,7 +160,11 @@ export function checkedApplicationPgConfig(
     APPLICATION_PG_TRANSACTION_MS: String(input.transactionMs),
     APPLICATION_PG_SHUTDOWN_MS: String(input.shutdownMs),
   });
-  if (result.role !== input.role || result.database !== input.database)
+  if (
+    result.profile !== input.profile ||
+    result.role !== input.role ||
+    result.database !== input.database
+  )
     throw new ApplicationPgError('CONFIGURATION');
   return result;
 }

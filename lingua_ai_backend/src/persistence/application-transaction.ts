@@ -195,6 +195,7 @@ export class ApplicationTransactions {
         if (options.signal?.aborted) cancel();
         const operation = async () => {
           try {
+            const fresh = this.database.config.profile === 'local-fresh';
             if (this.readProfile)
               await verifySelectedCoordinationSchema(
                 client,
@@ -202,7 +203,17 @@ export class ApplicationTransactions {
                 this.database.config,
                 this.readProfile,
               );
-            else await verifyApplicationSchema(client, this.database.config);
+            else if (!fresh)
+              await verifyApplicationSchema(client, this.database.config);
+            if (fresh) {
+              // Take the installation fence before BEGIN so even a repeatable
+              // read snapshot cannot predate the lock. The lease releases it.
+              const lock = await client.query<{ acquired: boolean }>(
+                'SELECT pg_try_advisory_lock_shared(110014,1) AS acquired',
+              );
+              if (!lock.rows[0].acquired)
+                throw new ApplicationPgError('TIMEOUT');
+            }
             if (cancelled || Date.now() >= deadline)
               throw new ApplicationPgError('TIMEOUT');
             // Isolation is a closed enum, never client-supplied SQL.
@@ -225,6 +236,11 @@ export class ApplicationTransactions {
                 `${Math.max(1, deadline - Date.now())}ms`,
               ],
             );
+            if (fresh) {
+              await verifyApplicationSchema(client, this.database.config);
+            }
+            if (cancelled || Date.now() >= deadline)
+              throw new ApplicationPgError('TIMEOUT');
             state.active = true;
             const result = await activeApplicationTransaction.run(tx, () =>
               work(tx),

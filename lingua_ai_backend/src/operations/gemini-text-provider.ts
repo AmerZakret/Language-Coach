@@ -21,6 +21,10 @@ interface ParsedAIResponse {
 interface GeminiResponse {
   candidates?: { content?: { parts?: { text?: string }[] } }[];
 }
+export const disabledFlashcardContext = (word: string) => ({
+  sentences: [`Example sentence for ${word}`],
+  mnemonic: 'Mnemonic not available without API key',
+});
 interface WritingEvaluation {
   grammarScore: number;
   vocabularyScore: number;
@@ -318,10 +322,7 @@ Return ONLY this JSON. Do not include markdown formatting like \`\`\`json.`;
     if (!featureEnabled(this.configService, 'AI_ENABLED') || !apiKey) {
       if (strict) throw new ProviderFailure('PROVIDER_CONFIGURATION', false);
       telemetry.emit('provider.disabled', { dependency: 'flashcard' });
-      return {
-        sentences: [`Example sentence for ${word}`],
-        mnemonic: 'Mnemonic not available without API key',
-      };
+      return disabledFlashcardContext(word);
     }
 
     const systemPrompt = `You are a creative language teacher.\u0020

@@ -127,6 +127,7 @@ export async function verifyApplicationTarget(
   client: ClientBase,
   config: ApplicationPgConfig,
 ) {
+  const fresh = config.profile === 'local-fresh';
   const result = await client.query<{
     database: string;
     database_owner: string;
@@ -161,15 +162,20 @@ export async function verifyApplicationTarget(
     invalid: string;
     profiles: string;
     memberships: unknown;
-  }>(`SELECT
+  }>(
+    `SELECT
     (SELECT count(*)::text FROM pg_roles WHERE rolname IN ('lc_app_owner','lc_app_migrator','lc_app_runtime','lc_app_reference','lc_app_probe','lc_app_operator','lc_app_audit')) AS profiles,
     (SELECT count(*) FROM pg_roles r WHERE r.rolname IN ('lc_app_owner','lc_app_migrator','lc_app_runtime','lc_app_reference','lc_app_probe','lc_app_operator','lc_app_audit') AND
       (r.rolsuper OR r.rolcreatedb OR r.rolcreaterole OR r.rolreplication OR r.rolbypassrls OR
-       r.rolcanlogin<>(r.rolname<>'lc_app_owner') OR (r.rolname='lc_app_migrator' AND r.rolinherit) OR
+       r.rolcanlogin<>CASE WHEN $1 THEN r.rolname IN ('lc_app_runtime','lc_app_migrator') ELSE r.rolname<>'lc_app_owner' END OR
+       (r.rolname='lc_app_migrator' AND r.rolinherit) OR
        r.rolconnlimit<>CASE r.rolname WHEN 'lc_app_owner' THEN -1 WHEN 'lc_app_runtime' THEN 12 WHEN 'lc_app_probe' THEN 1 ELSE 2 END))::text AS invalid,
     (SELECT coalesce(json_agg(json_build_object('member',child.rolname,'role',parent.rolname,'admin',m.admin_option,'inherit',m.inherit_option,'set',m.set_option) ORDER BY child.rolname,parent.rolname),'[]'::json)
       FROM pg_auth_members m JOIN pg_roles child ON child.oid=m.member JOIN pg_roles parent ON parent.oid=m.roleid
-      WHERE child.rolname IN ('lc_app_owner','lc_app_migrator','lc_app_runtime','lc_app_reference','lc_app_probe','lc_app_operator','lc_app_audit')) AS memberships`);
+      WHERE child.rolname IN ('lc_app_owner','lc_app_migrator','lc_app_runtime','lc_app_reference','lc_app_probe','lc_app_operator','lc_app_audit')) AS memberships`,
+    [fresh],
+  );
+  if (fresh) await verifyFreshDatabasePrivileges(client);
   const globalDefaults = await client.query<{
     kind: string;
     acl: string;
@@ -182,7 +188,9 @@ export async function verifyApplicationTarget(
     marker = null;
   }
   const expected = {
-    purpose: 'language-coach-application-foundation',
+    purpose: fresh
+      ? 'language-coach-local-fresh-v1'
+      : 'language-coach-application-foundation',
     database: config.database,
     ...config.identity,
   };
@@ -225,6 +233,18 @@ export async function verifyApplicationTarget(
       JSON.stringify([{ kind: 'f', acl: '{lc_app_owner=X/lc_app_owner}' }])
   )
     throw new ApplicationPgError('IDENTITY');
+}
+
+async function verifyFreshDatabasePrivileges(client: ClientBase) {
+  const result = await client.query<{ valid: boolean }>(`
+    SELECT count(*)=5 AND count(*) FILTER (WHERE NOT e.is_grantable AND
+      e.grantor=d.datdba AND e.privilege_type='CONNECT' AND
+      e.grantee IN ('lc_app_migrator'::regrole,'lc_app_runtime'::regrole))=2
+      AND count(*) FILTER (WHERE e.grantee=d.datdba AND e.grantor=d.datdba
+      AND NOT e.is_grantable)=3 AS valid
+    FROM pg_database d CROSS JOIN LATERAL aclexplode(d.datacl) e
+    WHERE d.datname=current_database()`);
+  if (!result.rows[0]?.valid) throw new ApplicationPgError('IDENTITY');
 }
 
 /** Reject non-reviewed object families before querying application metadata rows. */
@@ -336,8 +356,9 @@ export async function verifyApplicationSchema(
     ordinal: number;
     file_sha256: string;
     manifest_sha256: string;
+    runner_version: string;
   }>(
-    'SELECT migration_id,ordinal,file_sha256,manifest_sha256 FROM lc_meta.schema_migrations ORDER BY ordinal',
+    'SELECT migration_id,ordinal,file_sha256,manifest_sha256,runner_version FROM lc_meta.schema_migrations ORDER BY ordinal',
   );
   if (
     history.rowCount !== loaded.manifest.entries.length ||
@@ -346,9 +367,17 @@ export async function verifyApplicationSchema(
         r.migration_id !== loaded.manifest.entries[i].id ||
         r.ordinal !== i + 1 ||
         r.file_sha256 !== loaded.manifest.entries[i].sha256 ||
-        r.manifest_sha256 !== loaded.digest,
+        r.manifest_sha256 !== loaded.digest ||
+        (config.profile === 'local-fresh' &&
+          r.runner_version !== 'local-fresh-v1'),
     )
   )
     throw new ApplicationPgError('SCHEMA_MISMATCH');
+  if (config.profile === 'local-fresh') {
+    const result = await client.query<{ installed: boolean }>(
+      'SELECT EXISTS(SELECT 1 FROM lc_app.application_timeline_control) AS installed',
+    );
+    if (result.rows[0].installed) throw new ApplicationPgError('IDENTITY');
+  }
   return loaded.manifest.entries.at(-1)!.id;
 }

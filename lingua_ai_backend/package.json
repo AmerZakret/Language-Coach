@@ -10,6 +10,8 @@
     "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",
     "start": "nest start",
     "start:dev": "nest start --watch",
+    "postgres:initialize:local": "ts-node --project tsconfig.json scripts/initialize-local-postgres.ts",
+    "postgres:seed:local": "ts-node --project tsconfig.json scripts/seed-local-postgres.ts",
     "start:debug": "nest start --debug --watch",
     "start:prod": "node scripts/start-production.cjs",
     "validate:prod": "node scripts/validate-production.cjs",

@@ -14,7 +14,7 @@ import {
 } from './pg-schema';
 
 export interface MigrationPlan {
-  action: 'apply-isolated-application-schema';
+  action: 'apply-isolated-application-schema' | 'initialize-local-fresh-schema';
   reference: string;
   emptyTargetApproved: boolean;
   closedAndIsolated: true;
@@ -27,10 +27,14 @@ export async function migrateApplication(
   plan: MigrationPlan,
 ): Promise<string[]> {
   const config = checkedApplicationPgConfig(input);
+  const fresh = config.profile === 'local-fresh';
   if (
     !config.enabled ||
     config.role !== 'lc_app_migrator' ||
-    plan.action !== 'apply-isolated-application-schema' ||
+    plan.action !==
+      (fresh
+        ? 'initialize-local-fresh-schema'
+        : 'apply-isolated-application-schema') ||
     plan.closedAndIsolated !== true ||
     !/^[A-Za-z0-9._:/-]{1,96}$/.test(plan.reference) ||
     !Number.isInteger(plan.lockWaitMs ?? 5000) ||
@@ -88,6 +92,7 @@ export async function migrateApplication(
       ordinal: number;
       file_sha256: string;
       manifest_sha256: string;
+      runner_version: string;
     }[] = [];
     if (schemas.rows[0].count === '0') {
       if (!plan.emptyTargetApproved) throw new ApplicationPgError('IDENTITY');
@@ -101,7 +106,7 @@ export async function migrateApplication(
       if (!prefix) throw new ApplicationPgError('SCHEMA_MISMATCH');
       applied = (
         await client.query<(typeof applied)[number]>(
-          'SELECT migration_id,ordinal,file_sha256,manifest_sha256 FROM lc_meta.schema_migrations ORDER BY ordinal',
+          'SELECT migration_id,ordinal,file_sha256,manifest_sha256,runner_version FROM lc_meta.schema_migrations ORDER BY ordinal',
         )
       ).rows;
       if (
@@ -113,7 +118,8 @@ export async function migrateApplication(
             row.migration_id !== expected.id ||
             row.ordinal !== expected.ordinal ||
             row.file_sha256 !== expected.sha256 ||
-            row.manifest_sha256 !== loaded.digest
+            row.manifest_sha256 !== loaded.digest ||
+            (fresh && row.runner_version !== 'local-fresh-v1')
           );
         })
       )
@@ -134,6 +140,13 @@ export async function migrateApplication(
           config.identity!.databaseInstanceId
       )
         throw new ApplicationPgError('IDENTITY');
+      if (fresh && prefix.ordinal >= 5) {
+        const legacy = await client.query<{ present: boolean }>(`
+          SELECT EXISTS(SELECT 1 FROM lc_app.application_timeline_control)
+            OR EXISTS(SELECT 1 FROM lc_app.application_timeline_events)
+            OR EXISTS(SELECT 1 FROM lc_meta.cutover_receipts) AS present`);
+        if (legacy.rows[0].present) throw new ApplicationPgError('IDENTITY');
+      }
     }
     await client.query('SET ROLE lc_app_owner');
     const executed: string[] = [];
@@ -159,8 +172,14 @@ export async function migrateApplication(
           throw new ApplicationPgError('SCHEMA_MISMATCH');
         await client.query(
           `INSERT INTO lc_meta.schema_migrations(migration_id,ordinal,file_sha256,manifest_sha256,applied_at,applied_by,runner_version)
-          VALUES($1,$2,$3,$4,clock_timestamp(),session_user,'m3-a-foundation')`,
-          [entry.id, entry.ordinal, entry.sha256, loaded.digest],
+          VALUES($1,$2,$3,$4,clock_timestamp(),session_user,$5)`,
+          [
+            entry.id,
+            entry.ordinal,
+            entry.sha256,
+            loaded.digest,
+            fresh ? 'local-fresh-v1' : 'm3-a-foundation',
+          ],
         );
         committing = true;
         const committed = await client.query('COMMIT');

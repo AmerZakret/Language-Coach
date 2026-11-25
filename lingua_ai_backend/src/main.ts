@@ -1,5 +1,4 @@
 import { NestFactory } from '@nestjs/core';
-import { AppModule } from './app.module';
 import { ConfigService } from '@nestjs/config';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { configureCommunityUploadServing } from './community/community-upload-serving';
@@ -10,7 +9,18 @@ import { StructuredNestLogger, telemetry } from './operations/telemetry';
 import { ReadinessService } from './operations/readiness.service';
 
 async function bootstrap() {
-  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
+  const useFresh = process.env.APPLICATION_PG_MODE === 'local-fresh';
+  if (useFresh && process.env.NODE_ENV !== 'development')
+    throw new Error('Local PostgreSQL requires the development runtime');
+  // The production artifact includes only the Mongo application. Load the
+  // fresh module exclusively when running a local development build.
+  const fresh = useFresh
+    ? (
+        await import('./persistence/fresh-local.module.js')
+      ).FreshLocalModule.configure(process.env)
+    : undefined;
+  const root = fresh?.bindings ?? (await import('./app.module.js')).AppModule;
+  const app = await NestFactory.create<NestExpressApplication>(root, {
     bodyParser: false,
     logger: new StructuredNestLogger(),
   });
@@ -21,7 +31,12 @@ async function bootstrap() {
   app.get(TrafficLifecycle).attach(app, () => process.exit(1));
   security.installBodyParsers(app);
 
-  configureCommunityUploadServing(app);
+  if (fresh) {
+    if (!(await fresh.checkReady())) {
+      await app.close();
+      throw new Error('PostgreSQL database is unavailable');
+    }
+  } else configureCommunityUploadServing(app);
 
   const port = configService.getOrThrow<number>('PORT');
   telemetry.emit('application.configured', {
@@ -29,7 +44,7 @@ async function bootstrap() {
     rateLimitMode: 'per_process',
     readiness: app.get(ReadinessService).snapshot().status,
   });
-  await app.listen(port, '0.0.0.0');
+  await app.listen(port, fresh ? '127.0.0.1' : '0.0.0.0');
   telemetry.emit('application.started', {
     port,
     readiness: app.get(ReadinessService).snapshot().status,
