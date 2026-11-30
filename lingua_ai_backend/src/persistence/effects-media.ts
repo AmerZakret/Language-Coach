@@ -89,6 +89,7 @@ export class EffectsMedia implements CommunityMediaPort {
   ) {
     const c = objectConfig({
       OBJECT_STORAGE_ENDPOINT: input.endpoint,
+      OBJECT_STORAGE_REGION: input.region,
       OBJECT_STORAGE_BUCKET: input.bucket,
       OBJECT_STORAGE_NAMESPACE: input.namespace,
       TIMELINE_AUTHORITY_ENVIRONMENT: input.environment,
@@ -313,6 +314,23 @@ export class EffectsMedia implements CommunityMediaPort {
           operation = await this.journal.recoverClaim(bearer, operation);
         },
         async (known) => {
+          const evidence = this.journal.externalEvidence;
+          if (evidence) {
+            if (known) {
+              await evidence.requireResult(operation, known);
+            } else {
+              // Recover the exact immutable bytes. Absence or uncertainty keeps
+              // the operation pending and never permits a new PUT.
+              await evidence.requireIntent(operation);
+              const info = await this.store.observeImmutable(
+                String(operation.plan.objectKey),
+                image.buffer,
+                mime,
+              );
+              await evidence.recordResult(operation, info);
+              return info;
+            }
+          }
           if (known && operation.state !== 'COMPLETE') {
             // A durable historical PUT receipt is not proof that its exact
             // version is readable now. Do not publish a new post during an
@@ -340,6 +358,7 @@ export class EffectsMedia implements CommunityMediaPort {
         persist,
       );
       if (!resumed) {
+        if (this.journal.externalEvidence) return this.journal.pending();
         if (operation.state === 'RESULT' || operation.state === 'COMPLETE')
           throw new ApplicationPgError('IDENTITY');
         operation = await this.journal.recoverClaim(bearer, operation);
@@ -369,12 +388,27 @@ export class EffectsMedia implements CommunityMediaPort {
           bytes: image.buffer.length,
           contentType: mime,
         },
-        () =>
-          this.store.createImmutable(
-            String(plan.objectKey),
+        async () => {
+          await this.journal.claimExternalDispatch(operation);
+          const key = String(plan.objectKey);
+          const info = await this.store.createImmutable(
+            key,
             image.buffer,
             mime,
-          ),
+          );
+          const evidence = this.journal.externalEvidence;
+          if (evidence) {
+            const observed = await this.store.observeImmutable(
+              key,
+              image.buffer,
+              mime,
+            );
+            if (!isDeepStrictEqual(observed, info))
+              throw new ApplicationPgError('IDENTITY');
+            await evidence.recordResult(operation, info);
+          }
+          return info;
+        },
         persist,
       );
     }

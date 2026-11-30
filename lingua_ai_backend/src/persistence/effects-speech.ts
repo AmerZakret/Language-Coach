@@ -60,6 +60,7 @@ export class EffectsSpeech {
       process.env.APPLICATION_PG_DISPOSABLE !== 'true' ||
       process.env.NODE_ENV === 'production' ||
       Object.getPrototypeOf(journal) !== EffectJournal.prototype ||
+      journal.externalEvidence !== undefined ||
       config.endpoint !== 'http://pronunciation:8001' ||
       config.model !== ASR_MODEL_ID ||
       !/^wp2-[a-z0-9-]{1,64}$/.test(config.binding) ||

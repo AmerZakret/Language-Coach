@@ -167,7 +167,7 @@ export function featureEnabled(
   config: Pick<ConfigService, 'get'>,
   key: 'AI_ENABLED' | 'PRONUNCIATION_ENABLED',
 ): boolean {
-  const value = config.get(key);
+  const value = config.get<unknown>(key);
   // Unvalidated test/development modules retain their existing behavior.
   return value !== false && value !== 'false';
 }
@@ -331,7 +331,9 @@ export function validateEnvironment(
       'JWT_SECRET',
       'must be randomly generated (at least 32 characters, 12 distinct characters; no defaults/placeholders)',
     );
-  const portText = env.PORT === undefined ? '3000' : String(env.PORT);
+  const port = env.PORT === undefined ? '3000' : env.PORT;
+  const portText =
+    typeof port === 'string' || typeof port === 'number' ? String(port) : '';
   if (
     !/^\d+$/.test(portText) ||
     Number(portText) < 1 ||
@@ -428,14 +430,20 @@ export function validateEnvironment(
         'UPLOAD_STORAGE_BACKEND',
         'shared storage requires durable authority',
       );
+    let storage: ReturnType<typeof objectConfig>;
     try {
-      objectConfig(env);
+      storage = objectConfig(env);
     } catch {
       invalid(
         'OBJECT_STORAGE_CONFIGURATION',
         'explicit private bucket, namespace, identity and runtime credentials required',
       );
     }
+    if (storage.region === 'auto')
+      invalid(
+        'UPLOAD_STORAGE_BACKEND',
+        'R2 uploads require a verified recovery fence',
+      );
     if (
       !['NEW_EMPTY', 'VERIFIED_COPY'].includes(
         String(env.UPLOAD_MIGRATION_STATE),
@@ -474,8 +482,9 @@ export function validateEnvironment(
     minimum: number,
     maximum: number,
   ) => {
+    const raw = env[name] === undefined ? fallback : env[name];
     const value =
-      env[name] === undefined ? String(fallback) : String(env[name]);
+      typeof raw === 'string' || typeof raw === 'number' ? String(raw) : '';
     if (
       !/^\d+$/.test(value) ||
       Number(value) < minimum ||
@@ -503,7 +512,7 @@ export function validateEnvironment(
     PRONUNCIATION_SERVICE_TOKEN: serviceToken,
     CORS_ORIGINS: [...new Set(origins)].join(','),
     UPLOAD_ROOT: root,
-    TRUST_PROXY: String(proxy),
+    TRUST_PROXY: typeof proxy === 'string' ? proxy : 'false',
     PROVIDER_CHAT_TIMEOUT_MS: boundedMilliseconds(
       'PROVIDER_CHAT_TIMEOUT_MS',
       35000,
@@ -562,7 +571,7 @@ export function validateEnvironment(
 
 export function safeConfigSummary(config: Pick<ConfigService, 'get'>) {
   return {
-    environment: config.get('NODE_ENV'),
+    environment: config.get<RuntimeConfig['NODE_ENV']>('NODE_ENV'),
     timelineAuthorityMode:
       config.get<string>('TIMELINE_AUTHORITY_MODE') ?? 'LEGACY_LOCAL',
     timelineConfigured: isTimelineId(config.get('DATA_TIMELINE_ID')),
@@ -570,7 +579,7 @@ export function safeConfigSummary(config: Pick<ConfigService, 'get'>) {
     clientProtocolPolicy: config.get<RuntimeConfig['CLIENT_PROTOCOL_POLICY']>(
       'CLIENT_PROTOCOL_POLICY',
     ),
-    port: config.get('PORT'),
+    port: config.get<number>('PORT'),
     aiEnabled: featureEnabled(config, 'AI_ENABLED'),
     pronunciationEnabled: featureEnabled(config, 'PRONUNCIATION_ENABLED'),
     corsOriginCount: (config.get<string>('CORS_ORIGINS') || '')

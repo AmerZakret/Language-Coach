@@ -23,7 +23,7 @@ describe('R1 production upload dependency inventory', () => {
     ) as Lock;
     const runtime = Object.entries(lock.packages).filter(([, pkg]) => !pkg.dev);
     for (const [name, minimumMinor, minimumPatch] of [
-      ['multer', 3, 0],
+      ['multer', 5, 0],
       ['proxy-addr', 0, 8],
     ] as const) {
       const copies = runtime.filter(([path]) =>
@@ -56,7 +56,7 @@ describe('R1 production upload dependency inventory', () => {
     expect(nest.resolve('multer')).toBe(direct.resolve('multer'));
     const multer = direct('multer/package.json') as { version: string };
     const proxy = express('proxy-addr/package.json') as { version: string };
-    expect(multer.version).toBe('2.4.0');
+    expect(multer.version).toBe('2.5.0');
     expect(proxy.version).toBe('2.0.8');
   });
 });

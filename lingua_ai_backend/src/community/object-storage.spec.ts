@@ -29,6 +29,8 @@ const sha = createHash('sha256').update(bytes).digest('hex');
 let server: Server,
   adapter: S3ObjectStorage,
   mode: string,
+  r2: boolean,
+  conflict: 'missing' | 'competing-put' | undefined,
   requests: {
     method: string;
     url: string;
@@ -36,6 +38,8 @@ let server: Server,
   }[];
 beforeEach(async () => {
   mode = 'ok';
+  r2 = false;
+  conflict = undefined;
   requests = [];
   server = createServer((req, res) => {
     requests.push({ method: req.method!, url: req.url!, headers: req.headers });
@@ -61,10 +65,34 @@ beforeEach(async () => {
       return;
     }
     if (req.url?.includes('control/identity.json')) {
-      res.end(mode === 'wrong-identity' ? '{}' : storageIdentityBody(c));
+      res.end(
+        mode === 'wrong-identity' ? '{}' : storageIdentityBody(adapter.config),
+      );
       return;
     }
-    res.setHeader('x-amz-version-id', 'synthetic-version');
+    if (r2) {
+      if (conflict === 'missing' && req.method === 'HEAD') {
+        conflict = 'competing-put';
+        res.writeHead(404).end();
+        return;
+      }
+      if (conflict === 'competing-put' && req.method === 'PUT') {
+        conflict = undefined;
+        req.resume();
+        res.writeHead(409).end();
+        return;
+      }
+      if (mode === 'missing') {
+        res.writeHead(404).end();
+        return;
+      }
+      const etag = '"' + createHash('md5').update(bytes).digest('hex') + '"';
+      res.setHeader('ETag', etag);
+      if (req.headers['if-match'] && req.headers['if-match'] !== etag) {
+        res.writeHead(412).end();
+        return;
+      }
+    } else res.setHeader('x-amz-version-id', 'synthetic-version');
     if (req.method === 'PUT' || req.method === 'DELETE') {
       req.resume();
       res.end();
@@ -178,9 +206,93 @@ test('size/type limits reject before transport', async () => {
   ).rejects.toThrow();
   expect(requests).toHaveLength(0);
 });
+
+test('R2 signs for auto and binds private reads to ETag and verified SHA-256', async () => {
+  r2 = true;
+  adapter = new S3ObjectStorage({ ...adapter.config, region: 'auto' });
+  await adapter.verifyIdentity();
+  const info = await adapter.createImmutable(key, bytes, 'image/png');
+  expect(info.version).toMatch(/^r2-[a-f0-9]{32}-[a-f0-9]{64}$/);
+  await expect(adapter.head(key, info.version)).resolves.toEqual(info);
+  await expect(adapter.read(key, info.version)).resolves.toEqual(bytes);
+  expect(requests.map(({ method }) => method)).toEqual([
+    'GET',
+    'PUT',
+    'HEAD',
+    'GET',
+  ]);
+  expect(
+    requests.every(({ headers }) =>
+      headers.authorization?.includes('/auto/s3/aws4_request'),
+    ),
+  ).toBe(true);
+  expect(requests[1].headers).toMatchObject({
+    'if-none-match': '*',
+    'cache-control': 'private, no-store',
+  });
+  expect(requests[2].headers['if-match']).toBe(
+    '"' + info.version.split('-')[1] + '"',
+  );
+  expect(requests[3].url).not.toContain('?');
+  const wrongDigest = info.version.slice(0, -64) + '0'.repeat(64);
+  await expect(adapter.head(key, wrongDigest)).rejects.toThrow(
+    'OBJECT_CHECKSUM_MISMATCH',
+  );
+  mode = 'corrupt';
+  await expect(adapter.read(key, info.version)).rejects.toThrow(
+    'OBJECT_CHECKSUM_MISMATCH',
+  );
+  mode = 'missing';
+  await expect(
+    adapter.observeImmutable(key, bytes, 'image/png'),
+  ).rejects.toMatchObject({
+    status: 404,
+  });
+  expect(requests.filter(({ method }) => method === 'PUT')).toHaveLength(1);
+  await expect(
+    adapter.request('PUT', '', { versioning: '' }),
+  ).rejects.toThrow();
+  await expect(adapter.request('DELETE', key)).rejects.toThrow();
+});
+
+test('R2 media checks actual bytes after a concurrent 409', async () => {
+  r2 = true;
+  adapter = new S3ObjectStorage({ ...adapter.config, region: 'auto' });
+  conflict = 'missing';
+  await expect(
+    adapter.recoverImmutable(key, bytes, 'image/png'),
+  ).resolves.toMatchObject({ sha256: sha });
+  mode = 'corrupt';
+  conflict = 'missing';
+  await expect(
+    adapter.recoverImmutable(key, bytes, 'image/png'),
+  ).rejects.toThrow('OBJECT_CHECKSUM_MISMATCH');
+});
+
+test('R2 accepts the private account API hostname only with auto region', () => {
+  const endpoint = 'https://' + 'a'.repeat(32) + '.r2.cloudflarestorage.com';
+  expect(
+    objectConfig({
+      ...env,
+      OBJECT_STORAGE_ENDPOINT: endpoint,
+      OBJECT_STORAGE_REGION: 'auto',
+    }).region,
+  ).toBe('auto');
+  expect(() =>
+    objectConfig({ ...env, OBJECT_STORAGE_ENDPOINT: endpoint }),
+  ).toThrow();
+  expect(() =>
+    objectConfig({
+      ...env,
+      OBJECT_STORAGE_ENDPOINT: 'https://development.r2.dev',
+      OBJECT_STORAGE_REGION: 'auto',
+    }),
+  ).toThrow();
+});
 test.each([
   { OBJECT_STORAGE_ENDPOINT: 'http://external.example' },
   { OBJECT_STORAGE_ENDPOINT: 'https://name:password@store.example' },
+  { OBJECT_STORAGE_ENDPOINT: 'https://development.r2.dev' },
   { OBJECT_STORAGE_NAMESPACE: '../other' },
   { OBJECT_STORAGE_ACCESS_KEY: '' },
   { OBJECT_STORAGE_SECRET_KEY: '' },
@@ -190,31 +302,48 @@ test.each([
     expect(() => objectConfig({ ...env, ...change })).toThrow();
   },
 );
-test('required staging profile cannot fall back to filesystem', () => {
-  expect(() =>
-    validateEnvironment({
-      NODE_ENV: 'test',
-      MONGODB_URI: 'mongodb://db.example.invalid/test',
-      JWT_SECRET: randomBytes(32).toString('hex'),
-      AI_ENABLED: 'false',
-      PRONUNCIATION_ENABLED: 'false',
-      DATA_TIMELINE_ID: A,
-      DEPLOYMENT_PROFILE: 'DURABLE_REQUIRED',
-      TIMELINE_AUTHORITY_MODE: 'DURABLE_REQUIRED',
-      TIMELINE_AUTHORITY_ENVIRONMENT: 'synthetic',
-      TIMELINE_AUTHORITY_STORAGE_ID: 'synthetic-authority',
-      TIMELINE_AUTHORITY_GENERATION: 1,
-      TIMELINE_AUTHORITY_URL: [
-        'postgresql://',
-        'reader',
-        ':',
-        randomBytes(32).toString('hex'),
-        '@authority/test',
-      ].join(''),
-      UPLOAD_STORAGE_BACKEND: 'FILESYSTEM',
-    }),
-  ).toThrow('UPLOAD_STORAGE_BACKEND');
-});
+test.each([
+  ['FILESYSTEM', {}, 'UPLOAD_STORAGE_BACKEND'],
+  [
+    'S3',
+    {
+      ...env,
+      OBJECT_STORAGE_ENDPOINT:
+        'https://' + 'a'.repeat(32) + '.r2.cloudflarestorage.com',
+      OBJECT_STORAGE_REGION: 'auto',
+      UPLOAD_MIGRATION_STATE: 'NEW_EMPTY',
+    },
+    'R2 uploads require a verified recovery fence',
+  ],
+])(
+  'required staging profile rejects unsafe upload configuration for %s',
+  (backend, storage, error) => {
+    expect(() =>
+      validateEnvironment({
+        ...storage,
+        NODE_ENV: 'test',
+        MONGODB_URI: 'mongodb://db.example.invalid/test',
+        JWT_SECRET: randomBytes(32).toString('hex'),
+        AI_ENABLED: 'false',
+        PRONUNCIATION_ENABLED: 'false',
+        DATA_TIMELINE_ID: A,
+        DEPLOYMENT_PROFILE: 'DURABLE_REQUIRED',
+        TIMELINE_AUTHORITY_MODE: 'DURABLE_REQUIRED',
+        TIMELINE_AUTHORITY_ENVIRONMENT: 'synthetic',
+        TIMELINE_AUTHORITY_STORAGE_ID: 'synthetic-authority',
+        TIMELINE_AUTHORITY_GENERATION: 1,
+        TIMELINE_AUTHORITY_URL: [
+          'postgresql://',
+          'reader',
+          ':',
+          randomBytes(32).toString('hex'),
+          '@authority/test',
+        ].join(''),
+        UPLOAD_STORAGE_BACKEND: backend,
+      }),
+    ).toThrow(error);
+  },
+);
 
 test.each([
   '<Version><Key>community/old/object.png</Key></Version>',

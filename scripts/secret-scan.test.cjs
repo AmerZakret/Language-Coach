@@ -51,6 +51,19 @@ test('generic signing values are rejected regardless of entropy or fixture path'
     for (const name of ['JWT_SIGNING_KEY', 'signingKey', 'jwtKey']) assert.equal(blocked(JSON.stringify({ [name]: value })), true);
   }
 });
+test('R2 journal HMAC keys are rejected in environment and literal configuration', () => {
+  const name = 'EFFECT_JOURNAL_HMAC_KEY';
+  const value = crypto.randomBytes(32).toString('hex');
+  const findings = source => scan.genericFindings(source, 'candidate.js');
+  for (const source of [
+    assignment(name, value),
+    JSON.stringify({ [name]: value }),
+    JSON.stringify({ hmacKey: value }),
+  ]) {
+    assert.deepEqual(findings(source), [{ rule: 'generic-credential', line: 1 }]);
+  }
+  assert.deepEqual(scan.genericFindings(assignment(name, ''), '.env.r2.example'), []);
+});
 test('database password URIs and quoted generic credentials are blocked', () => {
   for (const protocol of ['mongodb', 'mongodb+srv', 'postgresql', 'postgres']) {
     const value = protocol + '://' + 'synthetic:' + noise() + '@db.example.invalid/test';

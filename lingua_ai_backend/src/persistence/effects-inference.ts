@@ -139,9 +139,10 @@ export class EffectsInference {
         async () => {
           op = await this.journal.recoverClaim(bearer, op);
         },
-        (known) => {
+        async (known) => {
           if (known === undefined) return this.journal.pending();
-          return Promise.resolve(known);
+          await this.journal.externalEvidence?.requireResult(op, known);
+          return known;
         },
         async (value) => {
           if (op.state === 'RESULT' || op.state === 'COMPLETE') {
@@ -185,7 +186,12 @@ export class EffectsInference {
                 requestHash: op.request_sha256,
                 model: this.config.model,
               },
-              () => generate(this.provider, op.plan),
+              async () => {
+                await this.journal.claimExternalDispatch(op);
+                const result = await generate(this.provider, op.plan);
+                await this.journal.externalEvidence?.recordResult(op, result);
+                return result;
+              },
               async (result) => {
                 op = await this.journal.result(bearer, op, result);
               },

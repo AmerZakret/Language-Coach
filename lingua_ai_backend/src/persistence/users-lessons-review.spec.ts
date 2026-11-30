@@ -9,7 +9,7 @@ import { testOnlyPgHttpAdapters } from './users-lessons-http.test-support';
 import type { createDisposableUsersLessons } from './users-lessons.repositories';
 
 describe('B1 independent review invariants', () => {
-  it('normal application startup graph reaches Mongo services and excludes PG business composition', () => {
+  it('Mongo application composition reaches Mongo services and excludes PG business composition', () => {
     const backend = resolve(__dirname, '../..'),
       src = resolve(backend, 'src');
     const config = JSON.parse(
@@ -43,7 +43,8 @@ describe('B1 independent review invariants', () => {
           visit(resolve(target));
       }
     };
-    visit(resolve(src, 'main.ts'));
+    // main.ts selects one of the two compositions before bootstrapping Nest.
+    visit(resolve(src, 'app.module.ts'));
     for (const file of [
       'users/users.service.ts',
       'lessons/lessons.service.ts',
@@ -58,6 +59,9 @@ describe('B1 independent review invariants', () => {
       'persistence/application-database.ts',
       'persistence/application-migrations.ts',
       'persistence/users-lessons-http.test-support.ts',
+      'persistence/fresh-local.module.ts',
+      'persistence/effect-journal.ts',
+      'persistence/r2-effect-journal.ts',
     ])
       expect(reachable.has(resolve(src, file))).toBe(false);
   });

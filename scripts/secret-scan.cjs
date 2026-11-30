@@ -53,13 +53,14 @@ function genericFindings(value, name, depth = 0, budget = { remaining: MAX_BYTES
     ['jwt-token', /\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*/g],
   ];
   for (const [rule, regex] of patterns) for (const match of value.matchAll(regex)) add(rule, match.index);
-  const names = '(?:(?:[A-Z][A-Z0-9_]*_)?(?:SECRET|PASSWORD|TOKEN|API_KEY|ACCESS_KEY|SIGNING_KEY|PRIVATE_KEY)(?:_[A-Z0-9]+)*|passwordHash|password|secret|token|apiKey|accessToken|secretAccessKey|secretOrKey|jwtSecret|jwt_secret|signingKey|jwtKey|authorization|Authorization|[a-z]\\w*(?:Secret|Password|Token|ApiKey|AccessKey))';
+  const environmentNames = '(?:[A-Z][A-Z0-9_]*_)?(?:SECRET|PASSWORD|TOKEN|API_KEY|ACCESS_KEY|SIGNING_KEY|PRIVATE_KEY|HMAC_KEY)(?:_[A-Z0-9]+)*';
+  const names = '(?:' + environmentNames + '|passwordHash|password|secret|token|apiKey|accessToken|secretAccessKey|secretOrKey|jwtSecret|jwt_secret|signingKey|jwtKey|hmacKey|authorization|Authorization|[a-z]\\w*(?:Secret|Password|Token|ApiKey|AccessKey|HmacKey))';
   const prefix = '(?:^|[\\s{,;.(\\[])[\\x22\\x27]?(' + names + ')[\\x22\\x27]?(?:\\s*\\])?(?:\\s*:\\s*(?:string|String))?\\s*[:=]\\s*';
   const quoted = new RegExp(prefix + '([\\x22\\x27\\x60])((?:(?!\\2)[\\s\\S])+)\\2', 'gm');
   for (const match of value.matchAll(quoted)) if (!template(match[3], match[2])) add(/JWT|signing|secretOrKey/i.test(match[1]) ? 'jwt-signing-secret' : 'generic-credential', match.index);
   const triple = new RegExp(prefix + '([\\x22]{3}|[\\x27]{3})([\\s\\S]+?)\\2', 'gm');
   for (const match of value.matchAll(triple)) if (match[3].trim() && !template(match[3])) add(/JWT|signing|secretOrKey/i.test(match[1]) ? 'jwt-signing-secret' : 'generic-credential', match.index);
-  const env = /^[ \t]*(?:export[ \t]+)?((?:[A-Z][A-Z0-9_]*_)?(?:SECRET|PASSWORD|TOKEN|API_KEY|ACCESS_KEY|SIGNING_KEY|PRIVATE_KEY)(?:_[A-Z0-9]+)*)[ \t]*=[ \t]*([^\r\n#]+)/gm;
+  const env = new RegExp('^[ \\t]*(?:export[ \\t]+)?(' + environmentNames + ')[ \\t]*=[ \\t]*([^\\r\\n#]+)', 'gm');
   for (const match of value.matchAll(env)) {
     const candidate = match[2].trim();
     if (candidate && !/^["'`]/.test(candidate) && !template(candidate)) add(/JWT/i.test(match[1]) ? 'jwt-signing-secret' : 'generic-credential', match.index);

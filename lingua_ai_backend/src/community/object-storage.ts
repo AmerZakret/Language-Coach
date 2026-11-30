@@ -33,6 +33,7 @@ export interface ObjectConfig {
   accessKey: string;
   secretKey: string;
   timeout: number;
+  region?: 'us-east-1' | 'auto';
 }
 const publicId = /^[a-z][a-z0-9-]{2,62}$/;
 const encode = (s: string) =>
@@ -55,8 +56,18 @@ export class ObjectRequestError extends Error {
 export function objectConfig(env: Record<string, unknown>): ObjectConfig {
   const value = (name: string) =>
     typeof env[name] === 'string' ? String(env[name]) : '';
-  const endpoint = value('OBJECT_STORAGE_ENDPOINT');
-  const url = new URL(endpoint);
+  const region = env.OBJECT_STORAGE_REGION ?? 'us-east-1';
+  let url: URL;
+  try {
+    url = new URL(value('OBJECT_STORAGE_ENDPOINT'));
+  } catch {
+    throw new Error('INVALID_OBJECT_STORAGE_CONFIGURATION');
+  }
+  const r2 =
+    /^[a-f0-9]{32}(?:\.(?:eu|fedramp))?\.r2\.cloudflarestorage\.com$/.test(
+      url.hostname,
+    );
+  const publicR2 = /(?:^|\.)r2\.dev\.?$/.test(url.hostname);
   const bucket = value('OBJECT_STORAGE_BUCKET'),
     namespace = value('OBJECT_STORAGE_NAMESPACE');
   const environment = value('TIMELINE_AUTHORITY_ENVIRONMENT'),
@@ -71,6 +82,10 @@ export function objectConfig(env: Record<string, unknown>): ObjectConfig {
     url.hash ||
     url.pathname !== '/' ||
     (url.protocol !== 'https:' && url.hostname !== 'object-store') ||
+    (region !== 'us-east-1' && region !== 'auto') ||
+    publicR2 ||
+    r2 !== (region === 'auto') ||
+    (r2 && (url.protocol !== 'https:' || url.port)) ||
     !publicId.test(bucket) ||
     !publicId.test(namespace) ||
     !/^[a-z][a-z0-9._-]{0,63}$/.test(environment) ||
@@ -92,6 +107,7 @@ export function objectConfig(env: Record<string, unknown>): ObjectConfig {
     accessKey,
     secretKey,
     timeout,
+    ...(region === 'auto' ? { region } : {}),
   };
 }
 export function objectKey(
@@ -112,34 +128,26 @@ export function objectKey(
 }
 export function storageIdentityBody(c: ObjectConfig) {
   return JSON.stringify({
-    schema: 1,
+    schema: c.region === 'auto' ? 2 : 1,
     bucket: c.bucket,
     namespace: c.namespace,
     environment: c.environment,
     storageIdentity: c.storageIdentity,
-    versioning: 'Enabled',
+    versioning: c.region === 'auto' ? 'ConditionalETagAndSHA256' : 'Enabled',
   });
 }
 /** Small S3 REST subset, SigV4, one attempt, fixed endpoint, bounded responses. */
-export class S3ObjectStorage implements ObjectStorage {
+class S3Transport {
   private active = 0;
-  constructor(readonly config: ObjectConfig) {}
+  constructor(private readonly config: Readonly<ObjectConfig>) {}
   async request(
-    method: string,
+    method: 'GET' | 'HEAD' | 'PUT',
     key = '',
     query: Record<string, string> = {},
     body: Buffer = Buffer.alloc(0),
     extra: Record<string, string> = {},
     maximum = OBJECT_LIMIT,
   ) {
-    // Also fence the public generic transport: delete(), bulk POST and alternate
-    // verb casing must not bypass the disabled actuator. No network on refusal.
-    if (
-      !['GET', 'HEAD', 'PUT'].includes(method) ||
-      Object.keys(query).some((name) => name.toLowerCase() === 'delete')
-    )
-      denyMediaDeletion();
-    if (method === 'PUT') this.assertRetainingPut(key, query, body, extra);
     if (this.active >= 8) throw new ObjectRequestError();
     this.active++;
     try {
@@ -171,9 +179,10 @@ export class S3ObjectStorage implements ObjectStorage {
         signed,
         hash(body),
       ].join('\n');
-      const scope = `${day}/us-east-1/s3/aws4_request`;
+      const region = c.region ?? 'us-east-1';
+      const scope = `${day}/${region}/s3/aws4_request`;
       const signingKey = hmac(
-        hmac(hmac(hmac('AWS4' + c.secretKey, day), 'us-east-1'), 's3'),
+        hmac(hmac(hmac('AWS4' + c.secretKey, day), region), 's3'),
         'aws4_request',
       );
       headers.authorization = [
@@ -189,7 +198,7 @@ export class S3ObjectStorage implements ObjectStorage {
           ['AWS4-HMAC-SHA256', date, scope, hash(canonical)].join('\n'),
         ).toString('hex'),
       ].join('');
-      const mutating = ['PUT', 'DELETE', 'POST'].includes(method);
+      const mutating = method === 'PUT';
       return await new Promise<{
         body: Buffer;
         headers: import('node:http').IncomingHttpHeaders;
@@ -224,6 +233,7 @@ export class S3ObjectStorage implements ObjectStorage {
               } else buffers.push(chunk);
             });
             res.on('error', fail);
+            res.on('aborted', fail);
             res.on('end', () => {
               if (done) return;
               done = true;
@@ -256,6 +266,40 @@ export class S3ObjectStorage implements ObjectStorage {
       this.active--;
     }
   }
+}
+
+export class S3ObjectStorage implements ObjectStorage {
+  readonly config: Readonly<ObjectConfig>;
+  readonly #transport: S3Transport;
+
+  constructor(config: ObjectConfig) {
+    this.config = Object.freeze({ ...config });
+    this.#transport = new S3Transport(this.config);
+  }
+
+  async request(
+    method: string,
+    key = '',
+    query: Record<string, string> = {},
+    body: Buffer = Buffer.alloc(0),
+    extra: Record<string, string> = {},
+    maximum = OBJECT_LIMIT,
+  ) {
+    // Also fence the public generic transport: delete(), bulk POST and alternate
+    // verb casing must not bypass the disabled actuator. No network on refusal.
+    if (
+      (method !== 'GET' && method !== 'HEAD' && method !== 'PUT') ||
+      Object.keys(query).some((name) => name.toLowerCase() === 'delete')
+    )
+      denyMediaDeletion();
+    if (method === 'PUT') this.assertRetainingPut(key, query, body, extra);
+    if (this.config.region === 'auto') {
+      if (Object.keys(query).length || !key) denyMediaDeletion();
+      if (key !== 'control/identity.json') this.key(key);
+    }
+    return this.#transport.request(method, key, query, body, extra, maximum);
+  }
+
   private assertRetainingPut(
     key: string,
     query: Record<string, string>,
@@ -340,12 +384,42 @@ export class S3ObjectStorage implements ObjectStorage {
     if (!/^[A-Za-z0-9._~-]{1,256}$/.test(version) || version === 'null')
       throw new Error('INVALID_OBJECT_VERSION');
   }
+  private revision(
+    headers: import('node:http').IncomingHttpHeaders,
+    sha256: string,
+  ) {
+    if (this.config.region !== 'auto') {
+      const version = String(headers['x-amz-version-id']);
+      this.version(version);
+      return version;
+    }
+    const etag = /^"([a-f0-9]{32})"$/.exec(String(headers.etag))?.[1];
+    if (!etag || !/^[a-f0-9]{64}$/.test(sha256))
+      throw new Error('INVALID_OBJECT_VERSION');
+    return `r2-${etag}-${sha256}`;
+  }
+
+  private async readVersion(
+    method: 'GET' | 'HEAD',
+    key: string,
+    version: string,
+  ) {
+    this.key(key);
+    this.version(version);
+    if (this.config.region === 'auto') {
+      const revision = /^r2-([a-f0-9]{32})-[a-f0-9]{64}$/.exec(version);
+      if (!revision) throw new Error('INVALID_OBJECT_VERSION');
+      return this.request(method, key, {}, Buffer.alloc(0), {
+        'if-match': `"${revision[1]}"`,
+      });
+    }
+    return this.request(method, key, { versionId: version });
+  }
+
   private info(headers: import('node:http').IncomingHttpHeaders): ObjectInfo {
     const size = Number(headers['content-length']),
       contentType = String(headers['content-type']),
-      sha256 = String(headers['x-amz-meta-sha256']),
-      version = String(headers['x-amz-version-id']);
-    this.version(version);
+      sha256 = String(headers['x-amz-meta-sha256']);
     if (
       !Number.isSafeInteger(size) ||
       size < 1 ||
@@ -354,7 +428,12 @@ export class S3ObjectStorage implements ObjectStorage {
       !/^[a-f0-9]{64}$/.test(sha256)
     )
       throw new Error('INVALID_OBJECT_METADATA');
-    return { size, contentType, sha256, version };
+    return {
+      size,
+      contentType,
+      sha256,
+      version: this.revision(headers, sha256),
+    };
   }
   async createImmutable(key: string, body: Buffer, contentType: string) {
     this.key(key);
@@ -372,14 +451,18 @@ export class S3ObjectStorage implements ObjectStorage {
       'cache-control': 'private, no-store',
       'content-disposition': 'inline',
     });
-    const version = String(r.headers['x-amz-version-id']);
-    this.version(version);
-    return { size: body.length, contentType, sha256, version };
+    if (this.config.region === 'auto' && r.status !== 200)
+      throw new ObjectRequestError(true, r.status);
+    try {
+      const version = this.revision(r.headers, sha256);
+      return { size: body.length, contentType, sha256, version };
+    } catch (error) {
+      if (this.config.region === 'auto') throw new ObjectRequestError(true);
+      throw error;
+    }
   }
   async read(key: string, version: string) {
-    this.key(key);
-    this.version(version);
-    const r = await this.request('GET', key, { versionId: version });
+    const r = await this.readVersion('GET', key, version);
     const info = this.info(r.headers);
     if (
       info.version !== version ||
@@ -390,11 +473,11 @@ export class S3ObjectStorage implements ObjectStorage {
     return r.body;
   }
   async head(key: string, version: string) {
-    this.key(key);
-    this.version(version);
-    return this.info(
-      (await this.request('HEAD', key, { versionId: version })).headers,
+    const info = this.info(
+      (await this.readVersion('HEAD', key, version)).headers,
     );
+    if (info.version !== version) throw new Error('OBJECT_CHECKSUM_MISMATCH');
+    return info;
   }
   /** Observe an exact immutable plan after an uncertain PUT, never list keys.
    * A precondition failure is observation, not permission to overwrite. */
@@ -411,12 +494,31 @@ export class S3ObjectStorage implements ObjectStorage {
       } catch (putError) {
         if (
           !(putError instanceof ObjectRequestError) ||
-          putError.status !== 412
+          !(
+            putError.status === 412 ||
+            (this.config.region === 'auto' && putError.status === 409)
+          )
         )
           throw putError;
         info = this.info((await this.request('HEAD', key)).headers);
       }
     }
+    return this.checkImmutable(key, body, contentType, info);
+  }
+
+  /** Positive observation of the exact media plan. Missing objects stay missing. */
+  async observeImmutable(key: string, body: Buffer, contentType: string) {
+    this.key(key);
+    const info = this.info((await this.request('HEAD', key)).headers);
+    return this.checkImmutable(key, body, contentType, info);
+  }
+
+  private async checkImmutable(
+    key: string,
+    body: Buffer,
+    contentType: string,
+    info: ObjectInfo,
+  ) {
     if (
       info.size !== body.length ||
       info.contentType !== contentType ||
@@ -443,6 +545,7 @@ export class S3ObjectStorage implements ObjectStorage {
     );
     if (identity.body.toString() !== storageIdentityBody(this.config))
       throw new Error('OBJECT_STORAGE_IDENTITY_MISMATCH');
+    if (this.config.region === 'auto') return;
     const versioning = await this.request(
       'GET',
       '',
@@ -456,5 +559,70 @@ export class S3ObjectStorage implements ObjectStorage {
   }
   checkAvailability() {
     return this.verifyIdentity();
+  }
+}
+
+export const EFFECT_JOURNAL_PREFIX = 'effect-journal/v1/';
+const JOURNAL_LIMIT = 2048;
+
+/** Exact-key access to the separate journal bucket, with no control-plane API. */
+export class R2JournalStorage {
+  readonly #transport: S3Transport;
+  readonly #prefix: string;
+
+  constructor(config: Readonly<ObjectConfig>) {
+    if (
+      config.region !== 'auto' ||
+      !/^[a-z][a-z0-9._-]{0,63}$/.test(config.environment)
+    )
+      throw new Error('INVALID_EFFECT_JOURNAL_CONFIGURATION');
+    this.#transport = new S3Transport(Object.freeze({ ...config }));
+    this.#prefix = EFFECT_JOURNAL_PREFIX + config.environment + '/';
+  }
+
+  private key(record: string) {
+    if (
+      !/^(?:identity\.json|[a-f0-9]{64}\/(?:intent|result)\.json)$/.test(record)
+    )
+      throw new Error('INVALID_EFFECT_JOURNAL_KEY');
+    return this.#prefix + record;
+  }
+
+  async read(record: string) {
+    const response = await this.#transport.request(
+      'GET',
+      this.key(record),
+      {},
+      Buffer.alloc(0),
+      {},
+      JOURNAL_LIMIT,
+    );
+    if (
+      response.status !== 200 ||
+      response.headers['content-type'] !== 'application/json' ||
+      response.headers['x-amz-meta-sha256'] !== hash(response.body)
+    )
+      throw new Error('INVALID_EFFECT_JOURNAL_OBJECT');
+    return response.body;
+  }
+
+  async create(record: string, body: Buffer) {
+    if (!body.length || body.length > JOURNAL_LIMIT)
+      throw new Error('INVALID_EFFECT_JOURNAL_OBJECT');
+    const response = await this.#transport.request(
+      'PUT',
+      this.key(record),
+      {},
+      body,
+      {
+        'content-type': 'application/json',
+        'x-amz-meta-sha256': hash(body),
+        'cache-control': 'private, no-store',
+        'if-none-match': '*',
+      },
+      JOURNAL_LIMIT,
+    );
+    if (response.status !== 200)
+      throw new ObjectRequestError(true, response.status);
   }
 }

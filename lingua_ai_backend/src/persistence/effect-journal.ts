@@ -31,6 +31,7 @@ import { dataProperties } from './domain-row-mapping';
 import { mapPayloadJson } from './pg-row-mapping';
 import { verifySelectedCoordinationSchema } from './resume-migrations';
 import { isDeepStrictEqual } from 'node:util';
+import type { R2EffectJournal } from './r2-effect-journal';
 
 export type RealEffectKind =
   | 'upload'
@@ -60,11 +61,13 @@ export class EffectJournal {
   readonly scope: ReturnType<typeof isolatedWriteRepositoryScope>;
   private readonly users: PgUsersRepository;
   private readonly jwt: JwtService;
+  private readonly freshClaims = new WeakSet<EffectOperation>();
   constructor(
     readonly database: ApplicationDatabase,
     readonly authority: IsolatedAuthority,
     key: string,
     confirmation: 'isolated-wp2-only',
+    readonly externalEvidence?: R2EffectJournal,
   ) {
     if (
       confirmation !== 'isolated-wp2-only' ||
@@ -310,6 +313,28 @@ export class EffectJournal {
     if (!result) throw new UnauthorizedException();
     return result;
   }
+  /** Called inside the typed authority permit, immediately before external I/O. */
+  async claimExternalDispatch(operation: EffectOperation) {
+    const evidence = this.externalEvidence;
+    if (!evidence) return;
+    if (!this.freshClaims.delete(operation)) return this.pending();
+    const assertCurrent = async () => {
+      const state = await this.authority.snapshot();
+      if (
+        state.mode !== 'OPEN' ||
+        state.pending_intent_count !== '0' ||
+        state.timeline_id !== operation.timeline_id ||
+        state.generation !== String(operation.generation) ||
+        state.application_storage_identity !== operation.tenant ||
+        state.application_database_instance_id !==
+          this.database.config.identity!.databaseInstanceId
+      )
+        throw new ApplicationPgError('IDENTITY');
+    };
+    await assertCurrent();
+    if (!(await evidence.claim(operation))) return this.pending();
+    await assertCurrent();
+  }
   async claim(bearer: string, id: string) {
     const result = await this.transact(bearer, async (tx, owner) => {
       // A0 serializes this read; the security-definer transition independently locks
@@ -333,6 +358,8 @@ export class EffectJournal {
       return { claimed: true, operation: changed.rows[0].value };
     });
     if (!result) throw new UnauthorizedException();
+    if (result.claimed && this.externalEvidence)
+      this.freshClaims.add(result.operation);
     return result;
   }
   async result(
