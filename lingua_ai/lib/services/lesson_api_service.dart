@@ -61,6 +61,9 @@ class LessonApiService {
   }
 
   Future<Lesson> fetchLessonById(String id) async {
+    final timeline = DataTimeline();
+    final revision = timeline.revision;
+    final cacheKey = timeline.cacheKey('lesson_details_${Uri.encodeComponent(id)}');
     try {
       if (ConnectivityService().isOffline) {
         throw Exception('Device is offline');
@@ -70,8 +73,23 @@ class LessonApiService {
           .get(Uri.parse('${ApiConfig.baseUrl}${ApiConfig.lessons}/$id'));
 
       if (response.statusCode == 200) {
-        return _parseDetails(json.decode(response.body), id);
+        final lesson = _parseDetails(json.decode(response.body), id);
+        if (revision != timeline.revision) throw const TimelineRecoveryRequired();
+        try {
+          final prefs = await SharedPreferences.getInstance();
+          if (revision == timeline.revision) await prefs.setString(cacheKey, response.body);
+        } catch (_) {
+          // Keep the online lesson if the cache is unavailable.
+        }
+        if (revision != timeline.revision) throw const TimelineRecoveryRequired();
+        return lesson;
       } else if (response.statusCode == 404) {
+        try {
+          final prefs = await SharedPreferences.getInstance();
+          if (revision == timeline.revision) await prefs.remove(cacheKey);
+        } catch (_) {
+          // The server's response remains authoritative.
+        }
         throw LessonNotFoundException(id);
       } else {
         throw Exception('Failed to load lesson details');
@@ -86,6 +104,14 @@ class LessonApiService {
       // Fallback: search in cached lessons first
       try {
         final prefs = await SharedPreferences.getInstance();
+        final cached = prefs.getString(cacheKey);
+        if (revision == timeline.revision && cached != null) {
+          try {
+            return _parseDetails(json.decode(cached), id);
+          } on FormatException {
+            // Continue to the existing catalog and bundled fallbacks.
+          }
+        }
         for (final key in prefs.getKeys()) {
           if (key.startsWith('lessons_cache_') && key.endsWith('_timeline_${DataTimeline().lastConfirmedDataTimelineId}')) {
             final cachedJson = prefs.getString(key);

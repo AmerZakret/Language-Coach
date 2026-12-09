@@ -211,6 +211,8 @@ function harness(initial = {}) {
             if (url.includes('/progress/') && method === 'delete') return Promise.resolve(h.resetProgress(url.split('/')[2], url, data)).then(result => { const epoch = data.data.expectedEpoch + 1; if (h.serverProgress) h.serverProgress.progressEpoch = epoch; return { data: { ...result?.data, progressEpoch: epoch } }; });
             return h.transport(method, url, data, config);
           }]));
+        if (path.endsWith('/common/Brand')) return { Brand: () => null };
+        if (path.endsWith('/ThemeContext')) return { useTheme: () => ({ isDark: false, toggleTheme() {} }) };
         throw new Error(`Unexpected import: ${path}`);
       },
     });

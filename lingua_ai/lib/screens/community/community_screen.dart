@@ -2,6 +2,7 @@ import '../../services/data_timeline.dart';
 import 'dart:io';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import '../../core/routes/app_routes.dart';
 import '../../services/community_image_access.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../core/theme/app_theme.dart';
@@ -34,13 +35,6 @@ class _CommunityScreenState extends State<CommunityScreen> {
   String _selectedLanguage = 'All';
   final List<String> _languages = ['All', 'English', 'German', 'Spanish', 'French', 'Arabic'];
 
-  final Map<String, String> _languageFlags = {
-    'English': '🇬🇧',
-    'German': '🇩🇪',
-    'Spanish': '🇪🇸',
-    'French': '🇫🇷',
-    'Arabic': '🇸🇦',
-  };
 
   // Form controllers
   final TextEditingController _postTextController = TextEditingController();
@@ -498,6 +492,13 @@ class _CommunityScreenState extends State<CommunityScreen> {
               lang.getString('community'),
               style: TextStyle(fontWeight: FontWeight.w900, color: AppTheme.textPrimary),
             ),
+            actions: [
+              IconButton(
+                tooltip: lang.getString('profile'),
+                icon: const Icon(Icons.person_outline),
+                onPressed: () => Navigator.pushNamed(context, AppRoutes.profile),
+              ),
+            ],
           ),
           body: SafeArea(
             child: Column(
@@ -539,11 +540,11 @@ class _CommunityScreenState extends State<CommunityScreen> {
                                 ),
                               ),
                               child: Text(
-                                l == 'All' ? lang.getString('all_languages') : '${_languageFlags[l] ?? ''} ${lang.getString('lang_${l.toLowerCase()}')}',
+                                l == 'All' ? lang.getString('all_languages') : lang.getString('lang_${l.toLowerCase()}'),
                                 style: TextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.bold,
-                                  color: isSelected ? AppTheme.primaryColor : AppTheme.textSecondary,
+                                  color: isSelected ? AppTheme.action : AppTheme.textSecondary,
                                 ),
                               ),
                             ),
@@ -683,7 +684,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
             items: _languages.where((l) => l != 'All').map((l) {
               return DropdownMenuItem(
                 value: l,
-                child: Text('${_languageFlags[l] ?? ''} ${lang.getString('lang_${l.toLowerCase()}')}', style: TextStyle(color: AppTheme.textPrimary)),
+                child: Text(lang.getString('lang_${l.toLowerCase()}'), style: TextStyle(color: AppTheme.textPrimary)),
               );
             }).toList(),
             onChanged: (v) {
@@ -765,7 +766,8 @@ class _CommunityScreenState extends State<CommunityScreen> {
             children: [
               IconButton.filledTonal(
                 onPressed: _pickImage,
-                icon: const Icon(Icons.image_rounded, color: AppTheme.primaryColor),
+                tooltip: lang.getString('add_image'),
+                icon: Icon(Icons.image_rounded, color: AppTheme.action),
                 style: IconButton.styleFrom(
                   backgroundColor: AppTheme.primaryColor.withValues(alpha: 0.1),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
@@ -776,19 +778,18 @@ class _CommunityScreenState extends State<CommunityScreen> {
                 child: ElevatedButton(
                   onPressed: _isPosting ? null : () => _createPost(lang),
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: AppTheme.primaryColor,
                     padding: const EdgeInsets.symmetric(vertical: 14),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                   ),
                   child: _isPosting
-                      ? const SizedBox(
+                      ? SizedBox(
                           width: 20,
                           height: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                          child: CircularProgressIndicator(strokeWidth: 2, color: Theme.of(context).colorScheme.onPrimary),
                         )
                       : Text(
                           lang.getString('post'),
-                          style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.white),
+                          style: const TextStyle(fontWeight: FontWeight.bold),
                         ),
                 ),
               ),
@@ -833,8 +834,8 @@ class _CommunityScreenState extends State<CommunityScreen> {
               Container(
                 width: 40,
                 height: 40,
-                decoration: BoxDecoration(
-                  gradient: AppTheme.premiumGradient,
+                decoration: const BoxDecoration(
+                  color: AppTheme.primaryColor,
                   shape: BoxShape.circle,
                 ),
                 child: Center(
@@ -867,11 +868,11 @@ class _CommunityScreenState extends State<CommunityScreen> {
                             border: Border.all(color: AppTheme.primaryColor.withValues(alpha: 0.15)),
                           ),
                           child: Text(
-                            '${lang.getString('learning')} ${_languageFlags[post.learningLanguage] ?? ''} ${lang.getString('lang_${post.learningLanguage.toLowerCase()}')}',
-                            style: const TextStyle(
+                            '${lang.getString('learning')} ${lang.getString('lang_${post.learningLanguage.toLowerCase()}')}',
+                            style: TextStyle(
                               fontSize: 10,
                               fontWeight: FontWeight.bold,
-                              color: AppTheme.primaryColor,
+                              color: AppTheme.action,
                             ),
                           ),
                         ),

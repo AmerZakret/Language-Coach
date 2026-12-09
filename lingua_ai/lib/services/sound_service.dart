@@ -17,10 +17,6 @@ class SoundService extends ChangeNotifier {
     final prefs = await SharedPreferences.getInstance();
     _isSoundEnabled = prefs.getBool('sound_enabled') ?? true;
     notifyListeners();
-    
-    // Preload wav files
-    await _correctPlayer.setSource(AssetSource('sounds/correct.wav'));
-    await _wrongPlayer.setSource(AssetSource('sounds/wrong.wav'));
   }
 
   bool get isSoundEnabled => _isSoundEnabled;
@@ -32,33 +28,17 @@ class SoundService extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> playCorrect() async {
-    if (!_isSoundEnabled) return;
-    try {
-      if (_correctPlayer.state == PlayerState.playing) {
-        await _correctPlayer.stop();
-      }
-      await _correctPlayer.resume();
-    } catch (e) {
-      debugPrint('Error playing correct sound: $e');
-      try {
-        await _correctPlayer.play(AssetSource('sounds/correct.wav'));
-      } catch (_) {}
-    }
-  }
+  Future<void> playCorrect() => _play(_correctPlayer, 'sounds/correct.wav');
 
-  Future<void> playWrong() async {
+  Future<void> playWrong() => _play(_wrongPlayer, 'sounds/wrong.wav');
+
+  Future<void> _play(AudioPlayer player, String path) async {
     if (!_isSoundEnabled) return;
     try {
-      if (_wrongPlayer.state == PlayerState.playing) {
-        await _wrongPlayer.stop();
-      }
-      await _wrongPlayer.resume();
+      if (player.state == PlayerState.playing) await player.stop();
+      await player.play(AssetSource(path));
     } catch (e) {
-      debugPrint('Error playing wrong sound: $e');
-      try {
-        await _wrongPlayer.play(AssetSource('sounds/wrong.wav'));
-      } catch (_) {}
+      debugPrint('Could not play the lesson feedback sound: $e');
     }
   }
 }

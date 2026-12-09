@@ -21,6 +21,7 @@ import { ProfilePage } from './pages/ProfilePage';
 import { FlashcardsPage } from './pages/FlashcardsPage';
 import { PronunciationPracticePage } from './pages/PronunciationPracticePage';
 import { CommunityPage } from './pages/CommunityPage';
+import { PracticePage } from './pages/PracticePage';
 
 function AppRoutes() {
   const { user, loading } = useAuth();
@@ -38,6 +39,7 @@ function AppRoutes() {
         <Route index element={<DashboardPage />} />
         <Route path="lessons" element={<LessonsPage />} />
         <Route path="lessons/:id" element={<LessonQuizPage />} />
+        <Route path="practice" element={<PracticePage />} />
         <Route path="writing" element={<WritingPracticePage />} />
         <Route path="ai-coach" element={<AiCoachPage />} />
         <Route path="flashcards" element={<FlashcardsPage />} />

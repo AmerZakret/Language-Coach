@@ -1,0 +1,223 @@
+
+:root {
+  color-scheme: dark;
+  --l-bg: #16241e;
+  --l-surface: #20342c;
+  --l-surface2: #263d33;
+  --l-surface3: #304a3d;
+  --l-text: #f5f2e6;
+  --l-text2: #e5e9df;
+  --l-muted: #becac0;
+  --l-subtle: #abbcaf;
+  --l-border: #50695b;
+  --l-border-subtle: #334a3d;
+  --l-input-bg: #20342c;
+  --l-card-hover: #304a3d;
+  --l-action: #b9e4c9;
+  --l-on-action: #16241e;
+  --l-focus: #b9e4c9;
+  --l-selection: #395646;
+  --l-success: #b9e4c9;
+  --l-success-bg: #29483a;
+  --l-warning: #ffd08a;
+  --l-warning-bg: #453419;
+  --l-error: #ffbeb4;
+  --l-error-bg: #502e2a;
+  --l-cover: #fffbe6;
+  --l-orange: #ff9800;
+  --background: var(--l-bg);
+  --foreground: var(--l-text);
+  --primary: var(--l-action);
+  --primary-foreground: var(--l-on-action);
+  --card: var(--l-surface);
+  --card-foreground: var(--l-text);
+  --border: var(--l-border);
+  --ring: var(--l-focus);
+  --muted: var(--l-surface2);
+  --muted-foreground: var(--l-muted);
+}
+.light {
+  color-scheme: light;
+  --l-bg: #f7f7f0;
+  --l-surface: #ffffff;
+  --l-surface2: #eff3ed;
+  --l-surface3: #e1e9e0;
+  --l-text: #23312c;
+  --l-text2: #34463e;
+  --l-muted: #4e6258;
+  --l-subtle: #53665c;
+  --l-border: #86988e;
+  --l-border-subtle: #cbd5c8;
+  --l-input-bg: #ffffff;
+  --l-card-hover: #edf3eb;
+  --l-action: #356859;
+  --l-on-action: #ffffff;
+  --l-focus: #356859;
+  --l-selection: #e2efe5;
+  --l-success: #285740;
+  --l-success-bg: #e5f2e7;
+  --l-warning: #704500;
+  --l-warning-bg: #fff1d4;
+  --l-error: #8f3029;
+  --l-error-bg: #faeae6;
+}
+body, button, input, select, textarea { font-family: "Source Sans 3", "Noto Sans Arabic", system-ui, sans-serif; }
+h1, h2, .lugani-editorial { font-family: "Source Serif 4", "Noto Sans Arabic", Georgia, serif; font-weight: 600; }
+body { background: var(--l-bg); color: var(--l-text); }
+::selection { background: var(--l-selection); color: var(--l-text); }
+:where(a, button, input, select, textarea, summary):focus-visible {
+  outline: 3px solid var(--l-focus);
+  outline-offset: 3px;
+}
+:where(input, textarea)::placeholder { color: var(--l-muted); opacity: 1; }
+.btn-primary, .btn-primary:hover:not(:disabled) {
+  background: var(--l-action);
+  color: var(--l-on-action);
+  box-shadow: none;
+}
+.btn-primary:hover:not(:disabled) { filter: brightness(.95); }
+.btn-primary, .btn-secondary { min-height: 46px; border-radius: 11px; font-size: 1rem; text-align: center; }
+.btn-secondary { background: transparent; color: var(--l-text); }
+.form-input { color: var(--l-text); background: var(--l-input-bg); }
+.lugani-brand { display: block; width: 147px; aspect-ratio: 486 / 140; background: url("/assets/lugani/wordmark.svg") center / contain no-repeat; }
+.lugani-rail .lugani-brand, :root:not(.light) .lugani-brand { background-image: url("/assets/lugani/wordmark-dark.svg"); }
+.lugani-shell { min-height: 100dvh; display: grid; grid-template-columns: 15.5rem minmax(0, 1fr); }
+.lugani-rail {
+  position: sticky; top: 0; align-self: start; min-height: 100dvh; padding: 30px 15px;
+  background: #16241e; color: #f5f2e6; --l-focus: #b9e4c9;
+}
+.lugani-brand-link { display: block; width: max-content; margin: 6px 15px 45px; }
+.lugani-rail-links { display: grid; gap: 7px; }
+.lugani-rail-links a { display: flex; align-items: center; gap: 14px; min-height: 49px; padding: 8px 15px; border-radius: 11px; font-size: 1.1rem; }
+.lugani-rail-links .selected { background: #fffbe6; color: #23312c; font-weight: 700; }
+.lugani-rail-links a:hover:not(.selected) { background: #304a3d; }
+.lugani-topbar { min-height: 66px; display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 5px clamp(15px, 4vw, 54px); border-bottom: 1px solid var(--l-border-subtle); }
+.lugani-tools { display: flex; align-items: center; gap: 5px; margin-inline-start: auto; }
+.lugani-tools > * { display: flex; justify-content: center; align-items: center; gap: 5px; min-width: 44px; min-height: 44px; padding-inline: 8px; border-radius: 10px; cursor: pointer; }
+.lugani-tools > :hover { background: var(--l-card-hover); }
+.lugani-target, .lugani-muted { color: var(--l-muted); }
+.lugani-mobile-brand, .lugani-phone-title, .lugani-dock { display: none; }
+.lugani-offline { display: flex; gap: 8px; align-items: center; justify-content: center; padding: 8px 16px; background: var(--l-warning-bg); color: var(--l-warning); }
+.lugani-offline svg { flex: none; }
+.lugani-skip { position: fixed; z-index: 60; inset-inline-start: 12px; top: 8px; padding: 8px 14px; background: var(--l-action); color: var(--l-on-action); transform: translateY(-150%); }
+.lugani-skip:focus { transform: none; }
+.lugani-page { padding: clamp(16px, 3.2vw, 45px); max-width: 76rem; margin-inline: auto; }
+.lugani-home-main { min-height: calc(100dvh - 66px); }
+.light .lugani-home-main { background: var(--l-cover); }
+.lugani-home { max-width: 67rem; margin: 0 auto; padding: clamp(20px, 4vw, 55px); }
+.lugani-home h1 { font-size: clamp(2.2rem, 5vw, 4.35rem); line-height: 1.05; margin: 0 0 24px; overflow-wrap: anywhere; }
+.lugani-cover {
+  display: block; width: 100%; height: clamp(170px, 25vw, 330px); object-fit: cover;
+  object-position: center 44%; border-radius: 14px; background: var(--l-cover);
+}
+.lugani-home-lesson { padding: 18px 0 24px; }
+.lugani-lesson-meta { color: var(--l-muted); font-weight: 700; margin-bottom: 4px; }
+.lugani-home h2 { font-size: clamp(2rem, 4.45vw, 3.7rem); line-height: 1.09; overflow-wrap: anywhere; }
+.lugani-home-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 13px; margin-top: 18px; }
+.lugani-home-actions > a { min-height: 54px; font-size: clamp(1rem, 1.8vw, 1.32rem); }
+.lugani-home-details { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 3px 20px; border-top: 1px solid var(--l-border); }
+.lugani-home-details a { display: flex; min-height: 46px; align-items: center; gap: 9px; }
+.lugani-home-details a:hover { text-decoration: underline; text-underline-offset: 4px; }
+.lugani-reading, .lugani-exercise { max-width: 42rem; margin-inline: auto; }
+.lugani-reading h1, .lugani-exercise h1 { font-size: clamp(2rem, 5vw, 3.1rem); line-height: 1.12; overflow-wrap: anywhere; }
+.lugani-rows { margin-block-start: 24px; list-style: none; }
+.lugani-rows li + li { border-top: 1px solid var(--l-border-subtle); }
+.lugani-rows a { min-height: 60px; display: grid; grid-template-columns: auto 1fr auto; gap: 14px; align-items: center; padding: 8px 10px; border-radius: 8px; }
+.lugani-rows a:hover { background: var(--l-card-hover); }
+.lugani-catalog h2 { font-size: 1.55rem; margin-bottom: 8px; }
+.lugani-catalog-list { list-style: none; border-block: 1px solid var(--l-border-subtle); }
+.lugani-catalog-row + .lugani-catalog-row { border-top: 1px solid var(--l-border-subtle); }
+.lugani-catalog-entry { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 13px; align-items: center; padding: 13px 8px; min-height: 59px; border-radius: 8px; }
+.lugani-catalog-entry h3 { font-family: "Source Serif 4", Georgia, serif; font-size: 1.18rem; overflow-wrap: anywhere; }
+.lugani-catalog-entry p { margin-top: 3px; }
+a.lugani-catalog-entry:hover { background: var(--l-card-hover); }
+.lugani-profile { max-width: 39rem; }
+.lugani-settings-section { border-top: 1px solid var(--l-border-subtle); margin-top: 24px; padding-top: 16px; }
+.lugani-settings-section h2 { font-size: 1.5rem; margin-bottom: 10px; }
+.lugani-settings-section form { margin-top: 14px; }
+.lugani-settings-section label { display: block; font-size: 1rem; }
+.lugani-settings-section .form-input { min-height: 44px; }
+.lugani-setting-field { margin: 8px 0 14px; }
+.lugani-setting-field select { display: block; margin-top: 3px; appearance: auto; }
+.lugani-settings-section .lugani-setting-check { display: flex; gap: 10px; align-items: center; min-height: 44px; cursor: pointer; }
+.lugani-setting-check input { width: 18px; height: 18px; accent-color: var(--l-action); }
+.lugani-profile-progress { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 12px 0 18px; }
+.lugani-profile-progress dt { color: var(--l-muted); }
+.lugani-profile-progress dd { font-size: 1.15rem; font-weight: 700; }
+.lugani-saved { color: var(--l-success); display: inline-flex; gap: 6px; align-items: center; margin-inline-start: 12px; }
+.lugani-reset-confirm { background: var(--l-error-bg); color: var(--l-error); padding: 12px; border-radius: 10px; }
+.lugani-exercise > * + * { margin-top: 18px; }
+.lugani-exercise progress { appearance: none; width: 100%; height: 7px; display: block; border-radius: 8px; overflow: hidden; background: var(--l-surface3); }
+.lugani-exercise progress::-webkit-progress-bar { background: var(--l-surface3); }
+.lugani-exercise progress::-webkit-progress-value { background: var(--l-action); }
+.lugani-exercise progress::-moz-progress-bar { background: var(--l-action); }
+.lugani-question { padding: clamp(14px, 4vw, 26px); background: var(--l-selection); border-radius: 12px; }
+.light .lugani-question { background: var(--l-cover); }
+.lugani-question h2 { font-size: clamp(1.35rem, 4vw, 1.85rem); overflow-wrap: anywhere; }
+.lugani-question h2:focus { outline: none; }
+.lugani-answer-list { border: 0; padding: 0; display: grid; gap: 9px; }
+.lugani-answer {
+  display: flex; align-items: center; gap: 13px; background: var(--l-surface);
+  border: 1px solid var(--l-border); border-radius: 10px; padding: 11px 14px; min-height: 52px;
+  cursor: pointer; overflow-wrap: anywhere;
+}
+.lugani-answer input { flex: none; accent-color: var(--l-action); inline-size: 19px; block-size: 19px; }
+.lugani-answer:has(input:checked) { background: var(--l-selection); border-color: var(--l-action); box-shadow: inset 0 0 0 1px var(--l-action); }
+.lugani-answer:has(input:focus-visible) { outline: 3px solid var(--l-focus); outline-offset: 2px; }
+.lugani-answer:has(input:disabled) { cursor: default; }
+.lugani-answer[data-result="correct"] { background: var(--l-success-bg); color: var(--l-success); border-color: currentColor; }
+.lugani-answer[data-result="incorrect"] { background: var(--l-error-bg); color: var(--l-error); border-color: currentColor; }
+.lugani-answer svg { flex: none; margin-inline-start: auto; }
+.lugani-feedback { padding: 14px 17px; border: 1px solid currentColor; border-radius: 10px; }
+.lugani-feedback[data-result="correct"] { background: var(--l-success-bg); color: var(--l-success); }
+.lugani-feedback[data-result="incorrect"], .lugani-form-error { background: var(--l-error-bg); color: var(--l-error); }
+.lugani-feedback p + p { margin-top: 4px; }
+.lugani-exercise-action { width: 100%; }
+.lugani-study-card { background: var(--l-surface); border: 1px solid var(--l-border); border-radius: 14px; padding: clamp(14px, 4vw, 27px); text-align: center; }
+.lugani-study-card h2 { font-size: clamp(1.8rem, 6vw, 3.8rem); margin: 20px 0 14px; overflow-wrap: anywhere; }
+.lugani-study-card > .btn-primary, .lugani-study-card > .btn-secondary { margin-top: 16px; }
+.lugani-study-tools { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; align-items: center; }
+.lugani-icon-button { display: inline-grid; place-items: center; min-width: 44px; min-height: 44px; border-radius: 9px; cursor: pointer; }
+.lugani-icon-button:hover { background: var(--l-card-hover); }
+.lugani-icon-button[aria-pressed="true"] { color: var(--l-warning); }
+.lugani-study-translation { border-top: 1px solid var(--l-border-subtle); padding-top: 9px; }
+.lugani-study-translation strong { font-size: 1.35rem; }
+.lugani-study-translation p { margin: 4px auto; max-width: 44ch; overflow-wrap: anywhere; }
+.lugani-study-review { margin: 18px 0; }
+.lugani-study-ratings { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 82px), 1fr)); gap: 7px; margin-top: 8px; }
+.lugani-study-ratings button { display: grid; gap: 0; padding: 7px; }
+.lugani-study-ratings button span { font-size: .875rem; }
+.lugani-auth { display: grid; min-height: 100dvh; place-items: center; padding: 24px 16px; }
+.lugani-auth > div { width: min(100%, 28rem); }
+.lugani-auth .lugani-brand { margin: 0 auto 26px; }
+.lugani-auth-panel { background: var(--l-surface); border: 1px solid var(--l-border-subtle); border-radius: 15px; padding: clamp(18px, 4vw, 30px); }
+.lugani-auth-panel h1 { font-size: 2rem; margin-bottom: 18px; }
+.lugani-auth-panel label { display: block; color: var(--l-text); }
+.lugani-auth-panel .form-input { min-height: 47px; font-size: 1rem; border-color: var(--l-border); }
+.lugani-auth-panel .form-input:focus { outline: 2px solid var(--l-focus); }
+.lugani-auth-switch { display: block; margin: 16px auto 0; padding: 9px; color: var(--l-action); text-decoration: underline; text-underline-offset: 3px; }
+@media (max-width: 850px) {
+  .lugani-shell { display: block; padding-bottom: calc(65px + env(safe-area-inset-bottom)); }
+  .lugani-rail, .lugani-target, .lugani-desk-title { display: none; }
+  .lugani-mobile-brand, .lugani-phone-title { display: block; }
+  .lugani-mobile-brand .lugani-brand { width: 120px; }
+  .lugani-dock {
+    display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 4px 5px env(safe-area-inset-bottom);
+    position: fixed; z-index: 30; inset: auto 0 0; background: var(--l-bg); border-top: 1px solid var(--l-border);
+  }
+  .lugani-dock a { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 58px; padding: 3px; gap: 3px; font-size: .875rem; text-align: center; overflow-wrap: anywhere; }
+  .lugani-dock .selected { font-weight: 700; color: var(--l-action); }
+  .lugani-dock .selected svg { stroke-width: 2.8; }
+  .lugani-home { padding: 19px 18px 24px; }
+  .lugani-home h1 { margin-bottom: 13px; }
+  .lugani-home h2 { font-size: clamp(1.7rem, 5.7vw, 2.6rem); }
+  .lugani-cover { height: clamp(99px, 25dvh, 210px); }
+  .lugani-home-actions { grid-template-columns: 1fr; gap: 8px; margin-top: 14px; }
+  .lugani-home-actions > a { min-height: 47px; }
+}
+@media (max-width: 850px) and (max-height: 680px) {
+  .lugani-cover { height: clamp(86px, 19dvh, 128px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .001ms !important; transition-duration: .001ms !important; scroll-behavior: auto !important; }
+}

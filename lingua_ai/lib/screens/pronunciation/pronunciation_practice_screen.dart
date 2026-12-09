@@ -2,6 +2,7 @@ import '../../core/localization/target_language.dart';
 import 'dart:io';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:record/record.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -9,6 +10,9 @@ import '../../core/theme/app_theme.dart';
 import '../../core/localization/language_service.dart';
 import '../../core/localization/target_language_service.dart';
 import '../../services/flashcard_service.dart';
+import '../../services/api_response.dart';
+import '../../services/auth_service.dart';
+import '../../services/connectivity_service.dart';
 import '../../services/pronunciation_service.dart';
 import '../../services/theme_service.dart';
 import '../../models/flashcard.dart';
@@ -24,6 +28,7 @@ class PronunciationPracticeScreen extends StatefulWidget {
 class _PronunciationPracticeScreenState extends State<PronunciationPracticeScreen> {
   final FlutterTts _flutterTts = FlutterTts();
   final AudioRecorder _audioRecorder = AudioRecorder();
+  AudioPlayer? _recordingPlayer;
   final PronunciationService _pronunciationService = PronunciationService();
   
   final TextEditingController _targetTextController = TextEditingController();
@@ -40,6 +45,7 @@ class _PronunciationPracticeScreenState extends State<PronunciationPracticeScree
   bool _isRecording = false;
   String? _recordPath;
   bool _isAssessing = false;
+  bool _assessmentDisabled = false;
   PronunciationAssessmentResult? _result;
   String? _errorMessage;
 
@@ -52,6 +58,7 @@ class _PronunciationPracticeScreenState extends State<PronunciationPracticeScree
   @override
   void dispose() {
     _audioRecorder.dispose();
+    _recordingPlayer?.dispose();
     _targetTextController.dispose();
     _flutterTts.stop();
     super.dispose();
@@ -74,6 +81,7 @@ class _PronunciationPracticeScreenState extends State<PronunciationPracticeScree
   }
 
   void _resetAssessment() {
+    _recordingPlayer?.stop();
     setState(() {
       _targetText = '';
       _nativeTranslation = '';
@@ -96,6 +104,8 @@ class _PronunciationPracticeScreenState extends State<PronunciationPracticeScree
   }
 
   Future<void> _startRecording() async {
+    await _recordingPlayer?.stop();
+    if (!mounted) return;
     setState(() {
       _errorMessage = null;
       _recordPath = null;
@@ -162,7 +172,15 @@ class _PronunciationPracticeScreenState extends State<PronunciationPracticeScree
   }
 
   Future<void> _submitForAssessment() async {
-    if (_recordPath == null || _targetText.trim().isEmpty || _isAssessing) return;
+    if (_recordPath == null || _targetText.trim().isEmpty || _isAssessing ||
+        _assessmentDisabled || ConnectivityService().isOffline) {
+      return;
+    }
+    final session = AuthService().captureSession();
+    final version = TargetLanguageService().languageVersion;
+    final recording = _recordPath;
+    bool stillCurrent() => mounted && session.isDataCurrent &&
+        version == TargetLanguageService().languageVersion && recording == _recordPath;
 
     setState(() {
       _isAssessing = true;
@@ -183,28 +201,41 @@ class _PronunciationPracticeScreenState extends State<PronunciationPracticeScree
         sourceType: _sourceType,
       );
 
-      setState(() {
-        _result = assessment;
-        _isAssessing = false;
-      });
+      if (stillCurrent()) setState(() => _result = assessment);
     } catch (e) {
-      setState(() {
-        _errorMessage = e.toString().replaceAll('Exception: ', '');
-        _isAssessing = false;
-      });
+      if (stillCurrent()) {
+        setState(() {
+          _assessmentDisabled = e is ApiException && e.code == 'FEATURE_DISABLED';
+          _errorMessage = _assessmentDisabled ? LanguageService().getString('pronunciation_feedback_disabled')
+            : e.toString().replaceAll('Exception: ', '');
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _isAssessing = false);
+    }
+  }
+
+  Future<void> _playRecording() async {
+    final path = _recordPath;
+    if (path == null || _isRecording) return;
+    try {
+      final player = _recordingPlayer ??= AudioPlayer();
+      await player.play(kIsWeb ? UrlSource(path) : DeviceFileSource(path));
+    } catch (_) {
+      if (mounted) setState(() => _errorMessage = LanguageService().getString('play_recording_failed'));
     }
   }
 
   Color _getResultColor(int score) {
-    if (score >= 90) return Colors.green;
-    if (score >= 70) return Colors.orange;
-    return Colors.red;
+    if (score >= 90) return AppTheme.success;
+    if (score >= 70) return AppTheme.warning;
+    return AppTheme.error;
   }
 
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: Listenable.merge([LanguageService(), TargetLanguageService(), ThemeService()]),
+      listenable: Listenable.merge([LanguageService(), TargetLanguageService(), ThemeService(), ConnectivityService()]),
       builder: (context, child) {
         final lang = LanguageService();
         final targetLang = TargetLanguageService().currentLanguage;
@@ -302,7 +333,7 @@ class _PronunciationPracticeScreenState extends State<PronunciationPracticeScree
             style: TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.bold,
-              color: isSelected ? AppTheme.primaryColor : AppTheme.textSecondaryColor,
+              color: isSelected ? AppTheme.action : AppTheme.textSecondaryColor,
             ),
           ),
         ),
@@ -360,7 +391,7 @@ class _PronunciationPracticeScreenState extends State<PronunciationPracticeScree
                         : Colors.grey.shade100,
                   ),
                 ),
-                focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: const BorderSide(color: AppTheme.primaryColor)),
+                focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide(color: AppTheme.action, width: 2)),
               ),
               onChanged: (v) {
                 setState(() {
@@ -391,7 +422,7 @@ class _PronunciationPracticeScreenState extends State<PronunciationPracticeScree
                         : Colors.grey.shade100,
                   ),
                 ),
-                focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: const BorderSide(color: AppTheme.primaryColor)),
+                focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide(color: AppTheme.action, width: 2)),
               ),
               onChanged: (v) {
                 setState(() {
@@ -519,7 +550,7 @@ class _PronunciationPracticeScreenState extends State<PronunciationPracticeScree
               // Listen Button
               ElevatedButton.icon(
                 onPressed: _speak,
-                icon: const Icon(Icons.volume_up_rounded, color: AppTheme.primaryColor, size: 18),
+                icon: Icon(Icons.volume_up_rounded, color: AppTheme.action, size: 18),
                 label: Text(lang.getString('listen'), style: TextStyle(color: AppTheme.textPrimary, fontWeight: FontWeight.bold)),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppTheme.backgroundColor,
@@ -538,12 +569,11 @@ class _PronunciationPracticeScreenState extends State<PronunciationPracticeScree
               if (!_isRecording)
                 ElevatedButton.icon(
                   onPressed: _startRecording,
-                  icon: const Icon(Icons.mic_rounded, color: Colors.white, size: 18),
-                  label: Text(lang.getString('record'), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                  icon: const Icon(Icons.mic_rounded, size: 18),
+                  label: Text(lang.getString('record')),
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: AppTheme.primaryColor,
-                    elevation: 4,
-                    shadowColor: AppTheme.primaryColor.withValues(alpha: 0.2),
+                    backgroundColor: AppTheme.orange,
+                    foregroundColor: AppTheme.ink,
                     padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                   ),
@@ -567,18 +597,18 @@ class _PronunciationPracticeScreenState extends State<PronunciationPracticeScree
           if (_recordPath != null && !_isRecording) ...[
             const SizedBox(height: 24),
             const Divider(height: 1),
-            const SizedBox(height: 20),
-            ElevatedButton.icon(
-              onPressed: _submitForAssessment,
-              icon: const Icon(Icons.bolt_rounded, color: Colors.white, size: 18),
-              label: const Text('SUBMIT FOR ASSESSMENT', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 13, letterSpacing: 0.5)),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppTheme.primaryColor,
-                minimumSize: const Size.fromHeight(56),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-                elevation: 4,
-                shadowColor: AppTheme.primaryColor.withValues(alpha: 0.2),
-              ),
+            const SizedBox(height: 12),
+            OutlinedButton.icon(onPressed: _playRecording, icon: const Icon(Icons.play_arrow),
+              label: Text(lang.getString('play_recording'))),
+            const SizedBox(height: 8),
+            if (ConnectivityService().isOffline)
+              Text(lang.getString('offline_pronunciation_desc'), style: TextStyle(color: AppTheme.warning)),
+            if (_assessmentDisabled)
+              Text(lang.getString('pronunciation_feedback_disabled'), style: TextStyle(color: AppTheme.warning)),
+            FilledButton(
+              onPressed: _assessmentDisabled || _isAssessing || ConnectivityService().isOffline
+                ? null : _submitForAssessment,
+              child: Text(lang.getString('submit_assessment')),
             ),
           ],
         ],

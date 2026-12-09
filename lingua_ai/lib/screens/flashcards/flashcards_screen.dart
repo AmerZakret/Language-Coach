@@ -1,6 +1,7 @@
 import '../../services/data_timeline.dart';
 import '../../services/auth_service.dart';
 import 'dart:math' as math;
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import '../../core/theme/app_theme.dart';
@@ -9,6 +10,7 @@ import '../../core/localization/language_service.dart';
 import '../../core/localization/target_language_service.dart';
 import '../../models/flashcard.dart';
 import '../../services/flashcard_service.dart';
+import '../../services/offline_queue_service.dart';
 import '../../services/theme_service.dart';
 
 class FlashcardsScreen extends StatefulWidget {
@@ -22,11 +24,18 @@ class _FlashcardsScreenState extends State<FlashcardsScreen> {
   final _service = FlashcardService();
   bool _loading = false;
   String? _errorMessage;
+  StreamSubscription<void>? _queueChanges;
+  int _queueRevision = 0;
+  int _pendingReviews = 0;
+  int _failedReviews = 0;
+  SessionSnapshot? _queueSession;
 
   @override
   void initState() {
     super.initState();
     DataTimeline().addListener(_onTimelineChanged);
+    _queueChanges = OfflineQueueService().changes.listen((_) => _readQueue());
+    unawaited(_readQueue());
     _refreshCards();
   }
 
@@ -34,12 +43,34 @@ class _FlashcardsScreenState extends State<FlashcardsScreen> {
   void _onTimelineChanged() {
     if (_timelineRevision == DataTimeline().revision) return;
     _timelineRevision = DataTimeline().revision;
-    if (mounted) _refreshCards();
+    if (mounted) {
+      _refreshCards();
+      unawaited(_readQueue());
+    }
   }
   @override
   void dispose() {
     DataTimeline().removeListener(_onTimelineChanged);
+    _queueChanges?.cancel();
     super.dispose();
+  }
+
+  Future<void> _readQueue() async {
+    final session = AuthService().captureSession();
+    final revision = ++_queueRevision;
+    final queue = OfflineQueueService();
+    try {
+      final pending = await queue.getQueue();
+      final failed = await queue.getFailedActions();
+      if (!mounted || !session.isDataCurrent || revision != _queueRevision) return;
+      setState(() {
+        _queueSession = session;
+        _pendingReviews = pending.where((item) => item.type.endsWith('flashcard')).length;
+        _failedReviews = failed.where((item) => item.type.endsWith('flashcard')).length;
+      });
+    } catch (_) {
+      // Queue recovery is surfaced by the existing compatibility boundary.
+    }
   }
 
   Future<void> _refreshCards() async {
@@ -253,6 +284,7 @@ class _FlashcardsScreenState extends State<FlashcardsScreen> {
             actions: [
               IconButton(
                 icon: const Icon(Icons.refresh_rounded),
+                tooltip: lang.getString('try_again'),
                 onPressed: _refreshCards,
               ),
             ],
@@ -278,23 +310,34 @@ class _FlashcardsScreenState extends State<FlashcardsScreen> {
                         children: [
                           Expanded(
                             child: _buildInfoBadge(
-                              title: 'Total Deck',
-                              value: '${cards.length} cards',
-                              color: AppTheme.primaryColor,
+                              title: lang.getString('flashcards'),
+                              value: '${cards.length}',
+                              color: AppTheme.action,
                             ),
                           ),
                           const SizedBox(width: 12),
                           Expanded(
                             child: _buildInfoBadge(
-                              title: 'Due Today',
-                              value: '${due.length} cards',
-                              color: due.isNotEmpty ? Colors.green : AppTheme.textSecondaryColor,
+                              title: lang.getString('cards_due_title'),
+                              value: '${due.length}',
+                              color: due.isNotEmpty ? AppTheme.success : AppTheme.textSecondaryColor,
                             ),
                           ),
                         ],
                       ),
                     ),
 
+                    if (_queueSession?.isDataCurrent == true && (_pendingReviews > 0 || _failedReviews > 0))
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                        child: Semantics(
+                          liveRegion: true,
+                          child: Text(_failedReviews > 0
+                            ? lang.getString('flashcards_sync_failed')
+                            : lang.getString('flashcards_sync_pending'),
+                            style: TextStyle(color: _failedReviews > 0 ? AppTheme.error : AppTheme.warning)),
+                        ),
+                      ),
                     if (_errorMessage != null)
                       Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
@@ -354,8 +397,8 @@ class _FlashcardsScreenState extends State<FlashcardsScreen> {
                       onPressed: () {
                         Navigator.pushNamed(context, AppRoutes.flashcardsReview).then((_) => _refreshCards());
                       },
-                      backgroundColor: Colors.green,
-                      foregroundColor: Colors.white,
+                      backgroundColor: Theme.of(context).colorScheme.primary,
+                      foregroundColor: Theme.of(context).colorScheme.onPrimary,
                       icon: const Icon(Icons.play_arrow_rounded),
                       label: Text('Study Due (${_service.dueCards.length})', style: const TextStyle(fontWeight: FontWeight.w800)),
                     ),
@@ -365,8 +408,8 @@ class _FlashcardsScreenState extends State<FlashcardsScreen> {
               FloatingActionButton.extended(
                 heroTag: 'addBtn',
                 onPressed: () => _showAddEditDialog(),
-                backgroundColor: AppTheme.primaryColor,
-                foregroundColor: Colors.white,
+                backgroundColor: AppTheme.primaryLight,
+                foregroundColor: AppTheme.textPrimary,
                 icon: const Icon(Icons.add_rounded),
                 label: const Text('Add Card', style: TextStyle(fontWeight: FontWeight.w800)),
               ),
@@ -390,7 +433,7 @@ class _FlashcardsScreenState extends State<FlashcardsScreen> {
         children: [
           Text(
             title,
-            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: color.withValues(alpha: 0.8), letterSpacing: 0.5),
+            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppTheme.textSecondary),
           ),
           const SizedBox(height: 4),
           Text(

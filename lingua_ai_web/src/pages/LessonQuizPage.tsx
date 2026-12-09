@@ -1,261 +1,179 @@
-import { useState, useEffect } from "react";
-import { useParams, useNavigate } from "react-router-dom";
-import { ArrowLeft, ArrowRight, CheckCircle2, XCircle, Trophy, Zap, Lock } from "lucide-react";
-
+import { useEffect, useRef, useState } from "react";
+import { Link, useParams } from "react-router-dom";
+import { ArrowLeft, CheckCircle2, XCircle } from "lucide-react";
+import { useAuth } from "../context/AuthContext";
 import { useTargetLanguage } from "../context/TargetLanguageContext";
 import { useProgress } from "../context/ProgressContext";
 import { useLanguage } from "../context/LanguageContext";
-import { getLessonById, getLessons, LessonNotFoundError } from "../api/lessonsApi";
+import { LessonNotFoundError } from "../api/lessonsApi";
+import { loadLessonCatalog, loadLessonDetail } from "../utils/lessonCatalog";
 import { fallbackLessons } from "../data/fallbackLessons";
-import type { Lesson } from "../types/lesson";
+import type { Lesson, Question } from "../types/lesson";
 import { soundService } from "../utils/soundService";
 import { isLessonLocked } from "../utils/lessonLock";
 import { lessonLanguageCode } from "../utils/lessonLanguage";
-
-type AnswerState = "idle" | "correct" | "incorrect";
+import { restoreCheckpoint, saveCheckpoint } from "../utils/lessonCheckpoint";
+import type { LessonCheckpoint } from "../utils/lessonCheckpoint";
+import { getUserProgressKey } from "../utils/userKey";
 
 export function LessonQuizPage() {
-  const { id } = useParams<{ id: string }>();
-  const navigate = useNavigate();
-
+  const { id } = useParams();
   const { targetLanguage } = useTargetLanguage();
-  const { progress: userProgress, completeLesson } = useProgress();
+  const { progress } = useProgress();
   const { t } = useLanguage();
-
-  const [lesson, setLesson] = useState<Lesson | null>(null);
-  const [isLocked, setIsLocked] = useState(false);
-  const [current, setCurrent] = useState(0);
-  const [selected, setSelected] = useState<number | null>(null);
-  const [answerState, setAnswerState] = useState<AnswerState>("idle");
-  const [score, setScore] = useState(0);
-  const [done, setDone] = useState(false);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    setCurrent(0);
-    setSelected(null);
-    setAnswerState("idle");
-    setScore(0);
-    setDone(false);
-  }, [id]);
+  const [catalog, setCatalog] = useState<{ key: string; lesson: Lesson | null; all: Lesson[] }>();
+  const key = JSON.stringify([id, targetLanguage]);
 
   useEffect(() => {
     let active = true;
-    const loadLesson = async () => {
-      setLoading(true);
-      setLesson(null);
-      setIsLocked(false);
+    const allFallback = fallbackLessons.filter(l => l.targetLanguage === lessonLanguageCode(targetLanguage));
+    void (async () => {
+      let lesson: Lesson | null = null;
+      let all: Lesson[] = [];
       try {
         if (id) {
-          const found = await getLessonById(id);
-          if (!active) return;
-          setLesson(found);
-          const all = await getLessons(targetLanguage);
-          if (!active) return;
-          if (found) {
-            setIsLocked(isLessonLocked(found, all, userProgress.completedLessonIds));
-          }
+          lesson = await loadLessonDetail(id);
+          all = (await loadLessonCatalog(targetLanguage)).lessons;
         }
-      } catch (e) {
-        if (!active) return;
-        if (e instanceof LessonNotFoundError) return;
-        console.error("Failed to load lesson by ID, trying fallback", e);
-        const fallback = fallbackLessons.find((l) => l.id === id);
-        if (fallback) {
-          setLesson(fallback);
-          setIsLocked(isLessonLocked(fallback, fallbackLessons.filter(l => l.targetLanguage === lessonLanguageCode(targetLanguage)), userProgress.completedLessonIds));
-        }
-      } finally {
-        if (active) setLoading(false);
+      } catch (error) {
+        if (!(error instanceof LessonNotFoundError)) lesson = allFallback.find(l => l.id === id) ?? null;
+        all = allFallback;
       }
-    };
-    loadLesson();
+      if (active) setCatalog({ key, lesson, all });
+    })();
     return () => { active = false; };
-  }, [id, targetLanguage, userProgress.completedLessonIds]);
+  }, [id, targetLanguage, key]);
 
-  if (loading) return <div className="min-h-screen flex items-center justify-center" style={{ background: "var(--l-bg)", color: "var(--l-text)" }}>{t('loading')}</div>;
+  if (!catalog || catalog.key !== key) return <p role="status">{t("loading")}</p>;
+  const { lesson, all } = catalog;
+  const locked = lesson && isLessonLocked(lesson, all, progress.completedLessonIds);
+  if (lesson?.questions?.length && !locked) {
+    return <Exercise key={key} lesson={lesson} questions={lesson.questions} />;
+  }
+  return (
+    <section className="lugani-reading">
+      <h1>{t(locked ? "lesson_locked_title" : "lesson_unavailable")}</h1>
+      <p className="my-4">{t(locked ? "lesson_locked_desc" : "no_questions_found")}</p>
+      <Link className="btn-secondary" to="/lessons">{t("back_to_lessons")}</Link>
+    </section>
+  );
+}
 
-  if (isLocked) {
-    return (
-      <div className="min-h-screen flex items-center justify-center p-6 animate-fade-in" style={{ background: "var(--l-bg)" }}>
-        <div className="w-full max-w-sm text-center">
-          <div className="w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-6 bg-[var(--l-surface3)]">
-            <Lock size={28} color="var(--l-subtle)" />
-          </div>
-          <h2 style={{ fontSize: "24px", fontWeight: 800, color: "var(--l-text)", marginBottom: "8px" }}>{t('lesson_locked_title') || 'Lesson Locked'}</h2>
-          <p style={{ fontSize: "14px", color: "var(--l-muted)", marginBottom: "32px" }}>{t('lesson_locked_desc') || 'Please complete the previous lessons first to unlock this lesson.'}</p>
-          <button onClick={() => navigate("/lessons")} className="btn-primary w-full py-3">
-            {t('back_to_lessons')}
-          </button>
-        </div>
-      </div>
-    );
+function Exercise({ lesson, questions }: { lesson: Lesson; questions: Question[] }) {
+  const { user, isGuest, token } = useAuth();
+  const { completeLesson } = useProgress();
+  const { t } = useLanguage();
+  const owner = getUserProgressKey(user, isGuest, token);
+  const [checkpoint, setCheckpoint] = useState<LessonCheckpoint>(() =>
+    restoreCheckpoint(owner, lesson) ?? { index: 0, selected: null, submitted: false, score: 0 });
+  const [done, setDone] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [saveFailed, setSaveFailed] = useState(false);
+  const submittingCompletion = useRef(false);
+  const submittedQuestion = useRef<number | null>(null);
+  const prompt = useRef<HTMLHeadingElement>(null);
+  const action = useRef<HTMLButtonElement>(null);
+  const result = useRef<HTMLHeadingElement>(null);
+  const moveFocus = useRef(false);
+  const { index, selected, submitted, score } = checkpoint;
+  const q = questions[index]!;
+  const last = index === questions.length - 1;
+  const correct = selected !== null && q.options[selected] === q.correctAnswer;
+  const outcome = correct ? "correct" : "incorrect";
+
+  useEffect(() => {
+    if (!moveFocus.current) return;
+    if (done) result.current?.focus();
+    else if (submitted) action.current?.focus();
+    else prompt.current?.focus();
+    moveFocus.current = false;
+  }, [done, index, submitted]);
+
+  function update(next: LessonCheckpoint) {
+    setCheckpoint(next);
+    saveCheckpoint(owner, lesson, next);
   }
 
-  if (!lesson || !lesson.questions || lesson.questions.length === 0) {
-    return (
-      <div className="min-h-screen flex items-center justify-center p-6" style={{ background: "var(--l-bg)" }}>
-        <div className="w-full max-w-sm text-center">
-          <h2 style={{ fontSize: "28px", fontWeight: 800, color: "var(--l-text)", marginBottom: "8px" }}>{t('lesson_unavailable')}</h2>
-          <p style={{ fontSize: "14px", color: "var(--l-muted)", marginBottom: "32px" }}>{t('no_questions_found')}</p>
-          <button onClick={() => navigate("/lessons")} className="w-full py-3 rounded-xl" style={{ background: "var(--l-card-hover)", color: "var(--l-text)", border: "1px solid var(--l-border)", fontSize: "14px", fontWeight: 700 }}>
-            {t('back_to_lessons')}
-          </button>
-        </div>
-      </div>
-    );
-  }
-
-  const q = lesson.questions[current];
-  const progress = (current / lesson.questions.length) * 100;
-
-  const handleSelect = (idx: number) => {
-    if (answerState !== "idle") return;
-    setSelected(idx);
-    const isCorrect = q.options[idx] === q.correctAnswer;
-    if (isCorrect) {
-      setAnswerState("correct");
-      setScore((s) => s + 1);
-      soundService.playCorrect();
-    } else {
-      setAnswerState("incorrect");
-      soundService.playWrong();
+  async function advance() {
+    if (!submitted || submittingCompletion.current) return;
+    if (!last) {
+      moveFocus.current = true;
+      update({ index: index + 1, score, selected: null, submitted: false });
+      return;
     }
-  };
-
-  const handleNext = () => {
-    if (current + 1 >= (lesson.questions?.length || 0)) {
+    submittingCompletion.current = true;
+    setSaving(true);
+    setSaveFailed(false);
+    try {
+      await completeLesson(lesson.id, lesson.xpReward, Math.round(score / questions.length * 100), lesson.targetLanguage);
+      saveCheckpoint(owner, lesson, null);
+      moveFocus.current = true;
       setDone(true);
-      const totalQuestions = lesson.questions?.length || 1;
-      // score is current correct count; +1 if the final answer was also correct
-      // but score state is already updated by handleSelect before handleNext is called
-      const pct = Math.round((score / totalQuestions) * 100);
-      completeLesson(lesson.id, lesson.xpReward, pct, lesson.targetLanguage);
-    } else {
-      setCurrent((c) => c + 1);
-      setSelected(null);
-      setAnswerState("idle");
+    } catch {
+      setSaveFailed(true);
+    } finally {
+      submittingCompletion.current = false;
+      setSaving(false);
     }
-  };
+  }
 
   if (done) {
-    const pct = Math.round((score / lesson.questions.length) * 100);
-    const msg = pct >= 80 ? t('excellent_result') : pct >= 60 ? t('good_job_result') : t('keep_practicing');
     return (
-      <div className="min-h-screen flex items-center justify-center p-6 animate-fade-in" style={{ background: "var(--l-bg)" }}>
-        <div className="w-full max-w-sm text-center">
-          <div className="w-20 h-20 rounded-full flex items-center justify-center mx-auto mb-6" style={{ background: "linear-gradient(135deg, #F59E0B, #EF4444)", boxShadow: "0 0 40px rgba(245,158,11,0.3)" }}>
-            <Trophy size={36} color="white" />
-          </div>
-          <h2 style={{ fontSize: "28px", fontWeight: 800, color: "var(--l-text)", marginBottom: "8px" }}>{msg}</h2>
-          <p style={{ fontSize: "14px", color: "var(--l-muted)", marginBottom: "32px" }}>{lesson.title}</p>
-          <div className="grid grid-cols-2 gap-4 mb-8">
-            <div className="p-4 rounded-2xl" style={{ background: "rgba(99,102,241,0.12)", border: "1px solid rgba(99,102,241,0.2)" }}>
-              <div style={{ fontSize: "28px", fontWeight: 800, color: "#6366F1" }}>{score}/{lesson.questions.length}</div>
-              <div style={{ fontSize: "12px", color: "var(--l-muted)" }}>{t('score')}</div>
-            </div>
-            <div className="p-4 rounded-2xl" style={{ background: "rgba(245,158,11,0.12)", border: "1px solid rgba(245,158,11,0.2)" }}>
-              <div style={{ fontSize: "28px", fontWeight: 800, color: "#F59E0B" }}>+{lesson.xpReward}</div>
-              <div style={{ fontSize: "12px", color: "var(--l-muted)" }}>{t('xp_earned_label')}</div>
-            </div>
-          </div>
-          <button onClick={() => navigate("/lessons")} className="btn-primary w-full py-3">
-            {t('continue')}
-          </button>
-        </div>
-      </div>
+      <section className="lugani-exercise">
+        <CheckCircle2 size={32} aria-hidden="true" />
+        <h1 ref={result} tabIndex={-1}>{t("lesson_complete")}</h1>
+        <p dir="auto">{lesson.title}</p>
+        <p>{t("score")} {score}/{questions.length}</p>
+        <Link className="btn-primary" to="/">{t("continue")}</Link>
+      </section>
     );
   }
 
-  const correctOptionIndex = q.options.indexOf(q.correctAnswer);
-
   return (
-    <div className="min-h-screen p-6 animate-fade-in" style={{ background: "var(--l-bg)" }}>
-      <div className="max-w-xl mx-auto">
-        {/* Header */}
-        <div className="flex items-center gap-4 mb-8">
-          <button
-            onClick={() => navigate("/lessons")}
-            className="btn-secondary w-9 h-9 p-0 flex items-center justify-center"
-          >
-            <ArrowLeft size={16} />
-          </button>
-          <div className="flex-1">
-            <div className="flex items-center justify-between mb-1.5">
-              <span style={{ fontSize: "12px", color: "var(--l-muted)" }}>{t('question')} {current + 1} {t('of')} {lesson.questions.length}</span>
-              <div className="flex items-center gap-1"><Zap size={12} color="#F59E0B" /><span style={{ fontSize: "12px", color: "#F59E0B", fontWeight: 600 }}>{t('xp_points')}</span></div>
-            </div>
-            <div className="h-2 rounded-full overflow-hidden" style={{ background: "var(--l-surface3)" }}>
-              <div className="h-full rounded-full transition-all duration-500" style={{ width: `${progress}%`, background: "linear-gradient(90deg, #6366F1, #8B5CF6)" }} />
-            </div>
-          </div>
-        </div>
-
-        {/* Question card */}
-        <div className="p-6 rounded-2xl mb-6" style={{ background: "var(--l-surface)", border: "1px solid var(--l-border)" }}>
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full mb-4" style={{ background: "rgba(99,102,241,0.12)", border: "1px solid rgba(99,102,241,0.2)" }}>
-            <span style={{ fontSize: "11px", fontWeight: 700, color: "#6366F1" }}>
-              {q.type === 'fill_blank' ? t('fill_blank') : q.type === 'meaning_match' ? t('match_meaning') : t('translate_label')}
-            </span>
-          </div>
-          <p style={{ fontSize: "20px", fontWeight: 700, color: "var(--l-text)", lineHeight: 1.4 }}>{q.question}</p>
-        </div>
-
-        {/* Options */}
-        <div className="space-y-3 mb-8">
-          {q.options.map((opt, idx) => {
-            let bg = "var(--l-input-bg)";
-            let border = "var(--l-border)";
-            let color = "var(--l-text2)";
-            let icon = null;
-            if (answerState !== "idle") {
-              if (idx === correctOptionIndex) { bg = "rgba(16,185,129,0.12)"; border = "rgba(16,185,129,0.4)"; color = "#10B981"; icon = <CheckCircle2 size={18} color="#10B981" />; }
-              else if (idx === selected && answerState === "incorrect") { bg = "rgba(239,68,68,0.12)"; border = "rgba(239,68,68,0.4)"; color = "#F87171"; icon = <XCircle size={18} color="#F87171" />; }
-              else { color = "var(--l-subtle)"; }
-            }
-            return (
-              <button
-                key={idx}
-                onClick={() => handleSelect(idx)}
-                className="w-full text-left px-5 py-4 rounded-xl flex items-center justify-between transition-all duration-200 border cursor-pointer"
-                style={{ background: bg, borderColor: border, color }}
-                onMouseEnter={(e) => { if (answerState === "idle") { (e.currentTarget as HTMLButtonElement).style.background = "var(--l-card-hover)"; (e.currentTarget as HTMLButtonElement).style.borderColor = "rgba(99,102,241,0.3)"; } }}
-                onMouseLeave={(e) => { if (answerState === "idle") { (e.currentTarget as HTMLButtonElement).style.background = "var(--l-input-bg)"; (e.currentTarget as HTMLButtonElement).style.borderColor = "var(--l-border)"; } }}
-              >
-                <div className="flex items-center gap-3">
-                  <div className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0" style={{ background: "var(--l-input-bg)", fontSize: "12px", fontWeight: 700 }}>
-                    {String.fromCharCode(65 + idx)}
-                  </div>
-                  <span style={{ fontSize: "14px", fontWeight: 500 }}>{opt}</span>
-                </div>
-                {icon}
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Feedback */}
-        {answerState !== "idle" && (
-          <div
-            className="p-4 rounded-2xl flex items-center justify-between animate-fade-in"
-            style={{ background: answerState === "correct" ? "rgba(16,185,129,0.1)" : "rgba(239,68,68,0.1)", border: `1px solid ${answerState === "correct" ? "rgba(16,185,129,0.3)" : "rgba(239,68,68,0.3)"}` }}
-          >
-            <div>
-              <div style={{ fontSize: "14px", fontWeight: 700, color: answerState === "correct" ? "#10B981" : "#F87171" }}>
-                {answerState === "correct" ? t('correct') : t('incorrect')}
-              </div>
-              {answerState === "incorrect" && <div style={{ fontSize: "12px", color: "var(--l-muted)", marginTop: "2px" }}>{t('correct_answer')} {q.correctAnswer}</div>}
-            </div>
-            <button
-              onClick={handleNext}
-              className="flex items-center gap-2 px-5 py-2.5 rounded-xl transition-all duration-200 hover:scale-105"
-              style={{ background: answerState === "correct" ? "rgba(16,185,129,0.2)" : "rgba(99,102,241,0.2)", color: answerState === "correct" ? "#10B981" : "#6366F1", fontSize: "13px", fontWeight: 700, border: `1px solid ${answerState === "correct" ? "rgba(16,185,129,0.3)" : "rgba(99,102,241,0.3)"}` }}
-            >
-              {current + 1 >= lesson.questions.length ? t('see_results') : t('next')} <ArrowRight size={14} />
-            </button>
-          </div>
-        )}
+    <section className="lugani-exercise">
+      <Link to="/lessons" className="btn-secondary"><ArrowLeft size={16} aria-hidden="true" />{t("lessons")}</Link>
+      <h1 dir="auto">{lesson.title}</h1>
+      <div>
+        <p id="exercise-progress" className="lugani-muted mb-2">{t("question")} {index + 1} {t("of")} {questions.length}</p>
+        <progress value={index + Number(submitted)} max={questions.length} aria-labelledby="exercise-progress" />
       </div>
-    </div>
+      <div className="lugani-question">
+        <h2 id="exercise-prompt" dir="auto" ref={prompt} tabIndex={-1}>{q.question}</h2>
+      </div>
+      <fieldset className="lugani-answer-list" aria-labelledby="exercise-prompt">
+        {q.options.map((option, i) => {
+          const isAnswer = option === q.correctAnswer;
+          const result = submitted && (isAnswer || selected === i) ? isAnswer ? "correct" : "incorrect" : undefined;
+          return (
+            <label className="lugani-answer" data-result={result} key={i}>
+              <input type="radio" name="answer" checked={selected === i} disabled={submitted}
+                onChange={() => update({ ...checkpoint, selected: i })} />
+              <span dir="auto">{option}</span>
+              {result && <span className="sr-only">{t(result)}</span>}
+              {result === "correct" && <CheckCircle2 size={18} aria-hidden="true" />}
+              {result === "incorrect" && <XCircle size={18} aria-hidden="true" />}
+            </label>
+          );
+        })}
+      </fieldset>
+      <div aria-live="polite" aria-atomic="true">
+        {submitted && <div className="lugani-feedback" data-result={outcome}>
+          <p><strong>{t(outcome)}</strong></p>
+          {!correct && <p>{t("correct_answer")} <bdi>{q.correctAnswer}</bdi></p>}
+        </div>}
+      </div>
+      {saveFailed && <p role="alert">{t("completion_save_failed")}</p>}
+      <button className="btn-primary lugani-exercise-action" ref={action} disabled={selected === null || saving}
+        onClick={() => {
+          if (submitted) { void advance(); return; }
+          if (selected === null || submittedQuestion.current === index) return;
+          submittedQuestion.current = index;
+          moveFocus.current = true;
+          update({ ...checkpoint, submitted: true, score: score + Number(correct) });
+          if (correct) soundService.playCorrect(); else soundService.playWrong();
+        }}>
+        {saving ? t("loading") : saveFailed ? t("retry") : submitted ? t(last ? "see_results" : "continue") : t("check_answer")}
+      </button>
+    </section>
   );
 }

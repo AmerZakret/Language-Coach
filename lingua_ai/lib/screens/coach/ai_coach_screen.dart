@@ -49,6 +49,7 @@ class _AiCoachScreenState extends State<AiCoachScreen> {
 
   void _onSessionChanged() {
     if (_visibleSession.isCurrent) return;
+    _sendingDisabled = false;
     _visibleSession = AuthService().captureSession();
     _loadHistory();
   }
@@ -56,6 +57,8 @@ class _AiCoachScreenState extends State<AiCoachScreen> {
   void _onConnectivityChanged() {
     if (!ConnectivityService().isOffline) _loadHistory();
   }
+
+  bool _sendingDisabled = false;
 
   @override
   void dispose() {
@@ -147,7 +150,10 @@ class _AiCoachScreenState extends State<AiCoachScreen> {
 
   Future<void> _sendMessage() async {
     final text = _messageController.text.trim();
-    if (text.isEmpty || _isLoading || _isHistoryLoading || AuthService().token.isEmpty) return;
+    if (text.isEmpty || _isLoading || _isHistoryLoading || AuthService().token.isEmpty ||
+        _sendingDisabled || ConnectivityService().isOffline) {
+      return;
+    }
     final session = AuthService().captureSession();
     final isCurrent = _captureHistory();
     final targetLanguageCode = TargetLanguageService().currentLanguage;
@@ -201,6 +207,11 @@ class _AiCoachScreenState extends State<AiCoachScreen> {
       final ownInvalidation = e is ApiException && e.sessionInvalidated &&
           _historyRequestRevision == historyRevision + 1;
       if (mounted && sameLanguage && canHandleApiError(session, e) && (isCurrent() || ownInvalidation)) {
+        if (e is ApiException && e.code == 'FEATURE_DISABLED') {
+          setState(() => _sendingDisabled = true);
+          _messageController.text = text;
+          return;
+        }
         if (session.isDataCurrent && _messages.isNotEmpty) {
           setState(() => _recoveryMessage = 'Could not confirm this message. Saved action is preserved; refresh to recover before sending a different message.');
           _messageController.text = text;
@@ -236,7 +247,7 @@ class _AiCoachScreenState extends State<AiCoachScreen> {
       context: context,
       builder: (context) {
         return AlertDialog(
-          backgroundColor: ThemeService().isDarkMode ? const Color(0xFF1E293B) : Colors.white,
+          backgroundColor: AppTheme.surfaceColor,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
           title: Text(
             lang.getString('delete_post_title'),
@@ -379,8 +390,8 @@ class _AiCoachScreenState extends State<AiCoachScreen> {
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Text(
-                    '${lang.getString('practicing')}: ${targetLang.getLanguageFlag(targetLang.currentLanguage)} ${targetLang.getLanguageName(targetLang.currentLanguage)}',
-                    style: const TextStyle(fontSize: 11, color: AppTheme.primaryColor, fontWeight: FontWeight.w800),
+                    '${lang.getString('practicing')}: ${targetLang.getLanguageName(targetLang.currentLanguage)}',
+                    style: TextStyle(fontSize: 11, color: AppTheme.action, fontWeight: FontWeight.w800),
                   ),
                 ),
               ],
@@ -399,10 +410,18 @@ class _AiCoachScreenState extends State<AiCoachScreen> {
         ],
       ),
       body: SafeArea(
-            child: isOffline
+            child: isOffline && _messages.isEmpty
                 ? _buildOfflineScreen(lang)
                 : Column(
                     children: [
+                      if (_sendingDisabled || isOffline)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(18, 10, 18, 4),
+                          child: Semantics(liveRegion: true, child: Text(
+                            lang.getString(isOffline ? 'offline_coach_desc' : 'chat_sending_disabled'),
+                            style: TextStyle(color: AppTheme.warning),
+                          )),
+                        ),
                       Expanded(
                         child: _isHistoryLoading 
                             ? const Center(child: CircularProgressIndicator())
@@ -446,7 +465,7 @@ class _AiCoachScreenState extends State<AiCoachScreen> {
                                           margin: const EdgeInsets.only(bottom: 12),
                                           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
                                           decoration: BoxDecoration(
-                                            color: ThemeService().isDarkMode ? const Color(0xFF1E293B) : Colors.white,
+                                            color: AppTheme.surfaceColor,
                                             borderRadius: BorderRadius.circular(16),
                                             border: Border.all(
                                               color: ThemeService().isDarkMode
@@ -544,7 +563,7 @@ class _AiCoachScreenState extends State<AiCoachScreen> {
                           ),
                           child: TextField(
                             controller: _messageController,
-                            enabled: !_isHistoryLoading,
+                            enabled: !_isHistoryLoading && !_sendingDisabled && !isOffline,
                             style: TextStyle(color: AppTheme.textPrimary),
                             decoration: InputDecoration(
                               hintText: lang.getString('type_message'),
@@ -556,17 +575,11 @@ class _AiCoachScreenState extends State<AiCoachScreen> {
                         ),
                       ),
                       const SizedBox(width: 12),
-                      GestureDetector(
-                        onTap: (_isLoading || _isHistoryLoading) ? null : _sendMessage,
-                        child: Container(
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            gradient: (_isLoading || _isHistoryLoading) ? null : AppTheme.primaryGradient,
-                            color: (_isLoading || _isHistoryLoading) ? Colors.grey.shade300 : null,
-                            shape: BoxShape.circle,
-                          ),
-                          child: const Icon(Icons.send_rounded, color: Colors.white, size: 22),
-                        ),
+                      IconButton.filled(
+                        tooltip: lang.getString('send_message'),
+                        onPressed: (_isLoading || _isHistoryLoading || _sendingDisabled || isOffline)
+                          ? null : _sendMessage,
+                        icon: const Icon(Icons.send_rounded, size: 22),
                       ),
                     ],
                   ),

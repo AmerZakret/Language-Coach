@@ -335,7 +335,7 @@ export function CommunityPage() {
       )}
       {/* Header */}
       <div>
-        <h1 style={{ color: "var(--l-text)", fontWeight: 800, fontSize: "26px", letterSpacing: "-0.02em" }}>{t("community")}</h1>
+        <h1 style={{ color: "var(--l-text)", fontWeight: 600, fontSize: "clamp(1.9rem, 4vw, 2.65rem)" }}>{t("community")}</h1>
         <p style={{ fontSize: "14px", color: "var(--l-muted)", marginTop: "4px" }}>{t("share_tip_desc")}</p>
       </div>
 
@@ -345,11 +345,12 @@ export function CommunityPage() {
           <button
             key={lang}
             onClick={() => setSelectedLanguage(lang)}
-            className="py-2 px-4 rounded-xl text-xs font-bold transition-all shrink-0 hover:scale-105"
+            aria-pressed={selectedLanguage === lang}
+            className="min-h-11 py-2 px-4 rounded-xl text-sm font-semibold shrink-0"
             style={{
-              background: selectedLanguage === lang ? "rgba(99,102,241,0.15)" : "var(--l-surface)",
-              color: selectedLanguage === lang ? "#6366F1" : "var(--l-muted)",
-              border: selectedLanguage === lang ? "1px solid rgba(99,102,241,0.3)" : "1px solid var(--l-border)",
+              background: selectedLanguage === lang ? "var(--l-selection)" : "var(--l-surface)",
+              color: selectedLanguage === lang ? "var(--l-action)" : "var(--l-muted)",
+              border: selectedLanguage === lang ? "1px solid var(--l-action)" : "1px solid var(--l-border)",
               cursor: "pointer"
             }}
           >
@@ -366,18 +367,19 @@ export function CommunityPage() {
       >
         <div className="flex items-start gap-4">
           {/* User initials avatar */}
-          <div className="w-10 h-10 rounded-full flex items-center justify-center font-bold text-white text-sm shrink-0" style={{ background: "linear-gradient(135deg, #6366F1, #8B5CF6)" }}>
+          <div className="w-10 h-10 rounded-full flex items-center justify-center font-bold text-white text-sm shrink-0" style={{ background: "#356859" }}>
             {user?.name ? user.name.substring(0, 2).toUpperCase() : "G"}
           </div>
 
           <div className="flex-1 space-y-3">
             <textarea
+              aria-label={t("share_placeholder")}
               value={newPostText}
               onChange={(e) => setNewPostText(e.target.value)}
               placeholder={isOffline ? "Posting is disabled offline" : t("share_placeholder")}
               rows={3}
               maxLength={1000}
-              className="w-full bg-transparent resize-none outline-none border-0 p-0 text-sm focus:ring-0 text-[var(--l-text)] placeholder-[var(--l-subtle)]"
+              className="w-full bg-transparent resize-none border-0 p-1 text-base text-[var(--l-text)] placeholder-[var(--l-subtle)]"
               style={{ lineHeight: 1.5 }}
               disabled={isOffline || isPosting}
             />
@@ -418,13 +420,14 @@ export function CommunityPage() {
             style={{ color: "var(--l-muted)" }}
             disabled={isOffline}
           >
-            <Image size={15} className="text-indigo-500" />
+            <Image size={15} aria-hidden="true" />
             <span>{t("add_image")}</span>
           </button>
 
           <div className="flex items-center gap-3">
             <span className="text-[10px] text-[var(--l-subtle)] font-medium">{newPostText.length} / 1000</span>
             <select
+              aria-label={t("target_language")}
               value={learningLanguage}
               onChange={(e) => setLearningLanguage(e.target.value as any)}
               className="bg-transparent text-xs font-semibold py-1.5 px-3 border-0 outline-none cursor-pointer rounded-lg hover:bg-[var(--l-card-hover)]"
@@ -474,8 +477,8 @@ export function CommunityPage() {
           </div>
         ) : error ? (
           <div className="p-6 rounded-2xl text-center border space-y-2" style={{ background: "var(--l-surface)", borderColor: "rgba(239, 68, 68, 0.2)" }}>
-            <AlertCircle size={32} className="mx-auto text-red-500" />
-            <div className="font-bold text-red-500 text-sm">{error}</div>
+            <AlertCircle size={32} className="mx-auto" color="var(--l-error)" />
+            <div role="alert" className="font-bold text-sm" style={{ color: "var(--l-error)" }}>{error}</div>
             <button
               onClick={fetchFeed}
               className="btn-secondary py-1.5 px-4 mt-2"
@@ -509,7 +512,7 @@ export function CommunityPage() {
                 {/* Card Header */}
                 <div className="flex items-center gap-3">
                   {/* User Initials Circle */}
-                  <div className="w-10 h-10 rounded-full flex items-center justify-center font-bold text-white text-sm shrink-0" style={{ background: "linear-gradient(135deg, #6366F1, #8B5CF6)" }}>
+                  <div className="w-10 h-10 rounded-full flex items-center justify-center font-bold text-white text-sm shrink-0" style={{ background: "#356859" }}>
                     {post.userName ? post.userName.substring(0, 2).toUpperCase() : "U"}
                   </div>
 

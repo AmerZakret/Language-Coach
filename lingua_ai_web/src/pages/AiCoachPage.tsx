@@ -32,7 +32,9 @@ export function AiCoachPage() {
   const [isTyping, setIsTyping] = useState(false);
   const [historyLoading, setHistoryLoading] = useState(true);
   const [recoveryMessage, setRecoveryMessage] = useState<string | null>(null);
+  const [sendingDisabled, setSendingDisabled] = useState(false);
   const activeMutation = useRef<symbol | null>(null);
+  const visibleContext = useRef(captureSession);
   const endRef = useRef<HTMLDivElement>(null);
   const historyRevision = useRef(0);
   useEffect(() => {
@@ -44,9 +46,13 @@ export function AiCoachPage() {
     const revision = ++historyRevision.current;
     let cancelled = false;
     const isCurrent = () => !cancelled && isSessionCurrent() && revision === historyRevision.current;
-    setMessages(prev => isCurrent() ? [] : prev);
-    setRecoveryMessage(prev => isCurrent() ? null : prev);
-    setInput(prev => isCurrent() ? '' : prev);
+    if (visibleContext.current !== captureSession || !token) {
+      visibleContext.current = captureSession;
+      setMessages(prev => isCurrent() ? [] : prev);
+      setRecoveryMessage(prev => isCurrent() ? null : prev);
+      setInput(prev => isCurrent() ? '' : prev);
+      setSendingDisabled(false);
+    }
     setIsTyping(prev => isCurrent() ? false : prev);
     if (isOffline || !token) {
       setHistoryLoading(false);
@@ -68,13 +74,14 @@ export function AiCoachPage() {
     return () => { cancelled = true; };
   }, [captureSession, targetLanguage, isOffline, token, recoveryRevision]);
 
-  useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth" }); }, [messages, isTyping, historyLoading]);
+  useEffect(() => { endRef.current?.scrollIntoView({ block: "nearest" }); }, [messages, isTyping, historyLoading]);
 
   const handleSend = async (content: string) => {
     const currentSession = captureSession();
     const revision = historyRevision.current;
     const isCurrent = () => currentSession() && revision === historyRevision.current;
-    if (!content.trim() || activeMutation.current || isTyping || historyLoading || !token || !isCurrent()) return;
+    if (!content.trim() || activeMutation.current || isTyping || historyLoading || !token || !isCurrent()
+      || isOffline || sendingDisabled) return;
     const mutation = Symbol();
     activeMutation.current = mutation;
     
@@ -106,8 +113,15 @@ export function AiCoachPage() {
         }
         return filtered;
       });
-    } catch {
+    } catch (error) {
       if (!isCurrent()) return;
+      const code = (error as { response?: { data?: { code?: unknown } } })?.response?.data?.code;
+      if (code === "FEATURE_DISABLED") {
+        setSendingDisabled(true);
+        setInput(content);
+        setRecoveryMessage(null);
+        return;
+      }
       console.error('client_intent_recovery_needed');
       setInput(content);
       setRecoveryMessage('Could not confirm this message. Its original operation is saved. Refresh to recover before sending a different message.');
@@ -130,7 +144,7 @@ export function AiCoachPage() {
 
   const handleClearChat = async () => {
     const currentSession = captureSession();
-    if (!currentSession() || !token || activeMutation.current || isTyping || historyLoading) return;
+    if (!currentSession() || !token || activeMutation.current || isTyping || historyLoading || isOffline) return;
     if (window.confirm(t("clear_chat_confirm")) && currentSession()) {
       const mutation = Symbol();
       activeMutation.current = mutation;
@@ -152,29 +166,21 @@ export function AiCoachPage() {
     }
   };
 
-  if (isOffline) {
-    return (
-      <div className="flex flex-col items-center justify-center text-center p-8 border rounded-2xl h-[450px]" style={{ background: "var(--l-surface)", borderColor: "var(--l-border)", color: "var(--l-text)" }}>
-        <WifiOff size={48} className="text-amber-500 mb-4 animate-bounce" />
-        <h2 style={{ fontSize: "20px", fontWeight: 800 }}>{t("offline_only_title")}</h2>
-        <p style={{ fontSize: "14px", color: "var(--l-muted)", marginTop: "8px", maxWidth: "340px" }}>{t("offline_only_desc")}</p>
-      </div>
-    );
-  }
-
   return (
     <div className="flex flex-col h-full animate-fade-in" style={{ background: "var(--l-bg)" }}>
-      {recoveryMessage && <div role="alert" className="p-4 text-amber-700">{recoveryMessage}
+      {isOffline && <p role="status" className="lugani-offline"><WifiOff size={16} aria-hidden="true" />{t("chat_offline")}</p>}
+      {sendingDisabled && <p role="status" className="lugani-offline">{t("chat_sending_disabled")}</p>}
+      {recoveryMessage && <div role="alert" className="p-4" style={{ color: "var(--l-warning)" }}>{recoveryMessage}
         <button onClick={() => window.location.reload()} className="ml-3 underline">Reload and recover</button>
       </div>}
       {/* Header */}
       <div className="flex items-center justify-between px-6 py-4 shrink-0" style={{ borderBottom: "1px solid var(--l-border-subtle)" }}>
         <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl flex items-center justify-center" style={{ background: "linear-gradient(135deg, #6366F1, #8B5CF6)", boxShadow: "0 0 20px rgba(99,102,241,0.3)" }}>
+          <div className="w-9 h-9 rounded-xl flex items-center justify-center" style={{ background: "#356859", boxShadow: "0 0 20px rgba(53,104,89,0.3)" }}>
             <img src={aiCoachImg} alt="AI Coach" style={{ width: "22px", height: "22px", objectFit: "contain", filter: "brightness(0) invert(1)" }} />
           </div>
           <div>
-            <h2 style={{ fontSize: "16px", fontWeight: 700, color: "var(--l-text)" }}>{t('ai_coach')}</h2>
+            <h1 className="text-2xl">{t('ai_coach')}</h1>
             <div className="flex items-center gap-1.5">
               <div className="w-1.5 h-1.5 rounded-full" style={{ background: "#10B981" }} />
               <span style={{ fontSize: "11px", color: "var(--l-muted)" }}>{t("practicing_lang").replace("{lang}", t('lang_' + targetLanguage.toLowerCase()))}</span>
@@ -184,7 +190,7 @@ export function AiCoachPage() {
         {messages.length > 0 && !historyLoading && (
           <button
             onClick={handleClearChat}
-            disabled={historyLoading}
+            disabled={historyLoading || isOffline}
             className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl transition-all"
             style={{ background: "var(--l-card-hover)", border: "1px solid var(--l-border)", color: "var(--l-muted)", fontSize: "12px" }}
             onMouseEnter={(e) => { (e.currentTarget as HTMLButtonElement).style.color = "#EF4444"; (e.currentTarget as HTMLButtonElement).style.borderColor = "rgba(239,68,68,0.3)"; }}
@@ -203,7 +209,7 @@ export function AiCoachPage() {
           </div>
         ) : messages.length === 0 ? (
           <div className="flex flex-col items-center justify-center h-full text-center py-12">
-            <div className="w-20 h-20 rounded-full flex items-center justify-center mb-4" style={{ background: "rgba(99,102,241,0.1)", border: "1px solid rgba(99,102,241,0.2)" }}>
+            <div className="w-20 h-20 rounded-full flex items-center justify-center mb-4" style={{ background: "rgba(53,104,89,0.1)", border: "1px solid rgba(53,104,89,0.2)" }}>
               <img src={aiCoachImg} alt="AI Coach" style={{ width: "48px", height: "48px", objectFit: "contain" }} />
             </div>
             <h3 style={{ fontSize: "18px", fontWeight: 700, color: "var(--l-text)", marginBottom: "8px" }}>{t("ai_coach_welcome")}</h3>
@@ -220,11 +226,11 @@ export function AiCoachPage() {
                     key={p.key}
                     onClick={() => handleSend(promptText)}
                     className="flex items-start gap-3 p-4 rounded-2xl text-left transition-all duration-200"
-                    style={{ background: "rgba(99,102,241,0.06)", border: "1px solid rgba(99,102,241,0.15)" }}
-                    onMouseEnter={(e) => { (e.currentTarget as HTMLButtonElement).style.background = "rgba(99,102,241,0.12)"; (e.currentTarget as HTMLButtonElement).style.borderColor = "rgba(99,102,241,0.3)"; (e.currentTarget as HTMLButtonElement).style.transform = "translateY(-2px)"; }}
-                    onMouseLeave={(e) => { (e.currentTarget as HTMLButtonElement).style.background = "rgba(99,102,241,0.06)"; (e.currentTarget as HTMLButtonElement).style.borderColor = "rgba(99,102,241,0.15)"; (e.currentTarget as HTMLButtonElement).style.transform = "translateY(0)"; }}
+                    style={{ background: "rgba(53,104,89,0.06)", border: "1px solid rgba(53,104,89,0.15)" }}
+                    onMouseEnter={(e) => { (e.currentTarget as HTMLButtonElement).style.background = "rgba(53,104,89,0.12)"; (e.currentTarget as HTMLButtonElement).style.borderColor = "rgba(53,104,89,0.3)"; (e.currentTarget as HTMLButtonElement).style.transform = "translateY(-2px)"; }}
+                    onMouseLeave={(e) => { (e.currentTarget as HTMLButtonElement).style.background = "rgba(53,104,89,0.06)"; (e.currentTarget as HTMLButtonElement).style.borderColor = "rgba(53,104,89,0.15)"; (e.currentTarget as HTMLButtonElement).style.transform = "translateY(0)"; }}
                   >
-                    <div style={{ width: "28px", height: "28px", display: "flex", alignItems: "center", justifyContent: "center", borderRadius: "8px", background: "rgba(99,102,241,0.12)", flexShrink: 0 }}>
+                    <div style={{ width: "28px", height: "28px", display: "flex", alignItems: "center", justifyContent: "center", borderRadius: "8px", background: "rgba(53,104,89,0.12)", flexShrink: 0 }}>
                       <p.Icon size={14} color="#6366F1" />
                     </div>
                     <span style={{ fontSize: "13px", color: "var(--l-text2)", lineHeight: 1.4 }}>{promptText}</span>
@@ -237,11 +243,11 @@ export function AiCoachPage() {
           <>
             {messages.map((msg, i) => (
               <div key={i} className={`flex gap-3 animate-slide-in ${msg.role === "user" ? "flex-row-reverse" : "flex-row"}`}>
-                <div className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0" style={{ background: msg.role === "assistant" ? "linear-gradient(135deg, #6366F1, #8B5CF6)" : "var(--l-surface)" }}>
+                <div className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0" style={{ background: msg.role === "assistant" ? "#356859" : "var(--l-surface)" }}>
                   {msg.role === "assistant" ? <img src={aiCoachImg} alt="AI" style={{ width: "18px", height: "18px", objectFit: "contain", filter: "brightness(0) invert(1)" }} /> : <User size={14} color="var(--l-text)" />}
                 </div>
                 <div className="max-w-[75%]">
-                  <div className="px-4 py-3 rounded-2xl" style={{ background: msg.role === "user" ? "linear-gradient(135deg, #6366F1, #8B5CF6)" : "var(--l-surface)", border: msg.role === "assistant" ? "1px solid var(--l-border)" : "none", color: msg.role === "user" ? "white" : "var(--l-text)", fontSize: "14px", lineHeight: 1.6, whiteSpace: "pre-wrap" }}>
+                  <div className="px-4 py-3 rounded-2xl" style={{ background: msg.role === "user" ? "#356859" : "var(--l-surface)", border: msg.role === "assistant" ? "1px solid var(--l-border)" : "none", color: msg.role === "user" ? "white" : "var(--l-text)", fontSize: "14px", lineHeight: 1.6, whiteSpace: "pre-wrap" }}>
                     {msg.message}
                   </div>
                   <div style={{ fontSize: "10px", color: "var(--l-subtle)", marginTop: "4px", textAlign: msg.role === "user" ? "right" : "left" }}>{formatTime(msg.createdAt)}</div>
@@ -250,7 +256,7 @@ export function AiCoachPage() {
             ))}
             {isTyping && (
               <div className="flex gap-3 animate-slide-in">
-                <div className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0" style={{ background: "linear-gradient(135deg, #6366F1, #8B5CF6)" }}>
+                <div className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0" style={{ background: "#356859" }}>
                   <img src={aiCoachImg} alt="AI" style={{ width: "18px", height: "18px", objectFit: "contain", filter: "brightness(0) invert(1)" }} />
                 </div>
                 <div className="px-4 py-3 rounded-2xl flex items-center gap-1.5" style={{ background: "var(--l-surface)", border: "1px solid var(--l-border)" }}>
@@ -272,18 +278,19 @@ export function AiCoachPage() {
             type="text"
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            disabled={isTyping || historyLoading}
+            disabled={isTyping || historyLoading || isOffline || sendingDisabled || !token}
+            aria-label={t("type_message")}
             placeholder={`${t('type_message')}...`}
             className="form-input"
           />
           <button
             type="submit"
-            disabled={!input.trim() || isTyping || historyLoading}
+            disabled={!input.trim() || isTyping || historyLoading || isOffline || sendingDisabled || !token}
+            aria-label={t("send")}
             className="w-11 h-11 rounded-xl flex items-center justify-center transition-all duration-200 shrink-0 cursor-pointer"
             style={{ 
-              background: input.trim() && !isTyping ? "linear-gradient(135deg, #6366F1, #8B5CF6)" : "var(--l-surface3)", 
+              background: input.trim() && !isTyping ? "#356859" : "var(--l-surface3)",
               color: input.trim() && !isTyping ? "white" : "var(--l-subtle)", 
-              boxShadow: input.trim() && !isTyping ? "0 4px 12px rgba(99,102,241,0.3)" : "none", 
               border: input.trim() && !isTyping ? "none" : "1px solid var(--l-border)" 
             }}
           >

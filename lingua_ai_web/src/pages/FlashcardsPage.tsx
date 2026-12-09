@@ -5,7 +5,6 @@ import type { TargetLanguageCode } from '../types/language';
 import { useState, useEffect, useRef, useCallback } from "react";
 import { ArrowLeft, ArrowRight, Plus, Edit2, Trash2, BookOpen, GraduationCap, X, Calendar, MessageSquare, AlertCircle, Volume2, Star, Play, Pause, Shuffle, Maximize2, Lightbulb } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
-import { useTheme } from "../context/ThemeContext";
 import { useLanguage } from "../context/LanguageContext";
 import { useTargetLanguage } from "../context/TargetLanguageContext";
 import apiClient from "../api/apiClient";
@@ -69,7 +68,6 @@ export function FlashcardsPage() {
   const { user, isGuest, token } = useAuth();
   const queueOwner = getUserProgressKey(user, isGuest, token);
   const localOnly = queueOwner === 'local_guest';
-  const { isDark } = useTheme();
   const { t } = useLanguage();
   const { targetLanguage } = useTargetLanguage();
   const captureContext = useSessionGuard(queueOwner, targetLanguage);
@@ -596,7 +594,7 @@ export function FlashcardsPage() {
           {/* Header */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
             <div>
-              <h1 style={{ fontSize: "28px", fontWeight: 800, letterSpacing: "-0.02em" }}>{t("flashcards")}</h1>
+              <h1 style={{ fontSize: "clamp(1.9rem, 4vw, 2.65rem)", fontWeight: 600 }}>{t("flashcards")}</h1>
               <p style={{ fontSize: "14px", color: "var(--l-muted)", marginTop: "2px" }}>
                 {t("flashcards_subtitle")}
               </p>
@@ -605,7 +603,7 @@ export function FlashcardsPage() {
               <button
                 onClick={handleOpenAdd}
                 className="flex items-center gap-2 px-5 py-2.5 rounded-xl transition-all duration-200"
-                style={{ background: "linear-gradient(135deg, #6366F1, #8B5CF6)", color: "white", fontSize: "13px", fontWeight: 700, boxShadow: "0 4px 14px rgba(99,102,241,0.3)" }}
+                style={{ background: "#356859", color: "white", fontSize: "13px", fontWeight: 700, boxShadow: "0 4px 14px rgba(53,104,89,0.3)" }}
               >
                 <Plus size={16} /> {t("add_new_card")}
               </button>
@@ -613,7 +611,7 @@ export function FlashcardsPage() {
                 <button
                   onClick={startStudy}
                   className="flex items-center gap-2 px-5 py-2.5 rounded-xl transition-all duration-200"
-                  style={{ background: "rgba(16,185,129,0.12)", border: "1px solid rgba(16,185,129,0.25)", color: "#10B981", fontSize: "13px", fontWeight: 700 }}
+                  style={{ background: "rgba(16,185,129,0.12)", border: "1px solid rgba(16,185,129,0.25)", color: "var(--l-success)", fontSize: "13px", fontWeight: 700 }}
                 >
                   <GraduationCap size={16} /> {t("study_due")} ({dueCards.length})
                 </button>
@@ -623,7 +621,7 @@ export function FlashcardsPage() {
           {/* Cards Grid */}
           {allCards.length === 0 ? (
             <div className="p-12 rounded-2xl flex flex-col items-center justify-center text-center" style={{ background: "var(--l-surface)", border: "1px solid var(--l-border)" }}>
-              <div className="w-12 h-12 rounded-full flex items-center justify-center mb-4" style={{ background: "rgba(99,102,241,0.12)" }}>
+              <div className="w-12 h-12 rounded-full flex items-center justify-center mb-4" style={{ background: "rgba(53,104,89,0.12)" }}>
                 <BookOpen size={22} color="#6366F1" />
               </div>
               <h3 style={{ fontSize: "18px", fontWeight: 700, marginBottom: "6px" }}>{t("no_cards_title")}</h3>
@@ -756,7 +754,7 @@ export function FlashcardsPage() {
               </p>
               
               <div className="px-6 py-4 rounded-xl mb-8" style={{ background: "rgba(16,185,129,0.1)", border: "1px solid rgba(16,185,129,0.2)" }}>
-                <div style={{ fontSize: "30px", fontWeight: 800, color: "#10B981" }}>
+                <div style={{ fontSize: "30px", fontWeight: 800, color: "var(--l-success)" }}>
                   {studyResults.length > 0 ? (studyResults.reduce((a, b) => a + b, 0) / studyResults.length).toFixed(1) : "5.0"}/5
                 </div>
                 <div style={{ fontSize: "12px", color: "var(--l-muted)" }}>{t("average_score")}</div>
@@ -765,7 +763,7 @@ export function FlashcardsPage() {
               <button
                 onClick={finishStudy}
                 className="w-full py-3 rounded-xl text-white font-bold transition-transform hover:scale-102"
-                style={{ background: "linear-gradient(135deg, #6366F1, #8B5CF6)" }}
+                style={{ background: "#356859" }}
               >
                 {t("back_to_list")}
               </button>
@@ -786,186 +784,57 @@ export function FlashcardsPage() {
               {dueCards[currentStudyIndex] && (
                 <div className="flex flex-col items-stretch">
                   
-                  {/* Large White Rounded Study Card */}
-                  <div
-                    onClick={() => setFlipped(!flipped)}
-                    className="relative cursor-pointer select-none mb-6 w-full"
-                    style={{ perspective: "1200px", height: "380px" }}
-                  >
-                    <div
-                      style={{
-                        position: "absolute",
-                        inset: 0,
-                        transformStyle: "preserve-3d",
-                        transition: "transform 0.6s cubic-bezier(0.4, 0, 0.2, 1)",
-                        transform: flipped ? "rotateY(180deg)" : "rotateY(0deg)",
-                      }}
-                    >
-                      {/* FRONT CARD */}
-                      <div
-                        className="absolute inset-0 flex flex-col justify-between rounded-3xl p-8"
-                        style={{
-                          backfaceVisibility: "hidden",
-                          background: "var(--l-surface)",
-                          border: "1px solid var(--l-border)",
-                          boxShadow: isDark ? "none" : "0 10px 30px rgba(0,0,0,0.04)",
-                          color: "var(--l-text)",
-                        }}
-                      >
-                        {/* Front Card Header */}
-                        <div className="flex justify-between items-center w-full">
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setHintVisible(!hintVisible);
-                            }}
-                            className="flex items-center gap-1 text-sm font-semibold hover:opacity-75"
-                            style={{ color: "var(--l-text2)" }}
-                          >
-                            <Lightbulb size={15} /> {t("get_hint")}
+                  <section className="lugani-study-card">
+                    <div className="lugani-study-tools">
+                      <button type="button" className="btn-secondary" onClick={() => setHintVisible(!hintVisible)}
+                        aria-expanded={hintVisible}>
+                        <Lightbulb size={17} aria-hidden="true" />{t("get_hint")}
+                      </button>
+                      <button type="button" className="lugani-icon-button" aria-label={t("listen")}
+                        onClick={e => speakWord(dueCards[currentStudyIndex].targetWord, 'target', e)}>
+                        <Volume2 size={20} aria-hidden="true" />
+                      </button>
+                      <button type="button" className="lugani-icon-button" aria-label={t("star_card")}
+                        aria-pressed={!!starredCards[dueCards[currentStudyIndex]._id]}
+                        onClick={e => toggleStar(dueCards[currentStudyIndex]._id, e)}>
+                        <Star size={20} aria-hidden="true" fill={starredCards[dueCards[currentStudyIndex]._id] ? "currentColor" : "none"} />
+                      </button>
+                    </div>
+
+                    <h2 dir="auto">{dueCards[currentStudyIndex].targetWord}</h2>
+                    {hintVisible && <p className="lugani-muted" dir="auto">{getHintText(dueCards[currentStudyIndex])}</p>}
+                    <div id="flashcard-translation" aria-live="polite">
+                      {flipped && <div className="lugani-study-translation">
+                        <div className="flex items-center justify-center gap-3">
+                          <strong dir="auto">{dueCards[currentStudyIndex].turkishTranslation}</strong>
+                          <button type="button" className="lugani-icon-button" aria-label={t("listen_translation")}
+                            onClick={e => speakWord(dueCards[currentStudyIndex].turkishTranslation, 'tr', e)}>
+                            <Volume2 size={19} aria-hidden="true" />
                           </button>
-                          
-                          <div className="flex items-center gap-4">
-                            <button
-                              onClick={(e) => speakWord(dueCards[currentStudyIndex].targetWord, 'target', e)}
-                              className="p-2 rounded-full hover:bg-[var(--l-card-hover)] transition-colors"
-                              style={{ color: "var(--l-text2)" }}
-                            >
-                              <Volume2 size={18} />
-                            </button>
-                            <button
-                              onClick={(e) => toggleStar(dueCards[currentStudyIndex]._id, e)}
-                              className="p-2 rounded-full hover:bg-[var(--l-card-hover)] transition-colors"
-                              style={{ color: starredCards[dueCards[currentStudyIndex]._id] ? "#F59E0B" : "#94a3b8" }}
-                            >
-                              <Star size={18} fill={starredCards[dueCards[currentStudyIndex]._id] ? "#F59E0B" : "transparent"} />
-                            </button>
-                          </div>
                         </div>
-
-                        {/* Front Card Middle Text */}
-                        <div className="flex-1 flex flex-col items-center justify-center">
-                          <div className="text-5xl sm:text-6xl font-bold tracking-tight text-center px-4" style={{ fontFamily: "'Outfit', 'Inter', sans-serif" }}>
-                            {dueCards[currentStudyIndex].targetWord}
-                          </div>
-                          {hintVisible && (
-                            <div className={`mt-6 text-sm font-medium px-4 py-2 rounded-xl border animate-fade-in ${isDark ? 'bg-amber-500/10 border-amber-500/20 text-amber-200' : 'bg-amber-50 border-amber-100 text-amber-800'}`}>
-                              {getHintText(dueCards[currentStudyIndex])}
-                            </div>
-                          )}
-                        </div>
-
-                        {/* Front Card Footer Tip */}
-                        <div className="text-center text-xs font-semibold text-[var(--l-muted)]">
-                          {t("click_to_flip")}
-                        </div>
-                      </div>
-
-                      {/* BACK CARD */}
-                      <div
-                        className="absolute inset-0 flex flex-col justify-between rounded-3xl p-8"
-                        style={{
-                          backfaceVisibility: "hidden",
-                          transform: "rotateY(180deg)",
-                          background: "var(--l-surface)",
-                          border: "1px solid var(--l-border)",
-                          boxShadow: isDark ? "none" : "0 10px 30px rgba(0,0,0,0.04)",
-                          color: "var(--l-text)",
-                        }}
-                      >
-                        {/* Back Card Header */}
-                        <div className="flex justify-between items-center w-full">
-                          <div className="text-xs font-bold text-indigo-500 uppercase tracking-widest">
-                            {t("translation_label")}
-                          </div>
-                          <div className="flex items-center gap-4">
-                            <button
-                              onClick={(e) => speakWord(dueCards[currentStudyIndex].turkishTranslation, 'tr', e)}
-                              className="p-2 rounded-full hover:bg-[var(--l-card-hover)] transition-colors"
-                              style={{ color: "var(--l-text2)" }}
-                            >
-                              <Volume2 size={18} />
-                            </button>
-                            <button
-                              onClick={(e) => toggleStar(dueCards[currentStudyIndex]._id, e)}
-                              className="p-2 rounded-full hover:bg-[var(--l-card-hover)] transition-colors"
-                              style={{ color: starredCards[dueCards[currentStudyIndex]._id] ? "#F59E0B" : "#94a3b8" }}
-                            >
-                              <Star size={18} fill={starredCards[dueCards[currentStudyIndex]._id] ? "#F59E0B" : "transparent"} />
-                            </button>
-                          </div>
-                        </div>
-
-                        {/* Back Card Middle Text */}
-                        <div className="flex-1 flex flex-col items-center justify-center overflow-y-auto max-h-[220px] py-4">
-                          <div className="text-4xl sm:text-5xl font-bold tracking-tight text-center px-4 mb-4">
-                            {dueCards[currentStudyIndex].turkishTranslation}
-                          </div>
-                          
-                          {dueCards[currentStudyIndex].exampleSentence && (
-                            <div className={`w-full max-w-md p-3 rounded-xl text-left border mb-2 ${isDark ? 'bg-slate-900/40 border-slate-800 text-slate-300' : 'bg-slate-50 border-slate-100 text-slate-700'}`}>
-                              <div className="text-[10px] font-bold text-slate-400 uppercase mb-0.5">{t("example_label")}</div>
-                              <div className="text-xs italic">"{dueCards[currentStudyIndex].exampleSentence}"</div>
-                            </div>
-                          )}
-
-                          {dueCards[currentStudyIndex].note && (
-                            <div className={`w-full max-w-md p-3 rounded-xl text-left border ${isDark ? 'bg-slate-900/40 border-slate-800 text-slate-300' : 'bg-slate-50 border-slate-100 text-slate-700'}`}>
-                              <div className="text-[10px] font-bold text-slate-400 uppercase mb-0.5">{t("note_label")}</div>
-                              <div className="text-xs">{dueCards[currentStudyIndex].note}</div>
-                            </div>
-                          )}
-                        </div>
-
-                        {/* Back Card Footer Tip */}
-                        <div className="text-center text-xs font-semibold text-[var(--l-muted)]">
-                          {t("click_to_flip")}
-                        </div>
-                      </div>
-
+                        {dueCards[currentStudyIndex].exampleSentence && <p dir="auto">{dueCards[currentStudyIndex].exampleSentence}</p>}
+                        {dueCards[currentStudyIndex].note && <p className="lugani-muted" dir="auto">{dueCards[currentStudyIndex].note}</p>}
+                      </div>}
                     </div>
-                  </div>
+                    <button type="button" className={flipped ? "btn-secondary" : "btn-primary"}
+                      aria-expanded={flipped} aria-controls="flashcard-translation"
+                      onClick={() => setFlipped(!flipped)}>
+                      {t(flipped ? "hide_translation" : "reveal_translation")}
+                    </button>
+                  </section>
 
-                  {/* Rating Buttons - Fades in below the card ONLY when card is flipped */}
-                  <div className={`transition-all duration-300 overflow-hidden ${flipped ? 'opacity-100 max-h-48 mb-6' : 'opacity-0 max-h-0 pointer-events-none'}`}>
-                    <div className="p-4 rounded-2xl bg-[var(--l-surface)] border border-[var(--l-border)] shadow-sm">
-                      <div className="text-center text-xs font-bold text-[var(--l-muted)] mb-3 uppercase tracking-wider">{t("how_well_knew_sm2")}</div>
-                      <div className="grid grid-cols-6 gap-2">
-                        {SCORE_KEYS.map((key, i) => {
-                          const colors = isDark ? [
-                            { bg: "rgba(239, 68, 68, 0.15)", border: "rgba(239, 68, 68, 0.3)", text: "#F87171" },
-                            { bg: "rgba(217, 119, 6, 0.15)", border: "rgba(217, 119, 6, 0.3)", text: "#F59E0B" },
-                            { bg: "rgba(202, 138, 4, 0.15)", border: "rgba(202, 138, 4, 0.3)", text: "#FACC15" },
-                            { bg: "rgba(16, 185, 129, 0.15)", border: "rgba(16, 185, 129, 0.3)", text: "#34D399" },
-                            { bg: "rgba(8, 145, 178, 0.15)", border: "rgba(8, 145, 178, 0.3)", text: "#22D3EE" },
-                            { bg: "rgba(79, 70, 229, 0.15)", border: "rgba(79, 70, 229, 0.3)", text: "#818CF8" },
-                          ] : [
-                            { bg: "#FEF2F2", border: "#FCA5A5", text: "#EF4444" },
-                            { bg: "#FFFBEB", border: "#FCD34D", text: "#D97706" },
-                            { bg: "#FEFCE8", border: "#FDE047", text: "#CA8A04" },
-                            { bg: "#ECFDF5", border: "#6EE7B7", text: "#10B981" },
-                            { bg: "#ECFEFF", border: "#67E8F9", text: "#0891B2" },
-                            { bg: "#EEF2FF", border: "#A5B4FC", text: "#4F46E5" },
-                          ];
-                          const c = colors[i];
-                          return (
-                            <button
-                              key={i}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                void handleStudyScore(i);
-                              }}
-                              className="flex flex-col items-center py-2.5 rounded-xl border hover:-translate-y-0.5 transition-all duration-200"
-                              style={{ background: c.bg, borderColor: c.border }}
-                            >
-                              <span style={{ fontSize: "16px", fontWeight: 800, color: c.text }}>{i}</span>
-                              <span style={{ fontSize: "9px", color: c.text, textAlign: "center", fontWeight: 700, lineHeight: 1.1, marginTop: "2px" }}>{t(key)}</span>
-                            </button>
-                          );
-                        })}
+                  {flipped && (
+                    <div className="lugani-study-review">
+                      <h3>{t("how_well_knew_sm2")}</h3>
+                      <div className="lugani-study-ratings">
+                        {SCORE_KEYS.map((key, i) => (
+                          <button type="button" key={i} className="btn-secondary" onClick={() => void handleStudyScore(i)}>
+                            <strong>{i}</strong><span>{t(key)}</span>
+                          </button>
+                        ))}
                       </div>
                     </div>
-                  </div>
+                  )}
 
                   {/* Navigation Control Bar */}
                   <div className="flex items-center justify-between px-2 mb-4 w-full">
@@ -991,6 +860,7 @@ export function FlashcardsPage() {
                     <div className="flex items-center gap-6">
                       <button
                         onClick={handlePrevCard}
+                        aria-label={t("previous_card")}
                         disabled={currentStudyIndex === 0}
                         className="p-3 rounded-full hover:bg-[var(--l-card-hover)] disabled:opacity-30 disabled:pointer-events-none transition-colors text-[var(--l-muted)]"
                       >
@@ -1003,6 +873,7 @@ export function FlashcardsPage() {
 
                       <button
                         onClick={handleNextCard}
+                        aria-label={t("next_card")}
                         disabled={currentStudyIndex + 1 >= dueCards.length}
                         className="p-3 rounded-full hover:bg-[var(--l-card-hover)] disabled:opacity-30 disabled:pointer-events-none transition-colors text-[var(--l-muted)] border border-[var(--l-border)]"
                       >

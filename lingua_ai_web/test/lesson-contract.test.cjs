@@ -18,6 +18,11 @@ function harness() {
   let dirty = true;
   const h = { id: 'en_b_1', language: 'English', calls: [], completed };
   const react = {
+    useRef: initial => {
+      const index = cursor++;
+      if (!slots[index]) slots[index] = { current: initial };
+      return slots[index];
+    },
     useState: initial => {
       const index = cursor++;
       if (!slots[index]) slots[index] = { value: typeof initial === 'function' ? initial() : initial };
@@ -57,6 +62,10 @@ function harness() {
           progress: { completedLessonIds: completed }, completeLesson: (...args) => h.completed.push(args),
         }) };
         if (name.endsWith('/LanguageContext')) return { useLanguage: () => ({ t: key => key }) };
+        if (name.endsWith('/AuthContext')) return { useAuth: () => ({ isGuest: true }) };
+        if (name.endsWith('/lessonCheckpoint')) return { restoreCheckpoint: () => null, saveCheckpoint() {} };
+        if (name.endsWith('/dataTimeline')) return { dataTimeline: { context: () => ({}), isContext: () => true } };
+        if (name.endsWith('/timelineCache')) return { readTimelineCache: () => null, writeTimelineCache() {} };
         if (name.endsWith('/soundService')) return { soundService: { playCorrect() {}, playWrong() {} } };
         const path = resolve(dirname(file), name);
         const resolved = [`${path}.ts`, `${path}.tsx`, resolve(path, 'index.ts')].find(existsSync);
@@ -76,7 +85,8 @@ function harness() {
   };
   h.render = () => {
     cursor = 0; dirty = false;
-    h.tree = h.page();
+    const route = h.page();
+    h.tree = typeof route.type === 'function' ? route.type(route.props) : route;
     for (const effect of pending.splice(0)) effect();
   };
   h.settle = async () => {

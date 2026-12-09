@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState } from 'react';
+import React, { createContext, useContext, useEffect, useState } from 'react';
 import type { InterfaceLanguage } from '../types/language';
 
 interface LanguageContextType {
@@ -11,6 +11,44 @@ const LanguageContext = createContext<LanguageContextType | undefined>(undefined
 
 const translations: Record<InterfaceLanguage, Record<string, string>> = {
   en: {
+    writing_feedback_disabled: 'Writing feedback is unavailable. You can still edit your draft.',
+    star_card: 'Star card',
+    listen_translation: 'Listen to translation',
+    hide_translation: 'Hide translation',
+    reveal_translation: 'Reveal translation',
+    previous_card: 'Previous card',
+    next_card: 'Next card',
+    recording_ready: 'Recording ready',
+    your_recording: 'Your recording',
+    account_settings: 'Account',
+    appearance: 'Appearance',
+    dark_mode_setting: 'Dark theme',
+    profile_save_failed: 'Settings could not be saved. Try again.',
+    chat_offline: 'Reconnect to send messages. Previously loaded messages are available.',
+    chat_sending_disabled: 'AI replies are unavailable. You can still read your conversation.',
+    pronunciation_feedback_disabled: 'Pronunciation feedback is unavailable. You can still record and listen back.',
+    send: 'Send message',
+    home: 'Home',
+    practice: 'Practice',
+    navigation: 'Navigation',
+    skip_to_content: 'Skip to content',
+    switch_interface_language: 'Switch interface language',
+    learning_desk: 'Your learning desk',
+    current_lesson: 'Current lesson',
+    next_lesson: 'Next lesson',
+    continue_lesson: 'Continue lesson',
+    start_first_lesson: 'Start first lesson',
+    start_next_lesson: 'Start next lesson',
+    practice_speaking: 'Practice speaking',
+    review_words: 'Review words',
+    course_complete: 'All lessons completed',
+    no_unlocked_lessons: 'No lessons are unlocked',
+    offline_catalog: 'Showing lessons available offline.',
+    check_answer: 'Check answer',
+    lesson_complete: 'Lesson complete',
+    completion_save_failed: 'Progress could not be saved. Your answers are still here.',
+    show_password: 'Show password',
+    hide_password: 'Hide password',
     // Navigation
     dashboard: 'Dashboard',
     lessons: 'Lessons',
@@ -359,6 +397,44 @@ const translations: Record<InterfaceLanguage, Record<string, string>> = {
   },
 
   tr: {
+    writing_feedback_disabled: 'Yazma geri bildirimi kullanılamıyor. Taslağını düzenleyebilirsin.',
+    star_card: 'Kartı yıldızla işaretle',
+    listen_translation: 'Çeviriyi dinle',
+    hide_translation: 'Çeviriyi gizle',
+    reveal_translation: 'Çeviriyi göster',
+    previous_card: 'Önceki kart',
+    next_card: 'Sonraki kart',
+    recording_ready: 'Kayıt hazır',
+    your_recording: 'Ses kaydın',
+    account_settings: 'Hesap',
+    appearance: 'Görünüm',
+    dark_mode_setting: 'Koyu tema',
+    profile_save_failed: 'Ayarlar kaydedilemedi. Tekrar dene.',
+    chat_offline: 'Mesaj göndermek için bağlan. Daha önce yüklenen mesajları okuyabilirsin.',
+    chat_sending_disabled: 'Yapay zekâ yanıtları kullanılamıyor. Sohbetini okuyabilirsin.',
+    pronunciation_feedback_disabled: 'Telaffuz geri bildirimi kullanılamıyor. Kaydedip tekrar dinleyebilirsin.',
+    send: 'Mesaj gönder',
+    home: 'Ana sayfa',
+    practice: 'Alıştırma',
+    navigation: 'Gezinme',
+    skip_to_content: 'İçeriğe geç',
+    switch_interface_language: 'Arayüz dilini değiştir',
+    learning_desk: 'Çalışma masan',
+    current_lesson: 'Mevcut ders',
+    next_lesson: 'Sıradaki ders',
+    continue_lesson: 'Derse devam et',
+    start_first_lesson: 'İlk derse başla',
+    start_next_lesson: 'Sıradaki derse başla',
+    practice_speaking: 'Konuşma alıştırması',
+    review_words: 'Kelimeleri tekrar et',
+    course_complete: 'Tüm dersler tamamlandı',
+    no_unlocked_lessons: 'Açık ders bulunmuyor',
+    offline_catalog: 'Çevrimdışı kullanılabilen dersler gösteriliyor.',
+    check_answer: 'Yanıtı kontrol et',
+    lesson_complete: 'Ders tamamlandı',
+    completion_save_failed: 'İlerleme kaydedilemedi. Yanıtların hâlâ burada.',
+    show_password: 'Şifreyi göster',
+    hide_password: 'Şifreyi gizle',
     // Navigation
     dashboard: 'Panel',
     lessons: 'Dersler',
@@ -712,6 +788,8 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [language, setLanguageState] = useState<InterfaceLanguage>(() => {
     return (localStorage.getItem('linguaai_interface_language') as InterfaceLanguage) || 'en';
   });
+
+  useEffect(() => { document.documentElement.lang = language; }, [language]);
 
   const setLanguage = (lang: InterfaceLanguage) => {
     setLanguageState(lang);

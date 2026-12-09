@@ -1,7 +1,8 @@
 import '../../services/data_timeline.dart';
 import '../../services/auth_service.dart';
 import 'dart:async';
-import 'dart:math' as math;
+import '../../core/localization/target_language.dart';
+import '../../widgets/lesson_text.dart';
 import 'package:flutter/material.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/localization/language_service.dart';
@@ -18,7 +19,7 @@ class FlashcardReviewScreen extends StatefulWidget {
   State<FlashcardReviewScreen> createState() => _FlashcardReviewScreenState();
 }
 
-class _FlashcardReviewScreenState extends State<FlashcardReviewScreen> with SingleTickerProviderStateMixin {
+class _FlashcardReviewScreenState extends State<FlashcardReviewScreen> {
   final _session = AuthService().captureSession();
   final _languageVersion = TargetLanguageService().languageVersion;
   bool get _contextCurrent => _session.isDataCurrent &&
@@ -28,8 +29,8 @@ class _FlashcardReviewScreenState extends State<FlashcardReviewScreen> with Sing
     _slideshowTimer?.cancel();
     setState(() {});
   }
-  late AnimationController _controller;
-  late Animation<double> _animation;
+  bool _reviewing = false;
+  bool _reviewFailed = false;
   
   int _currentIndex = 0;
   bool _isFlipped = false;
@@ -54,14 +55,6 @@ class _FlashcardReviewScreenState extends State<FlashcardReviewScreen> with Sing
     AuthService().addListener(_onContextChanged);
     TargetLanguageService().addListener(_onContextChanged);
 
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 500),
-    );
-    _animation = Tween<double>(begin: 0.0, end: 1.0).animate(
-      CurvedAnimation(parent: _controller, curve: Curves.easeInOut),
-    );
-    
     // Get due cards from service
     _dueCards = List.from(FlashcardService().dueCards);
     _originalCards = List.from(FlashcardService().dueCards);
@@ -72,7 +65,6 @@ class _FlashcardReviewScreenState extends State<FlashcardReviewScreen> with Sing
     DataTimeline().removeListener(_onContextChanged);
     AuthService().removeListener(_onContextChanged);
     TargetLanguageService().removeListener(_onContextChanged);
-    _controller.dispose();
     _slideshowTimer?.cancel();
     super.dispose();
   }
@@ -89,37 +81,36 @@ class _FlashcardReviewScreenState extends State<FlashcardReviewScreen> with Sing
   }
 
   void _toggleCard() {
-    if (_isFlipped) {
-      _controller.reverse();
-    } else {
-      _controller.forward();
-    }
-    setState(() {
-      _isFlipped = !_isFlipped;
-    });
+    if (!_reviewing) setState(() => _isFlipped = !_isFlipped);
   }
 
-  Future<void> _handleScore(int score, {bool manual = true}) async {
-    if (!_contextCurrent || !mounted) return;
+  Future<void> _handleScore(int score) async {
+    if (!_contextCurrent || !mounted || _reviewing || _isDone) return;
     final currentCard = _dueCards[_currentIndex];
-    _results.add(score);
-
-    // Call service to update SRS parameters
-    await FlashcardService().reviewCard(currentCard, score);
-    if (!_contextCurrent || !mounted) return;
-
-    if (_currentIndex + 1 >= _dueCards.length) {
+    setState(() {
+      _reviewing = true;
+      _reviewFailed = false;
+    });
+    try {
+      await FlashcardService().reviewCard(currentCard, score);
+      if (!_contextCurrent || !mounted) return;
+      _results.add(score);
+      if (_currentIndex + 1 >= _dueCards.length) {
+        _stopSlideshow();
+        setState(() => _isDone = true);
+      } else {
+        setState(() {
+          _currentIndex++;
+          _isFlipped = false;
+          _hintVisible = false;
+        });
+      }
+    } catch (_) {
+      if (!_contextCurrent || !mounted) return;
       _stopSlideshow();
-      setState(() {
-        _isDone = true;
-      });
-    } else {
-      setState(() {
-        _currentIndex++;
-        _isFlipped = false;
-        _hintVisible = false;
-      });
-      _controller.reset();
+      setState(() => _reviewFailed = true);
+    } finally {
+      if (mounted && _contextCurrent) setState(() => _reviewing = false);
     }
   }
 
@@ -132,7 +123,7 @@ class _FlashcardReviewScreenState extends State<FlashcardReviewScreen> with Sing
         _toggleCard();
       } else {
         // Auto pass with score 4
-        _handleScore(4, manual: false);
+        _handleScore(4);
       }
     });
   }
@@ -156,7 +147,6 @@ class _FlashcardReviewScreenState extends State<FlashcardReviewScreen> with Sing
       _currentIndex = 0;
       _isFlipped = false;
       _hintVisible = false;
-      _controller.reset();
     });
   }
 
@@ -177,7 +167,6 @@ class _FlashcardReviewScreenState extends State<FlashcardReviewScreen> with Sing
         _isFlipped = false;
         _hintVisible = false;
       });
-      _controller.reset();
     }
   }
 
@@ -188,7 +177,6 @@ class _FlashcardReviewScreenState extends State<FlashcardReviewScreen> with Sing
         _isFlipped = false;
         _hintVisible = false;
       });
-      _controller.reset();
     }
   }
 
@@ -204,232 +192,73 @@ class _FlashcardReviewScreenState extends State<FlashcardReviewScreen> with Sing
     return 'No hint available';
   }
 
-  Widget _buildCardFront(Flashcard card, String targetLang) {
+  Widget _studyCard(Flashcard card, String targetLang, LanguageService lang) {
     final isStarred = _starredCardIds.contains(card.id);
     return Container(
-      key: const ValueKey('front'),
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: AppTheme.surfaceColor,
-        borderRadius: BorderRadius.circular(32),
-        border: Border.all(
-          color: ThemeService().isDarkMode
-              ? Colors.white.withValues(alpha: 0.08)
-              : Colors.grey.shade200,
-          width: 1,
-        ),
-        boxShadow: AppTheme.cardShadow,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppTheme.divider),
       ),
       child: Column(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Header inside card
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          Wrap(
+            alignment: WrapAlignment.end,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               TextButton.icon(
-                onPressed: () {
-                  setState(() {
-                    _hintVisible = !_hintVisible;
-                  });
-                },
-                icon: const Icon(Icons.lightbulb_outline_rounded, color: Colors.orange, size: 16),
-                label: Text(
-                  'Get a hint',
-                  style: TextStyle(color: AppTheme.textSecondary, fontSize: 13, fontWeight: FontWeight.bold),
-                ),
-                style: TextButton.styleFrom(padding: EdgeInsets.zero, minimumSize: Size.zero),
+                onPressed: () => setState(() => _hintVisible = !_hintVisible),
+                icon: const Icon(Icons.lightbulb_outline),
+                label: Text(lang.getString('get_hint')),
               ),
-              Row(
-                children: [
-                  IconButton(
-                    icon: Icon(Icons.volume_up_rounded, color: AppTheme.textSecondary, size: 20),
-                    onPressed: () => _speak(card.targetWord, 'en-US'),
-                  ),
-                  IconButton(
-                    icon: Icon(
-                      isStarred ? Icons.star_rounded : Icons.star_outline_rounded,
-                      color: isStarred ? Colors.amber : AppTheme.textSecondary,
-                      size: 20,
-                    ),
-                    onPressed: () => _toggleStar(card.id),
-                  ),
-                ],
+              IconButton(
+                tooltip: lang.getString('listen'),
+                onPressed: () => _speak(card.targetWord, TargetLanguage.ttsLocale(targetLang)),
+                icon: const Icon(Icons.volume_up_outlined),
+              ),
+              IconButton(
+                tooltip: lang.getString('star_card'),
+                isSelected: isStarred,
+                onPressed: () => _toggleStar(card.id),
+                icon: const Icon(Icons.star_outline),
+                selectedIcon: const Icon(Icons.star),
               ),
             ],
           ),
-
-          // Central target word
-          Expanded(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Text(
-                  card.targetWord,
-                  style: TextStyle(
-                    fontSize: 34,
-                    fontWeight: FontWeight.w900,
-                    color: AppTheme.textPrimary,
-                    letterSpacing: -0.5,
-                  ),
-                  textAlign: TextAlign.center,
-                ),
-                if (_hintVisible) ...[
-                  const SizedBox(height: 16),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                    decoration: BoxDecoration(
-                      color: Colors.orange.withValues(alpha: 0.08),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: Colors.orange.withValues(alpha: 0.15)),
-                    ),
-                    child: Text(
-                      _getHintText(card),
-                      style: const TextStyle(color: Colors.orange, fontSize: 12, fontWeight: FontWeight.bold),
-                      textAlign: TextAlign.center,
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-
-          // Tap feedback
-          Text(
-            'Tap card to flip',
-            style: TextStyle(fontSize: 11, color: AppTheme.textSecondaryColor, fontWeight: FontWeight.w600),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildCardBack(Flashcard card) {
-    final translation = card.turkishTranslation.isNotEmpty ? card.turkishTranslation : 'No translation';
-    final isStarred = _starredCardIds.contains(card.id);
-
-    return Container(
-      key: const ValueKey('back'),
-      padding: const EdgeInsets.all(24),
-      decoration: BoxDecoration(
-        color: AppTheme.surfaceColor,
-        borderRadius: BorderRadius.circular(32),
-        border: Border.all(
-          color: ThemeService().isDarkMode
-              ? Colors.white.withValues(alpha: 0.08)
-              : Colors.grey.shade200,
-          width: 1,
-        ),
-        boxShadow: AppTheme.cardShadow,
-      ),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          // Header inside card
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              const Text(
-                'TRANSLATION',
-                style: TextStyle(
-                  fontSize: 10,
-                  fontWeight: FontWeight.w900,
-                  color: AppTheme.primaryColor,
-                  letterSpacing: 1.2,
-                ),
-              ),
-              Row(
-                children: [
-                  IconButton(
-                    icon: Icon(Icons.volume_up_rounded, color: AppTheme.textSecondaryColor, size: 20),
-                    onPressed: () => _speak(translation, 'tr-TR'),
-                  ),
-                  IconButton(
-                    icon: Icon(
-                      isStarred ? Icons.star_rounded : Icons.star_outline_rounded,
-                      color: isStarred ? Colors.amber : AppTheme.textSecondaryColor,
-                      size: 20,
-                    ),
-                    onPressed: () => _toggleStar(card.id),
-                  ),
-                ],
-              ),
-            ],
-          ),
-
-          // Central translation
-          Expanded(
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  const SizedBox(height: 12),
-                  Text(
-                    translation,
-                    style: TextStyle(
-                      fontSize: 28,
-                      fontWeight: FontWeight.w900,
-                      color: AppTheme.textPrimaryColor,
-                    ),
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: 16),
-                  if (card.exampleSentence != null && card.exampleSentence!.isNotEmpty)
-                    Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: AppTheme.backgroundColor,
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Example',
-                            style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: AppTheme.textSecondaryColor),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            '"${card.exampleSentence}"',
-                            style: TextStyle(fontSize: 12, fontStyle: FontStyle.italic, color: AppTheme.textPrimaryColor),
-                          ),
-                        ],
-                      ),
-                    ),
-                  if (card.note != null && card.note!.isNotEmpty) ...[
-                    const SizedBox(height: 8),
-                    Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: AppTheme.backgroundColor,
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Note',
-                            style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: AppTheme.textSecondaryColor),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            card.note!,
-                            style: TextStyle(fontSize: 12, color: AppTheme.textPrimaryColor),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ],
+          const SizedBox(height: 16),
+          Semantics(header: true, child: Text(
+            card.targetWord, style: AppTheme.editorial(34), textAlign: TextAlign.center,
+            textDirection: lessonTextDirection(card.targetWord),
+          )),
+          if (_hintVisible)
+            Padding(padding: const EdgeInsets.all(10), child: Text(
+              _getHintText(card), textAlign: TextAlign.center, style: TextStyle(color: AppTheme.warning),
+            )),
+          if (_isFlipped) ...[
+            const SizedBox(height: 14),
+            const Divider(),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Semantics(liveRegion: true, child: Text(card.turkishTranslation,
+                style: AppTheme.editorial(24), textDirection: lessonTextDirection(card.turkishTranslation))),
+              trailing: IconButton(
+                tooltip: lang.getString('listen_translation'),
+                onPressed: () => _speak(card.turkishTranslation, 'tr-TR'),
+                icon: const Icon(Icons.volume_up_outlined),
               ),
             ),
-          ),
-
-          // Tap feedback
-          Text(
-            'Tap card to flip',
-            style: TextStyle(fontSize: 11, color: AppTheme.textSecondaryColor, fontWeight: FontWeight.w600),
-          ),
+            if (card.exampleSentence?.isNotEmpty ?? false) Text(card.exampleSentence!),
+            if (card.note?.isNotEmpty ?? false) Text(card.note!, style: TextStyle(color: AppTheme.textSecondary)),
+          ],
+          const SizedBox(height: 16),
+          if (_isFlipped)
+            OutlinedButton(onPressed: _reviewing ? null : _toggleCard,
+              child: Text(lang.getString('hide_translation')))
+          else
+            FilledButton(onPressed: _toggleCard,
+              child: Text(lang.getString('reveal_translation'))),
         ],
       ),
     );
@@ -461,8 +290,8 @@ class _FlashcardReviewScreenState extends State<FlashcardReviewScreen> with Sing
                     Container(
                       width: 80,
                       height: 80,
-                      decoration: BoxDecoration(
-                        gradient: AppTheme.premiumGradient,
+                      decoration: const BoxDecoration(
+                        color: AppTheme.primaryColor,
                         shape: BoxShape.circle,
                       ),
                       child: const Icon(
@@ -604,122 +433,51 @@ class _FlashcardReviewScreenState extends State<FlashcardReviewScreen> with Sing
             iconTheme: IconThemeData(color: AppTheme.textPrimary),
           ),
           body: SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  // Study Card Container
-                  Expanded(
-                    child: Center(
-                      child: GestureDetector(
-                        onTap: _toggleCard,
-                        child: AspectRatio(
-                          aspectRatio: 0.85,
-                          child: AnimatedBuilder(
-                            animation: _animation,
-                            builder: (context, child) {
-                              final angle = _animation.value * math.pi;
-                              final isBack = angle >= math.pi / 2;
-
-                              final transform = Matrix4.identity()
-                                ..setEntry(3, 2, 0.001) // perspective
-                                ..rotateY(angle);
-
-                              return Transform(
-                                transform: transform,
-                                alignment: Alignment.center,
-                                child: isBack
-                                    ? Transform(
-                                        transform: Matrix4.rotationY(math.pi),
-                                        alignment: Alignment.center,
-                                        child: _buildCardBack(card),
-                                      )
-                                    : _buildCardFront(card, targetLang.currentLanguage),
-                              );
-                            },
-                          ),
+            top: false,
+            child: Align(
+              alignment: Alignment.topCenter,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 600),
+                child: ListView(
+                  padding: const EdgeInsets.all(16),
+                  children: [
+                    LinearProgressIndicator(value: progressVal),
+                    const SizedBox(height: 13),
+                    _studyCard(card, targetLang.currentLanguage, lang),
+                    if (_isFlipped) _buildRatingPanel(lang),
+                    if (_reviewFailed)
+                      Semantics(liveRegion: true, child: Text(lang.getString('review_failed'),
+                        style: TextStyle(color: AppTheme.error))),
+                    if (_reviewing) const LinearProgressIndicator(),
+                    Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        IconButton(
+                          tooltip: lang.getString('shuffle_deck'),
+                          icon: Icon(_isShuffled ? Icons.shuffle_on : Icons.shuffle),
+                          onPressed: _reviewing ? null : _toggleShuffle,
                         ),
-                      ),
+                        IconButton(
+                          tooltip: lang.getString(_isPlaying ? 'pause_slideshow' : 'play_slideshow'),
+                          icon: Icon(_isPlaying ? Icons.pause : Icons.play_arrow),
+                          onPressed: _reviewing ? null : _isPlaying ? _stopSlideshow : _startSlideshow,
+                        ),
+                        IconButton(
+                          tooltip: lang.getString('previous_card'),
+                          icon: const Icon(Icons.arrow_back),
+                          onPressed: _reviewing || _currentIndex == 0 ? null : _goPrevCard,
+                        ),
+                        Text('${_currentIndex + 1} / ${_dueCards.length}'),
+                        IconButton(
+                          tooltip: lang.getString('next_card'),
+                          icon: const Icon(Icons.arrow_forward),
+                          onPressed: _reviewing || _currentIndex + 1 >= _dueCards.length ? null : _goNextCard,
+                        ),
+                      ],
                     ),
-                  ),
-                  const SizedBox(height: 16),
-
-                  // Rating Panel - Visible only when flipped
-                  AnimatedSize(
-                    duration: const Duration(milliseconds: 250),
-                    child: Container(
-                      child: _isFlipped ? _buildRatingPanel(lang) : const SizedBox.shrink(),
-                    ),
-                  ),
-
-                  // Controls Bar (Play, Shuffle, Prev, Next, Star)
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Row(
-                        children: [
-                          IconButton(
-                            icon: Icon(
-                              _isShuffled ? Icons.shuffle_on_rounded : Icons.shuffle_rounded,
-                              color: _isShuffled ? AppTheme.primaryColor : AppTheme.textSecondary,
-                            ),
-                            onPressed: _toggleShuffle,
-                          ),
-                          IconButton(
-                            icon: Icon(
-                              _isPlaying ? Icons.pause_circle_filled_rounded : Icons.play_circle_fill_rounded,
-                              color: _isPlaying ? AppTheme.primaryColor : AppTheme.textSecondary,
-                            ),
-                            onPressed: () {
-                              if (_isPlaying) {
-                                _stopSlideshow();
-                              } else {
-                                _startSlideshow();
-                              }
-                            },
-                          ),
-                        ],
-                      ),
-                      
-                      // Centered Navigation Controls
-                      Row(
-                        children: [
-                          IconButton(
-                            icon: const Icon(Icons.arrow_back_rounded),
-                            onPressed: _currentIndex > 0 ? _goPrevCard : null,
-                          ),
-                          const SizedBox(width: 8),
-                          Text(
-                            '${_currentIndex + 1} / ${_dueCards.length}',
-                            style: TextStyle(fontWeight: FontWeight.bold, color: AppTheme.textPrimary),
-                          ),
-                          const SizedBox(width: 8),
-                          IconButton(
-                            icon: const Icon(Icons.arrow_forward_rounded),
-                            onPressed: _currentIndex + 1 < _dueCards.length ? _goNextCard : null,
-                          ),
-                        ],
-                      ),
-
-                      // Empty slot to keep balance
-                      const SizedBox(width: 48),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-
-                  // Linear Progress Bar
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(10),
-                    child: LinearProgressIndicator(
-                      value: progressVal,
-                      minHeight: 6,
-                      backgroundColor: ThemeService().isDarkMode ? Colors.white12 : Colors.grey.shade200,
-                      valueColor: const AlwaysStoppedAnimation<Color>(AppTheme.primaryColor),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
@@ -729,73 +487,22 @@ class _FlashcardReviewScreenState extends State<FlashcardReviewScreen> with Sing
   }
 
   Widget _buildRatingPanel(LanguageService lang) {
-    final labels = ["Forgot", "Hard", "Okay", "Easy", "Very Easy", "Perfect"];
-    final colors = [
-      AppTheme.errorColor,
-      Colors.orange,
-      Colors.amber,
-      AppTheme.accentColor,
-      Colors.cyan,
-      AppTheme.primaryColor,
-    ];
-
-    return Container(
-      margin: const EdgeInsets.only(bottom: 16),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: AppTheme.surfaceColor,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: ThemeService().isDarkMode
-              ? Colors.white.withValues(alpha: 0.08)
-              : Colors.grey.shade100,
-          width: 1,
-        ),
-        boxShadow: AppTheme.cardShadow,
-      ),
+    return Padding(
+      padding: const EdgeInsets.only(top: 14),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            'How well did you know this word?',
-            style: TextStyle(fontSize: 12, color: AppTheme.textSecondaryColor, fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 10),
-          GridView.count(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            crossAxisCount: 3,
-            crossAxisSpacing: 8,
-            mainAxisSpacing: 8,
-            childAspectRatio: 1.6,
-            children: List.generate(6, (index) {
-              final color = colors[index];
-              final label = labels[index];
-              return InkWell(
-                onTap: () => _handleScore(index),
-                borderRadius: BorderRadius.circular(12),
-                child: Container(
-                  decoration: BoxDecoration(
-                    color: color.withValues(alpha: 0.08),
-                    border: Border.all(color: color.withValues(alpha: 0.15), width: 1.2),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Text(
-                        '$index',
-                        style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: color),
-                      ),
-                      Text(
-                        label,
-                        style: TextStyle(fontSize: 8, fontWeight: FontWeight.w800, color: color),
-                        textAlign: TextAlign.center,
-                      ),
-                    ],
-                  ),
+          Text(lang.getString('review_rating'), style: AppTheme.editorial(19)),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 7, runSpacing: 7,
+            children: [
+              for (var i = 0; i < 6; i++)
+                OutlinedButton(
+                  onPressed: _reviewing ? null : () => _handleScore(i),
+                  child: Text('$i ${lang.getString('review_rating_$i')}'),
                 ),
-              );
-            }),
+            ],
           ),
         ],
       ),

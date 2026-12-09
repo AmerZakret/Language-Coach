@@ -60,6 +60,7 @@ export function PronunciationPracticePage() {
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<PronunciationAssessmentResult | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [assessmentDisabled, setAssessmentDisabled] = useState(false);
 
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -183,7 +184,7 @@ export function PronunciationPracticePage() {
   };
 
   const handleSubmitAssessment = async () => {
-    if (isOffline || !audioBlob || !targetText.trim()) return;
+    if (isOffline || !audioBlob || !targetText.trim() || assessmentDisabled || loading) return;
 
     setLoading(true);
     setError(null);
@@ -202,18 +203,19 @@ export function PronunciationPracticePage() {
       });
 
       setResult(assessment);
-    } catch (e: any) {
-      console.error(e);
-      setError(e.response?.data?.message || t('failed_pronunciation'));
+    } catch (error) {
+      const code = (error as { response?: { data?: { code?: unknown } } })?.response?.data?.code;
+      if (code === "FEATURE_DISABLED") setAssessmentDisabled(true);
+      else setError(t("failed_pronunciation"));
     } finally {
       setLoading(false);
     }
   };
 
   const getResultColor = (score: number) => {
-    if (score >= 90) return "#22C55E"; // Green
-    if (score >= 70) return "#F59E0B"; // Orange
-    return "#EF4444"; // Red
+    if (score >= 90) return "var(--l-success)";
+    if (score >= 70) return "var(--l-warning)";
+    return "var(--l-error)";
   };
 
   if (isOffline) {
@@ -230,8 +232,9 @@ export function PronunciationPracticePage() {
   return (
     <div className="p-6 max-w-5xl mx-auto space-y-6 animate-fade-in" style={{ background: "var(--l-bg)", minHeight: "100vh" }}>
       <div>
-        <h1 style={{ color: "var(--l-text)", fontWeight: 800, fontSize: "26px", letterSpacing: "-0.02em" }}>{t('pronunciation_practice')}</h1>
+        <h1 style={{ color: "var(--l-text)", fontWeight: 600, fontSize: "clamp(1.9rem, 4vw, 2.65rem)" }}>{t('pronunciation_practice')}</h1>
         <p style={{ fontSize: "14px", color: "var(--l-muted)", marginTop: "4px" }}>{t('pronunciation_subtitle')}</p>
+        {assessmentDisabled && <p role="status" className="lugani-offline mt-3">{t("pronunciation_feedback_disabled")}</p>}
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-start">
@@ -247,7 +250,7 @@ export function PronunciationPracticePage() {
                 className="flex-1 py-2 px-4 rounded-lg text-sm font-bold capitalize transition-all"
                 style={{
                   background: sourceType === type ? "var(--l-surface)" : "transparent",
-                  color: sourceType === type ? "#6366F1" : "var(--l-muted)",
+                  color: sourceType === type ? "var(--l-action)" : "var(--l-muted)",
                   boxShadow: sourceType === type ? "0 4px 12px rgba(99, 102, 241, 0.08)" : "none",
                   cursor: "pointer"
                 }}
@@ -297,8 +300,8 @@ export function PronunciationPracticePage() {
                         }}
                         className="p-3.5 rounded-xl text-left transition-all border flex flex-col hover:bg-[var(--l-card-hover)] cursor-pointer"
                         style={{
-                          background: targetText === card.targetWord ? "rgba(99,102,241,0.06)" : "transparent",
-                          borderColor: targetText === card.targetWord ? "#6366F1" : "var(--l-border)",
+                          background: targetText === card.targetWord ? "rgba(53,104,89,0.06)" : "transparent",
+                          borderColor: targetText === card.targetWord ? "var(--l-action)" : "var(--l-border)",
                           color: "var(--l-text)",
                         }}
                       >
@@ -316,24 +319,24 @@ export function PronunciationPracticePage() {
           {targetText.trim() && (
             <div className="p-8 rounded-2xl space-y-6 text-center animate-fade-in" style={{ background: "var(--l-surface)", border: "1px solid var(--l-border)", boxShadow: "0 10px 30px rgba(0,0,0,0.02)" }}>
               <div className="space-y-2.5">
-                <span className="text-[11px] font-bold uppercase tracking-widest text-indigo-500">{t('practice_phrase')}</span>
                 <h2
                   dir={targetLanguage === 'Arabic' ? 'rtl' : 'ltr'}
                   style={{ fontSize: "32px", fontWeight: 900, color: "var(--l-text)", lineHeight: 1.2, letterSpacing: "-0.015em", textAlign: targetLanguage === 'Arabic' ? 'right' : 'center' }}
                 >
                   "{targetText}"
                 </h2>
+                <p className="lugani-muted">{t("practice_phrase")}</p>
                 {nativeTranslation && (
                   <p style={{ fontSize: "15px", color: "var(--l-muted)", fontWeight: 500 }}>({nativeTranslation})</p>
                 )}
               </div>
 
               {/* Action Buttons: Listen & Record */}
-              <div className="flex items-center justify-center gap-4">
+              <div className="flex flex-wrap items-center justify-center gap-3">
                 <button
                   onClick={handleListen}
                   className="btn-secondary py-3 px-6 text-xs font-bold"
-                  style={{ border: "1px solid rgba(99, 102, 241, 0.4)", color: "#6366F1" }}
+                  style={{ border: "1px solid rgba(99, 102, 241, 0.4)", color: "var(--l-action)" }}
                 >
                   <Volume2 size={16} />
                   {t('listen')}
@@ -361,24 +364,24 @@ export function PronunciationPracticePage() {
 
               {/* Error messages */}
               {micPermissionError && (
-                <div className="flex items-center gap-2 p-4 rounded-xl text-red-600 bg-red-500/10 text-xs max-w-md mx-auto border border-red-500/20">
+                <div role="alert" className="lugani-form-error flex items-center gap-2 p-4 rounded-xl text-sm">
                   <AlertCircle size={16} className="shrink-0" />
                   <span className="text-left font-semibold">{micPermissionError}</span>
                 </div>
               )}
 
-              {/* Status Label & Submit Section (No Audio Player Preview!) */}
               {audioUrl && !isRecording && (
                 <div className="pt-5 border-t space-y-4 animate-fade-in" style={{ borderColor: "var(--l-border-subtle)" }}>
-                  {/* Simple Status instead of player */}
-                  <div className="flex items-center justify-center gap-2 text-xs font-bold text-emerald-500 bg-emerald-500/8 px-4 py-2.5 rounded-xl border border-emerald-500/15 max-w-xs mx-auto">
-                    <CheckCircle2 size={14} className="animate-pulse" />
-                    <span>Recording ready for assessment</span>
+                  <div role="status" className="flex items-center justify-center gap-2 text-sm font-semibold"
+                    style={{ color: "var(--l-success)" }}>
+                    <CheckCircle2 size={16} aria-hidden="true" />
+                    <span>{t("recording_ready")}</span>
                   </div>
+                  <audio className="w-full" controls preload="metadata" src={audioUrl} aria-label={t("your_recording")} />
 
                   <button
                     onClick={handleSubmitAssessment}
-                    disabled={loading}
+                    disabled={loading || assessmentDisabled}
                     className="w-full btn-primary py-3.5 text-xs font-bold shadow-xl shadow-indigo-600/15"
                   >
                     {loading ? (
@@ -464,7 +467,7 @@ export function PronunciationPracticePage() {
               </div>
 
               {/* Gemini Feedback */}
-              <div className="p-4 rounded-xl border space-y-2" style={{ background: "rgba(99,102,241,0.03)", borderColor: "rgba(99,102,241,0.15)" }}>
+              <div className="p-4 rounded-xl border space-y-2" style={{ background: "rgba(53,104,89,0.03)", borderColor: "rgba(53,104,89,0.15)" }}>
                 <div className="flex items-center gap-1.5 text-indigo-600">
                   <Sparkles size={13} />
                   <span className="text-[10px] font-bold uppercase tracking-wider">{t('ai_coaching_feedback')}</span>

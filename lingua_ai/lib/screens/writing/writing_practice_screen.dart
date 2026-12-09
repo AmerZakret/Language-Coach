@@ -122,6 +122,7 @@ class _WritingPracticeScreenState extends State<WritingPracticeScreen> {
   }
 
   Future<void> _checkWriting() async {
+    if (_feedbackDisabled || _isLoading) return;
     final lang = LanguageService();
     if (_currentTopic == null) {
       _showError(lang.getString('select_topic_error'));
@@ -160,7 +161,12 @@ class _WritingPracticeScreenState extends State<WritingPracticeScreen> {
     } catch (e) {
       if (mounted && canHandleApiError(session, e) && targetLanguage == TargetLanguageService().currentLanguage) {
         setState(() => _isLoading = false);
-        _showError(e.toString().replaceAll('Exception: ', ''));
+        if (e is ApiException && e.code == 'FEATURE_DISABLED') {
+          setState(() => _feedbackDisabled = true);
+          _showError(lang.getString('writing_feedback_disabled'));
+        } else {
+          _showError(e.toString().replaceAll('Exception: ', ''));
+        }
       }
     } finally {
       if (mounted) setState(() => _isLoading = false);
@@ -172,6 +178,8 @@ class _WritingPracticeScreenState extends State<WritingPracticeScreen> {
     _writingController.dispose();
     super.dispose();
   }
+
+  bool _feedbackDisabled = false;
 
   Widget _buildOfflineScreen(LanguageService lang) {
     return Center(
@@ -245,8 +253,8 @@ class _WritingPracticeScreenState extends State<WritingPracticeScreen> {
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Text(
-                    '${lang.getString('practicing')}: ${targetLang.getLanguageFlag(targetLang.currentLanguage)} ${targetLang.getLanguageName(targetLang.currentLanguage)}',
-                    style: const TextStyle(fontSize: 11, color: AppTheme.primaryColor, fontWeight: FontWeight.w800),
+                    '${lang.getString('practicing')}: ${targetLang.getLanguageName(targetLang.currentLanguage)}',
+                    style: TextStyle(fontSize: 11, color: AppTheme.action, fontWeight: FontWeight.w800),
                   ),
                 ),
               ],
@@ -269,7 +277,7 @@ class _WritingPracticeScreenState extends State<WritingPracticeScreen> {
                   const SizedBox(height: 24),
 
                   ElevatedButton(
-                    onPressed: _isLoading ? null : _checkWriting,
+                    onPressed: _isLoading || _feedbackDisabled ? null : _checkWriting,
                     child: _isLoading 
                       ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
                       : Text(lang.getString('check_writing').toUpperCase()),
@@ -292,7 +300,7 @@ class _WritingPracticeScreenState extends State<WritingPracticeScreen> {
               ),
             ),
           ),
-          bottomNavigationBar: const BottomNavBar(currentIndex: 1),
+          bottomNavigationBar: const BottomNavBar(currentIndex: 2),
         );
       },
     );
@@ -343,7 +351,7 @@ class _WritingPracticeScreenState extends State<WritingPracticeScreen> {
               ),
             ),
           ] else ...[
-            const Icon(Icons.lightbulb_outline_rounded, size: 40, color: AppTheme.primaryColor),
+            Icon(Icons.lightbulb_outline_rounded, size: 40, color: AppTheme.action),
             const SizedBox(height: 16),
             Text(
               lang.getString('suggest_topic'),
@@ -478,7 +486,7 @@ class _WritingPracticeScreenState extends State<WritingPracticeScreen> {
         children: [
           Text(
             lang.getString('feedback').toUpperCase(),
-            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w900, color: AppTheme.primaryColor, letterSpacing: 1.1),
+            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w900, color: AppTheme.action, letterSpacing: 1.1),
           ),
           const SizedBox(height: 12),
           Text(

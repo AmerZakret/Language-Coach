@@ -51,6 +51,7 @@ export function WritingPracticePage() {
   const [feedback, setFeedback] = useState<Feedback | null>(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [feedbackDisabled, setFeedbackDisabled] = useState(false);
 
   const targetCode = targetLanguageCode(targetLanguage);
   const topicsMap = writingTopics[language] || writingTopics['en'];
@@ -85,7 +86,7 @@ export function WritingPracticePage() {
   const charCount = text.length;
 
   const handleSubmit = async () => {
-    if (!topic.trim() || !text.trim() || text.length < 20 || loading) return;
+    if (!topic.trim() || !text.trim() || text.length < 20 || loading || feedbackDisabled) return;
 
     const session = getOfflineQueueSession();
     setLoading(true);
@@ -114,7 +115,12 @@ export function WritingPracticePage() {
       setFeedback(finalResult);
     } catch (e) {
       if (!isSessionCurrent(session)) return;
-      const failure = e as { response?: { status?: number; data?: { message?: unknown } }; message?: string };
+      const failure = e as { response?: { status?: number; data?: { message?: unknown; code?: unknown } }; message?: string };
+      if (failure.response?.data?.code === "FEATURE_DISABLED") {
+        setFeedbackDisabled(true);
+        setError(t("writing_feedback_disabled"));
+        return;
+      }
       const status = failure.response?.status;
       const message = failure.response?.data?.message;
       setError(status === 401 ? 'Your session has expired. Please sign in again.'
@@ -130,17 +136,18 @@ export function WritingPracticePage() {
   return (
     <div className="p-6 max-w-3xl mx-auto space-y-6 animate-fade-in" style={{ background: "var(--l-bg)", minHeight: "100vh" }}>
       <div>
-        <h1 style={{ color: "var(--l-text)", fontWeight: 800, fontSize: "26px", letterSpacing: "-0.02em" }}>{t('writing_practice')}</h1>
+        <h1 style={{ color: "var(--l-text)", fontWeight: 600, fontSize: "clamp(1.9rem, 4vw, 2.65rem)" }}>{t('writing_practice')}</h1>
         <p style={{ fontSize: "14px", color: "var(--l-muted)", marginTop: "4px" }}>{t('writing_subtitle').replace('{lang}', t('lang_' + targetLanguage.toLowerCase()))}</p>
       </div>
 
-      {error && <p role="alert" className="text-red-500">{error}</p>}
+      {error && <p role="alert" className="lugani-form-error rounded-lg p-3">{error}</p>}
       {/* Topic selector */}
       <div>
-        <label style={{ fontSize: "12px", fontWeight: 700, color: "var(--l-muted)", textTransform: "uppercase", letterSpacing: "0.05em", display: "block", marginBottom: "8px" }}>{t('topic')}</label>
-        <div className="flex gap-2">
-          <div className="relative flex-1">
+        <label htmlFor="writing-topic" className="block mb-2 font-semibold">{t('topic')}</label>
+        <div className="flex flex-wrap gap-2">
+          <div className="relative flex-1 min-w-36">
             <input
+              id="writing-topic"
               type="text"
               value={topic}
               onChange={(e) => setTopic(e.target.value)}
@@ -152,7 +159,7 @@ export function WritingPracticePage() {
             onClick={handleSuggestTopic}
             className="btn-secondary flex items-center gap-2 font-bold shrink-0"
           >
-            <Sparkles size={14} color="#6366F1" />
+            <Sparkles size={14} aria-hidden="true" />
             {t('suggest_topic')}
           </button>
         </div>
@@ -161,13 +168,14 @@ export function WritingPracticePage() {
       {/* Writing area */}
       <div>
         <div className="flex items-center justify-between mb-2">
-          <label style={{ fontSize: "12px", fontWeight: 700, color: "var(--l-muted)", textTransform: "uppercase", letterSpacing: "0.05em" }}>{t('your_writing')}</label>
+          <label htmlFor="writing-draft" className="font-semibold">{t('your_writing')}</label>
           <div className="flex items-center gap-3">
-            <span style={{ fontSize: "11px", color: wordCount >= 50 ? "#10B981" : "var(--l-muted)" }}>{wordCount} {t('words')}</span>
+            <span style={{ fontSize: "11px", color: wordCount >= 50 ? "var(--l-success)" : "var(--l-muted)" }}>{wordCount} {t('words')}</span>
             <span style={{ fontSize: "11px", color: "var(--l-subtle)" }}>{charCount} {t('chars')}</span>
           </div>
         </div>
         <textarea
+          id="writing-draft"
           value={text}
           onChange={(e) => setText(e.target.value)}
           placeholder={topic.trim() 
@@ -179,7 +187,7 @@ export function WritingPracticePage() {
         />
         <button
           onClick={handleSubmit}
-          disabled={!topic.trim() || !text.trim() || text.length < 20 || loading}
+          disabled={!topic.trim() || !text.trim() || text.length < 20 || loading || feedbackDisabled}
           className="btn-primary mt-3"
         >
           {loading ? (<><div className="w-4 h-4 rounded-full border-2 border-white/30 border-t-white animate-spin" />{t('analyzing')}</>) : (<><Sparkles size={15} />{t('check_writing')}</>)}
@@ -189,27 +197,27 @@ export function WritingPracticePage() {
       {/* Feedback */}
       {feedback && (
         <div className="space-y-4 animate-fade-in">
-          <div className="p-5 rounded-2xl" style={{ background: "linear-gradient(135deg, rgba(99,102,241,0.1), rgba(139,92,246,0.08))", border: "1px solid rgba(99,102,241,0.2)" }}>
+          <div className="p-5 rounded-2xl" style={{ background: "linear-gradient(135deg, rgba(53,104,89,0.1), rgba(53,104,89,0.08))", border: "1px solid rgba(53,104,89,0.2)" }}>
             <div className="flex items-center justify-between mb-4">
               <div>
                 <div style={{ fontSize: "14px", fontWeight: 700, color: "var(--l-text)" }}>{t('ai_feedback_label')}</div>
                 <div style={{ fontSize: "12px", color: "var(--l-muted)" }}>{t('overall_assessment')}</div>
               </div>
               <div className="text-right">
-                <div style={{ fontSize: "38px", fontWeight: 900, color: "#6366F1", lineHeight: 1 }}>{feedback.score}</div>
+                <div style={{ fontSize: "38px", fontWeight: 900, color: "var(--l-action)", lineHeight: 1 }}>{feedback.score}</div>
                 <div style={{ fontSize: "11px", color: "var(--l-muted)" }}>/ 100</div>
               </div>
             </div>
             <p style={{ color: "var(--l-text2)", marginBottom: 16 }}>{feedback.assessment}</p>
             <div className="flex items-center justify-center gap-8">
-              <ScoreRing value={feedback.grammar} color="#6366F1" label={t('grammar')} />
+              <ScoreRing value={feedback.grammar} color="var(--l-action)" label={t('grammar')} />
               <ScoreRing value={feedback.vocabulary} color="#10B981" label={t('vocabulary')} />
               <ScoreRing value={feedback.clarity} color="#F59E0B" label={t('clarity')} />
             </div>
           </div>
 
           <div className="p-5 rounded-2xl" style={{ background: "var(--l-surface)", border: "1px solid rgba(16,185,129,0.2)" }}>
-            <div className="flex items-center gap-2 mb-3"><CheckCircle2 size={15} color="#10B981" /><span style={{ fontSize: "13px", fontWeight: 700, color: "#10B981" }}>{t('corrected_version')}</span></div>
+            <div className="flex items-center gap-2 mb-3"><CheckCircle2 size={15} color="#10B981" /><span style={{ fontSize: "13px", fontWeight: 700, color: "var(--l-success)" }}>{t('corrected_version')}</span></div>
             <p style={{ fontSize: "14px", color: "var(--l-text2)", lineHeight: 1.8, fontStyle: "italic" }}>"{feedback.corrected}"</p>
           </div>
 
@@ -222,7 +230,7 @@ export function WritingPracticePage() {
                     <div className="flex items-start gap-2 mb-2 flex-wrap">
                       <span className="px-2 py-0.5 rounded-md" style={{ background: "rgba(239,68,68,0.12)", fontSize: "11px", color: "#F87171", fontWeight: 600, textDecoration: "line-through" }}>{m.original}</span>
                       <span style={{ color: "var(--l-subtle)", fontSize: "12px" }}>→</span>
-                      <span className="px-2 py-0.5 rounded-md" style={{ background: "rgba(16,185,129,0.12)", fontSize: "11px", color: "#10B981", fontWeight: 600 }}>{m.correction}</span>
+                      <span className="px-2 py-0.5 rounded-md" style={{ background: "rgba(16,185,129,0.12)", fontSize: "11px", color: "var(--l-success)", fontWeight: 600 }}>{m.correction}</span>
                     </div>
                     <p style={{ fontSize: "12px", color: "var(--l-muted)" }}>{m.explanation}</p>
                   </div>

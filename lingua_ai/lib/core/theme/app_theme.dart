@@ -1,174 +1,193 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:lingua_ai/services/theme_service.dart';
 
 class AppTheme {
-  static bool get _isDark => ThemeService().isDarkMode;
+  static const cream = Color(0xFFFFFBE6);
+  static const ink = Color(0xFF23312C);
+  static const forest = Color(0xFF16241E);
+  static const ivory = Color(0xFFF5F2E6);
+  static const mint = Color(0xFFB9E4C9);
+  static const orange = Color(0xFFFF9800);
+  static const primaryColor = Color(0xFF356859);
+  static const secondaryColor = primaryColor;
+  static const accentColor = primaryColor;
+  static const errorColor = Color(0xFF8F3029);
+  static const sans = 'Source Sans 3';
+  static const serif = 'Source Serif 4';
+  static const scriptFallbacks = ['Noto Sans Arabic'];
 
-  // Palette colors
-  static const Color primaryColor = Color(0xFF6366F1); // Indigo
-  static const Color secondaryColor = Color(0xFF8B5CF6); // Violet
-  static const Color accentColor = Color(0xFF10B981); // Emerald
-  static const Color errorColor = Color(0xFFEF4444); // Red
-
-  // Dynamic colors
-  static Color get surfaceColor => _isDark ? const Color(0xFF11172A) : Colors.white;
-  static Color get backgroundColor => _isDark ? const Color(0xFF0B1020) : const Color(0xFFF8FAFC);
-  static Color get primaryLight => _isDark ? const Color(0xFF1D2540) : const Color(0xFFEEF2FF);
-  static Color get textPrimary => _isDark ? const Color(0xFFF8FAFC) : const Color(0xFF0F172A);
-  static Color get textSecondary => _isDark ? const Color(0xFFCBD5E1) : const Color(0xFF64748B);
-  
-  // Aliases for backward compatibility
+  static bool get _dark => ThemeService().isDarkMode;
+  static Color get surfaceColor =>
+      _dark ? const Color(0xFF20342C) : Colors.white;
+  static Color get backgroundColor => _dark ? forest : const Color(0xFFF7F7F0);
+  static Color get primaryLight =>
+      _dark ? const Color(0xFF395646) : const Color(0xFFE2EFE5);
+  static Color get textPrimary => _dark ? ivory : ink;
+  static Color get textSecondary =>
+      _dark ? const Color(0xFFBECAC0) : const Color(0xFF4E6258);
+  static Color get border =>
+      _dark ? const Color(0xFF50695B) : const Color(0xFF86988E);
+  static Color get divider =>
+      _dark ? const Color(0xFF334A3D) : const Color(0xFFCBD5C8);
+  static Color get action => _dark ? mint : primaryColor;
+  static Color get success => _dark ? mint : const Color(0xFF285740);
+  static Color get successSurface =>
+      _dark ? const Color(0xFF29483A) : const Color(0xFFE5F2E7);
+  static Color get warning =>
+      _dark ? const Color(0xFFFFD08A) : const Color(0xFF704500);
+  static Color get warningSurface =>
+      _dark ? const Color(0xFF453419) : const Color(0xFFFFF1D4);
+  static Color get error => _dark ? const Color(0xFFFFBEB4) : errorColor;
+  static Color get errorSurface =>
+      _dark ? const Color(0xFF502E2A) : const Color(0xFFFAEAE6);
   static Color get textPrimaryColor => textPrimary;
   static Color get textSecondaryColor => textSecondary;
-  static const double cardRadius = 24.0;
-  static const double buttonRadius = 16.0;
-  static const double standardPadding = 24.0;
+  static const cardRadius = 14.0;
+  static const buttonRadius = 11.0;
+  static const standardPadding = 24.0;
 
-  // Gradients
-  static LinearGradient get premiumGradient => _isDark
-      ? const LinearGradient(
-          colors: [Color(0xFF6366F1), Color(0xFF8B5CF6)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        )
-      : const LinearGradient(
-          colors: [Color(0xFF4F46E5), Color(0xFF9333EA)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
+  static const premiumGradient = LinearGradient(
+    colors: [primaryColor, primaryColor],
+  );
+  static const primaryGradient = premiumGradient;
+  static LinearGradient get backgroundGradient =>
+      LinearGradient(colors: [backgroundColor, backgroundColor]);
+  static const List<BoxShadow> glassShadow = [];
+  static const softShadow = glassShadow;
+  static const cardShadow = glassShadow;
+
+  static TextStyle editorial(double size) => TextStyle(
+    fontFamily: serif,
+    fontFamilyFallback: scriptFallbacks,
+    fontWeight: FontWeight.w600,
+    fontSize: size,
+    height: 1.13,
+    color: textPrimary,
+  );
+
+  static ThemeData get lightTheme => _theme(false);
+  static ThemeData get darkTheme => _theme(true);
+
+  static ThemeData _theme(bool dark) {
+    final surface = dark ? const Color(0xFF20342C) : Colors.white;
+    final text = dark ? ivory : ink;
+    final primary = dark ? mint : primaryColor;
+    final onPrimary = dark ? forest : Colors.white;
+    final outline = dark ? const Color(0xFF50695B) : const Color(0xFF86988E);
+    final selection = dark ? const Color(0xFF395646) : const Color(0xFFE2EFE5);
+    final shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(buttonRadius),
+    );
+    final scheme =
+        ColorScheme.fromSeed(
+          seedColor: primaryColor,
+          brightness: dark ? Brightness.dark : Brightness.light,
+        ).copyWith(
+          primary: primary,
+          onPrimary: onPrimary,
+          secondary: primary,
+          surface: surface,
+          onSurface: text,
+          outline: outline,
+          primaryContainer: selection,
+          onPrimaryContainer: text,
+          secondaryContainer: selection,
+          onSecondaryContainer: text,
+          error: dark ? const Color(0xFFFFBEB4) : errorColor,
         );
-
-  static LinearGradient get primaryGradient => premiumGradient;
-  static LinearGradient get backgroundGradient => _isDark
-      ? const LinearGradient(
-          colors: [Color(0xFF0B1020), Color(0xFF11172A)],
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-        )
-      : const LinearGradient(
-          colors: [Color(0xFFF8FAFC), Color(0xFFEEF2FF)],
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-        );
-
-  static LinearGradient get glassGradient => _isDark
-      ? LinearGradient(
-          colors: [const Color(0xFF171E33).withValues(alpha: 0.8), const Color(0xFF11172A).withValues(alpha: 0.4)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        )
-      : const LinearGradient(
-          colors: [Colors.white70, Colors.white10],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        );
-
-  // Shadows
-  static List<BoxShadow> get glassShadow => _isDark
-      ? [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.25),
-            blurRadius: 20,
-            offset: const Offset(0, 10),
-          ),
-        ]
-      : [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.05),
-            blurRadius: 20,
-            offset: const Offset(0, 10),
-          ),
-        ];
-
-  static List<BoxShadow> get softShadow => glassShadow;
-  static List<BoxShadow> get cardShadow => _isDark
-      ? [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.2),
-            blurRadius: 16,
-            offset: const Offset(0, 4),
-          ),
-        ]
-      : [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.04),
-            blurRadius: 16,
-            offset: const Offset(0, 4),
-          ),
-        ];
-
-  static ThemeData get lightTheme {
-    return ThemeData(
+    final base = ThemeData(
       useMaterial3: true,
-      brightness: Brightness.light,
-      colorScheme: ColorScheme.fromSeed(
-        seedColor: primaryColor,
-        primary: primaryColor,
-        secondary: secondaryColor,
-        surface: Colors.white,
-        error: errorColor,
+      colorScheme: scheme,
+      fontFamily: sans,
+      fontFamilyFallback: scriptFallbacks,
+      scaffoldBackgroundColor: dark ? forest : const Color(0xFFF7F7F0),
+    );
+    TextStyle title(TextStyle? style) => (style ?? const TextStyle()).copyWith(
+      fontFamily: serif,
+      fontWeight: FontWeight.w600,
+      color: text,
+    );
+    return base.copyWith(
+      textTheme: base.textTheme.copyWith(
+        displayLarge: title(base.textTheme.displayLarge),
+        headlineMedium: title(base.textTheme.headlineMedium),
+        headlineSmall: title(base.textTheme.headlineSmall),
+        titleLarge: title(base.textTheme.titleLarge),
       ),
-      scaffoldBackgroundColor: const Color(0xFFF8FAFC),
-      textTheme: GoogleFonts.outfitTextTheme().copyWith(
-        displayLarge: GoogleFonts.outfit(fontWeight: FontWeight.w900, color: const Color(0xFF0F172A)),
-        headlineMedium: GoogleFonts.outfit(fontWeight: FontWeight.w800, color: const Color(0xFF0F172A)),
-        titleLarge: GoogleFonts.outfit(fontWeight: FontWeight.w700, color: const Color(0xFF0F172A)),
-        bodyLarge: GoogleFonts.outfit(color: const Color(0xFF0F172A), fontSize: 16),
-        bodyMedium: GoogleFonts.outfit(color: const Color(0xFF64748B), fontSize: 14),
-      ),
-      appBarTheme: const AppBarTheme(
-        backgroundColor: Colors.transparent,
+      appBarTheme: AppBarTheme(
+        backgroundColor: surface,
+        foregroundColor: text,
+        centerTitle: false,
         elevation: 0,
-        centerTitle: true,
+        scrolledUnderElevation: 0,
       ),
-      elevatedButtonTheme: ElevatedButtonThemeData(
-        style: ElevatedButton.styleFrom(
-          backgroundColor: primaryColor,
-          foregroundColor: Colors.white,
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          elevation: 0,
+      dividerColor: dark ? const Color(0xFF334A3D) : const Color(0xFFCBD5C8),
+      focusColor: primary.withValues(alpha: .26),
+      textSelectionTheme: TextSelectionThemeData(
+        cursorColor: primary,
+        selectionColor: selection,
+        selectionHandleColor: primary,
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: surface,
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(buttonRadius),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(buttonRadius),
+          borderSide: BorderSide(color: outline),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(buttonRadius),
+          borderSide: BorderSide(color: primary, width: 2),
         ),
       ),
-    );
-  }
-
-  static ThemeData get darkTheme {
-    const darkSurface = Color(0xFF11172A);
-    const darkBg = Color(0xFF0B1020);
-    const darkTextPrimary = Color(0xFFF8FAFC);
-    const darkTextSecondary = Color(0xFFCBD5E1);
-
-    return ThemeData(
-      useMaterial3: true,
-      brightness: Brightness.dark,
-      colorScheme: const ColorScheme.dark(
-        primary: primaryColor,
-        secondary: secondaryColor,
-        surface: darkSurface,
-        error: errorColor,
-      ),
-      scaffoldBackgroundColor: darkBg,
-      textTheme: GoogleFonts.outfitTextTheme(ThemeData.dark().textTheme).copyWith(
-        displayLarge: GoogleFonts.outfit(fontWeight: FontWeight.w900, color: darkTextPrimary),
-        headlineMedium: GoogleFonts.outfit(fontWeight: FontWeight.w800, color: darkTextPrimary),
-        titleLarge: GoogleFonts.outfit(fontWeight: FontWeight.w700, color: darkTextPrimary),
-        bodyLarge: GoogleFonts.outfit(color: darkTextPrimary, fontSize: 16),
-        bodyMedium: GoogleFonts.outfit(color: darkTextSecondary, fontSize: 14),
-      ),
-      appBarTheme: const AppBarTheme(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        centerTitle: true,
-        iconTheme: IconThemeData(color: Colors.white),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          minimumSize: const Size(48, 48),
+          shape: shape,
+          textStyle: const TextStyle(
+            fontFamily: sans,
+            fontSize: 16,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
-          backgroundColor: primaryColor,
-          foregroundColor: Colors.white,
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          backgroundColor: primary,
+          foregroundColor: onPrimary,
+          minimumSize: const Size(48, 48),
+          shape: shape,
           elevation: 0,
+          textStyle: const TextStyle(
+            fontFamily: sans,
+            fontSize: 16,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          foregroundColor: text,
+          minimumSize: const Size(48, 48),
+          shape: shape,
+          side: BorderSide(color: outline),
+          textStyle: const TextStyle(
+            fontFamily: sans,
+            fontSize: 16,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      ),
+      navigationBarTheme: NavigationBarThemeData(
+        backgroundColor: surface,
+        indicatorColor: selection,
+        elevation: 0,
+        height: 65,
+        labelTextStyle: const WidgetStatePropertyAll(
+          TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
         ),
       ),
     );

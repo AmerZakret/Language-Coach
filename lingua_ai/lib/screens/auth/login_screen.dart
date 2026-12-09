@@ -1,13 +1,11 @@
 import 'package:flutter/material.dart';
-import '../../core/theme/app_theme.dart';
+import 'package:flutter/services.dart';
 import '../../core/routes/app_routes.dart';
-import '../../widgets/custom_button.dart';
-import '../../widgets/custom_text_field.dart';
+import '../../widgets/lugani_auth_form.dart';
 import '../../core/localization/language_service.dart';
 import '../../services/auth_service.dart';
 import '../../services/auth_api_service.dart';
 import '../../services/progress_service.dart';
-import '../../services/theme_service.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -22,18 +20,12 @@ class _LoginScreenState extends State<LoginScreen> {
   final AuthApiService _apiService = AuthApiService();
   bool _isLoading = false;
 
-  void _showError(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        backgroundColor: AppTheme.errorColor,
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      ),
-    );
-  }
+  String? _error;
+
+  void _showError(String message) => setState(() => _error = message);
 
   Future<void> _handleLogin() async {
+    if (_isLoading) return;
     final lang = LanguageService();
     final auth = AuthService();
     var session = auth.captureSession();
@@ -48,12 +40,15 @@ class _LoginScreenState extends State<LoginScreen> {
       return;
     }
 
-    setState(() => _isLoading = true);
+    setState(() {
+      _isLoading = true;
+      _error = null;
+    });
 
     try {
       final response = await _apiService.login(email, password);
       if (!mounted || !session.isDataCurrent) return;
-      
+
       final userData = response['user'] as Map<String, dynamic>;
       // Update session with backend data
       final save = auth.setBackendSession(
@@ -71,7 +66,12 @@ class _LoginScreenState extends State<LoginScreen> {
       await ProgressService().syncWithBackend();
 
       if (mounted && session.isDataCurrent) {
-        Navigator.pushNamedAndRemoveUntil(context, AppRoutes.home, (route) => false);
+        TextInput.finishAutofillContext();
+        Navigator.pushNamedAndRemoveUntil(
+          context,
+          AppRoutes.home,
+          (route) => false,
+        );
       }
     } catch (e) {
       if (mounted && session.isDataCurrent) {
@@ -85,7 +85,11 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _handleGuestLogin() async {
-    setState(() => _isLoading = true);
+    if (_isLoading) return;
+    setState(() {
+      _isLoading = true;
+      _error = null;
+    });
     final auth = AuthService();
     var session = auth.captureSession();
 
@@ -112,7 +116,11 @@ class _LoginScreenState extends State<LoginScreen> {
 
     if (mounted && session.isDataCurrent) {
       setState(() => _isLoading = false);
-      Navigator.pushNamedAndRemoveUntil(context, AppRoutes.home, (route) => false);
+      Navigator.pushNamedAndRemoveUntil(
+        context,
+        AppRoutes.home,
+        (route) => false,
+      );
     }
   }
 
@@ -125,156 +133,48 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final lang = LanguageService();
     return ListenableBuilder(
-      listenable: Listenable.merge([LanguageService(), ThemeService()]),
-      builder: (context, child) {
-        final lang = LanguageService();
-        return Scaffold(
-          body: Container(
-            decoration: BoxDecoration(
-              gradient: AppTheme.backgroundGradient,
-            ),
-            child: SafeArea(
-              child: SingleChildScrollView(
-                physics: const BouncingScrollPhysics(),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 24),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      // Language switch
-                      Align(
-                        alignment: Alignment.topRight,
-                        child: Container(
-                          margin: const EdgeInsets.only(top: 8),
-                          decoration: BoxDecoration(
-                            color: AppTheme.primaryColor.withValues(alpha: 0.08),
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: IconButton(
-                            icon: const Icon(Icons.translate_rounded, color: AppTheme.primaryColor, size: 22),
-                            onPressed: () => lang.toggleLanguage(),
-                          ),
-                        ),
-                      ),
-
-                      const SizedBox(height: 24),
-
-                      // Logo
-                      Center(
-                        child: Container(
-                          padding: const EdgeInsets.all(24),
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            shape: BoxShape.circle,
-                            boxShadow: AppTheme.softShadow,
-                          ),
-                          child: Image.asset(
-                            'assets/images/language-learning.png',
-                            width: 80,
-                            height: 80,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 28),
-
-                      // Title
-                      Text(
-                        lang.getString('welcome_title'),
-                        style: TextStyle(
-                          fontSize: 30,
-                          fontWeight: FontWeight.w900,
-                          color: AppTheme.textPrimaryColor,
-                          letterSpacing: -1,
-                          height: 1.2,
-                        ),
-                        textAlign: TextAlign.center,
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        lang.getString('welcome_subtitle'),
-                        style: TextStyle(
-                          fontSize: 15,
-                          color: AppTheme.textSecondaryColor,
-                          fontWeight: FontWeight.w500,
-                        ),
-                        textAlign: TextAlign.center,
-                      ),
-                      const SizedBox(height: 40),
-
-                      // Fields
-                      CustomTextField(
-                        controller: _emailController,
-                        hintText: lang.getString('email'),
-                        prefixIcon: Icons.email_outlined,
-                      ),
-                      const SizedBox(height: 14),
-                      CustomTextField(
-                        controller: _passwordController,
-                        hintText: lang.getString('password'),
-                        prefixIcon: Icons.lock_outline_rounded,
-                        isPassword: true,
-                      ),
-                      const SizedBox(height: 4),
-                      Align(
-                        alignment: Alignment.centerRight,
-                        child: TextButton(
-                          onPressed: () {},
-                          child: Text(
-                            lang.getString('forgot_password'),
-                            style: TextStyle(
-                              color: AppTheme.primaryColor.withValues(alpha: 0.8),
-                              fontWeight: FontWeight.w600,
-                              fontSize: 13,
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-
-                      // Buttons
-                      CustomButton(
-                        text: lang.getString('login'),
-                        onPressed: _isLoading ? null : () => _handleLogin(),
-                        isLoading: _isLoading,
-                      ),
-                      const SizedBox(height: 12),
-                      CustomButton(
-                        text: lang.getString('continue_as_guest'),
-                        onPressed: _handleGuestLogin,
-                        isOutlined: true,
-                      ),
-                      const SizedBox(height: 28),
-
-                      // Register link
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Text(
-                            lang.getString('no_account'),
-                            style: TextStyle(color: AppTheme.textSecondaryColor, fontSize: 14),
-                          ),
-                          TextButton(
-                            onPressed: () => Navigator.pushNamed(context, AppRoutes.register),
-                            child: Text(
-                              lang.getString('register'),
-                              style: const TextStyle(
-                                color: AppTheme.primaryColor,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 16),
-                    ],
-                  ),
-                ),
-              ),
+      listenable: lang,
+      builder: (context, child) => LuganiAuthForm(
+        title: lang.getString('sign_in'),
+        error: _error,
+        showBack: false,
+        fields: [
+          LuganiAuthField(
+            controller: _emailController,
+            label: lang.getString('email'),
+            hint: AutofillHints.username,
+            email: true,
+          ),
+          LuganiAuthField(
+            controller: _passwordController,
+            label: lang.getString('password'),
+            hint: AutofillHints.password,
+            password: true,
+            onSubmit: _handleLogin,
+          ),
+        ],
+        actions: [
+          FilledButton(
+            onPressed: _isLoading ? null : _handleLogin,
+            child: Text(
+              lang.getString(_isLoading ? 'lesson_loading' : 'sign_in'),
             ),
           ),
-        );
-      },
+          const SizedBox(height: 8),
+          OutlinedButton(
+            onPressed: _isLoading ? null : _handleGuestLogin,
+            child: Text(lang.getString('continue_as_guest')),
+          ),
+          TextButton(
+            onPressed: _isLoading
+                ? null
+                : () => Navigator.pushNamed(context, AppRoutes.register),
+            child: Text(lang.getString('create_account')),
+          ),
+        ],
+      ),
     );
   }
 }

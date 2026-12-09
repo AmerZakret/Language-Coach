@@ -1,9 +1,10 @@
 import { useState, useEffect } from "react";
-import { Globe, Volume2, AlertTriangle, LogOut, Check, ChevronDown, User as UserIcon } from "lucide-react";
+import { LogOut, Check } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { useLanguage } from "../context/LanguageContext";
 import { useTargetLanguage } from "../context/TargetLanguageContext";
 import { useProgress } from "../context/ProgressContext";
+import { useTheme } from "../context/ThemeContext";
 import { useSound } from "../context/SoundContext";
 import { getLevelFromXp } from "../utils/levelUtils";
 import type { TargetLanguage } from "../types/language";
@@ -25,12 +26,13 @@ export function ProfilePage() {
   const { targetLanguage, setTargetLanguage } = useTargetLanguage();
   const { progress, resetProgress } = useProgress();
   const { soundEnabled, toggleSound } = useSound();
+  const { isDark, toggleTheme } = useTheme();
 
   const [name, setName] = useState(user?.name || "");
   const [saved, setSaved] = useState(false);
   const [resetConfirm, setResetConfirm] = useState(false);
-  const [iOpen, setIOpen] = useState(false);
-  const [tOpen, setTOpen] = useState(false);
+  const [resetError, setResetError] = useState(false);
+  const [saveError, setSaveError] = useState(false);
 
   useEffect(() => {
     if (user?.name) {
@@ -40,11 +42,12 @@ export function ProfilePage() {
 
   const currentLevel = getLevelFromXp(progress.totalXp);
   const userName = user?.name || (isGuest ? 'Guest User' : 'User');
-  const userEmail = user?.email || 'guest@linguaai.com';
+  const userEmail = user?.email;
 
   const handleSave = async () => {
     const isCurrent = captureSession();
     if (!isCurrent()) return;
+    setSaveError(false);
     try {
       if (name.trim() && name !== user?.name && !isGuest && token) {
         const updatedUser = await updateProfile({ name });
@@ -54,152 +57,85 @@ export function ProfilePage() {
       if (!isCurrent()) return;
       setSaved(true);
       setTimeout(() => { if (isCurrent()) setSaved(false); }, 2000);
-    } catch (e) {
-      console.error("Failed to update profile name", e);
+    } catch {
+      if (isCurrent()) setSaveError(true);
     }
   };
 
-  const currentInterfaceLabel = INTERFACE_LANGS.find(l => l.value === language)?.label || "English";
-
-  const Dropdown = ({ open, onToggle, value, options, onSelect }: { open: boolean; onToggle: () => void; value: string; options: {value: string, label: string}[]; onSelect: (v: string) => void }) => (
-    <div className="relative">
-      <button onClick={onToggle} className="w-full flex items-center justify-between px-4 py-3 rounded-xl transition-all" style={{ background: "var(--l-input-bg)", border: open ? "1px solid rgba(99,102,241,0.4)" : "1px solid var(--l-border)", color: "var(--l-text)", fontSize: "14px" }}>
-        {value}
-        <ChevronDown size={14} color="var(--l-muted)" style={{ transform: open ? "rotate(180deg)" : "rotate(0)", transition: "transform 0.2s" }} />
-      </button>
-      {open && (
-        <div className="absolute top-full left-0 right-0 mt-1 rounded-xl overflow-hidden z-10 animate-fade-in" style={{ background: "var(--l-surface2)", border: "1px solid var(--l-border)", boxShadow: "0 16px 40px rgba(0,0,0,0.2)" }}>
-          {options.map((opt) => (
-            <button key={opt.value} onClick={() => onSelect(opt.value)} className="w-full text-left px-4 py-2.5 transition-colors flex items-center justify-between" style={{ color: opt.label === value ? "#6366F1" : "var(--l-text2)", fontSize: "13px", background: opt.label === value ? "rgba(99,102,241,0.08)" : "transparent" }}
-              onMouseEnter={(e) => { if (opt.label !== value) (e.currentTarget as HTMLButtonElement).style.background = "var(--l-card-hover)"; }}
-              onMouseLeave={(e) => { if (opt.label !== value) (e.currentTarget as HTMLButtonElement).style.background = "transparent"; }}
-            >
-              {opt.label} {opt.label === value && <Check size={13} color="#6366F1" />}
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-
   return (
-    <div className="p-6 max-w-2xl mx-auto space-y-6 animate-fade-in" style={{ background: "var(--l-bg)", minHeight: "100vh" }}>
-      <div>
-        <h1 style={{ color: "var(--l-text)", fontWeight: 800, fontSize: "26px", letterSpacing: "-0.02em" }}>{t('profile_settings_title')}</h1>
-        <p style={{ fontSize: "14px", color: "var(--l-muted)", marginTop: "4px" }}>{t('manage_account')}</p>
-      </div>
+    <section className="lugani-reading lugani-profile">
+      <h1>{t("profile_settings_title")}</h1>
 
-      {/* User info */}
-      <div className="p-6 rounded-2xl" style={{ background: "linear-gradient(135deg, rgba(99,102,241,0.1), rgba(139,92,246,0.07))", border: "1px solid rgba(99,102,241,0.2)" }}>
-        <div className="flex items-center gap-4">
-          <div className="w-16 h-16 rounded-2xl flex items-center justify-center" style={{ background: "linear-gradient(135deg, #6366F1, #8B5CF6)", boxShadow: "0 0 24px rgba(99,102,241,0.4)", color: "white" }}>
-            <UserIcon size={28} />
-          </div>
-          <div>
-            <div style={{ fontSize: "20px", fontWeight: 800, color: "var(--l-text)" }}>{userName}</div>
-            <div style={{ fontSize: "13px", color: "var(--l-muted)" }}>{userEmail}</div>
-            <div className="flex items-center gap-2 mt-2 flex-wrap">
-              <div className="px-2 py-0.5 rounded-md" style={{ background: "rgba(245,158,11,0.15)", border: "1px solid rgba(245,158,11,0.2)" }}>
-                <span style={{ fontSize: "11px", fontWeight: 700, color: "#F59E0B" }}>{t('level')}: {t(currentLevel.toLowerCase().replace('-', '_'))}</span>
-              </div>
-              <div className="px-2 py-0.5 rounded-md" style={{ background: "rgba(99,102,241,0.15)", border: "1px solid rgba(99,102,241,0.2)" }}>
-                <span style={{ fontSize: "11px", fontWeight: 700, color: "#6366F1" }}>{progress.totalXp} XP</span>
-              </div>
-              <div className="px-2 py-0.5 rounded-md" style={{ background: "rgba(239,68,68,0.12)", border: "1px solid rgba(239,68,68,0.2)" }}>
-                <span style={{ fontSize: "11px", fontWeight: 700, color: "#F87171" }}>{progress.streak} {t('day_streak')} 🔥</span>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
+      <section className="lugani-settings-section">
+        <h2>{t("account_settings")}</h2>
+        <p><strong>{userName}</strong>{userEmail && <span className="lugani-muted block">{userEmail}</span>}</p>
+        {!isGuest && <form className="space-y-3" onSubmit={event => { event.preventDefault(); void handleSave(); }}>
+          <label htmlFor="profile-name">{t("full_name")}</label>
+          <input id="profile-name" name="name" autoComplete="name" className="form-input" value={name}
+            onChange={event => setName(event.target.value)} required />
+          <button className="btn-primary" type="submit">{t("save_settings")}</button>
+          {saved && <span className="lugani-saved" role="status"><Check size={17} aria-hidden="true" />{t("settings_saved")}</span>}
+          {saveError && <p role="alert" className="lugani-form-error rounded-lg p-2">{t("profile_save_failed")}</p>}
+        </form>}
+      </section>
 
-      {/* Settings */}
-      <div className="p-6 rounded-2xl space-y-6" style={{ background: "var(--l-surface)", border: "1px solid var(--l-border)" }}>
-        <h3 style={{ fontSize: "15px", fontWeight: 700, color: "var(--l-text)" }}>{t('learning_settings')}</h3>
+      <section className="lugani-settings-section">
+        <h2>{t("learning_settings")}</h2>
+        <label className="lugani-setting-field">
+          <span>{t("interface_language")}</span>
+          <select className="form-input" value={language} onChange={event => setLanguage(event.target.value === "tr" ? "tr" : "en")}>
+            {INTERFACE_LANGS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+          </select>
+        </label>
+        <label className="lugani-setting-field">
+          <span>{t("target_language")}</span>
+          <select className="form-input" value={targetLanguage} onChange={event => setTargetLanguage(event.target.value as TargetLanguage)}>
+            {TARGET_LANGS.map(lang => <option key={lang} value={lang}>{t("lang_" + lang.toLowerCase())}</option>)}
+          </select>
+        </label>
+        <label className="lugani-setting-check">
+          <input type="checkbox" checked={soundEnabled} onChange={toggleSound} />{t("sound_effects")}
+        </label>
+      </section>
 
-        <div>
-          <label className="flex items-center gap-2 mb-2" style={{ fontSize: "13px", fontWeight: 600, color: "var(--l-text2)" }}>
-            <UserIcon size={14} color="var(--l-muted)" /> {t('full_name')}
-          </label>
-          <input
-            type="text"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            className="form-input w-full"
-            placeholder={t('name')}
-            disabled={isGuest}
-          />
-        </div>
+      <section className="lugani-settings-section">
+        <h2>{t("appearance")}</h2>
+        <label className="lugani-setting-check">
+          <input type="checkbox" checked={isDark} onChange={toggleTheme} />{t("dark_mode_setting")}
+        </label>
+      </section>
 
-        <div>
-          <label className="flex items-center gap-2 mb-2" style={{ fontSize: "13px", fontWeight: 600, color: "var(--l-text2)" }}>
-            <Globe size={14} color="var(--l-muted)" /> {t('interface_language')}
-          </label>
-          <Dropdown open={iOpen} onToggle={() => { setIOpen(!iOpen); setTOpen(false); }} value={currentInterfaceLabel} options={INTERFACE_LANGS} onSelect={(v) => { setLanguage(v as any); setIOpen(false); }} />
-        </div>
-
-        <div>
-          <label className="flex items-center gap-2 mb-2" style={{ fontSize: "13px", fontWeight: 600, color: "var(--l-text2)" }}>
-            <Globe size={14} color="var(--l-muted)" /> {t('target_language')}
-          </label>
-          <Dropdown open={tOpen} onToggle={() => { setTOpen(!tOpen); setIOpen(false); }} value={t('lang_' + targetLanguage.toLowerCase())} options={TARGET_LANGS.map(l => ({value: l, label: t('lang_' + l.toLowerCase())}))} onSelect={(v) => { setTargetLanguage(v as TargetLanguage); setTOpen(false); }} />
-        </div>
-
-        {/* Sound toggle */}
-        <div className="flex items-center justify-between py-3" style={{ borderTop: "1px solid var(--l-border)" }}>
-          <div className="flex items-center gap-3">
-            <Volume2 size={16} color="var(--l-muted)" />
-            <div>
-              <div style={{ fontSize: "13px", fontWeight: 600, color: "var(--l-text)" }}>{t('sound_effects')}</div>
-              <div style={{ fontSize: "11px", color: "var(--l-muted)" }}>{t('sound_desc')}</div>
-            </div>
-          </div>
-          <button onClick={() => toggleSound()} className="w-12 h-6 rounded-full transition-all duration-300 relative" style={{ background: soundEnabled ? "#6366F1" : "var(--l-surface3)", boxShadow: soundEnabled ? "0 0 12px rgba(99,102,241,0.4)" : "none" }}>
-            <div className="absolute top-0.5 w-5 h-5 rounded-full transition-all duration-300" style={{ background: "white", left: soundEnabled ? "calc(100% - 22px)" : "2px", boxShadow: "0 2px 4px rgba(0,0,0,0.2)" }} />
-          </button>
-        </div>
-
-        <button
-          onClick={handleSave}
-          className={saved ? "flex items-center gap-2 px-6 py-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 text-emerald-500 font-bold transition-all text-sm" : "btn-primary"}
-        >
-          {saved ? <><Check size={16} />{t('settings_saved')}</> : t('save_settings')}
-        </button>
-      </div>
-
-      {/* Danger zone */}
-      <div className="p-6 rounded-2xl" style={{ background: "rgba(239,68,68,0.06)", border: "1px solid rgba(239,68,68,0.15)" }}>
-        <div className="flex items-center gap-2 mb-4"><AlertTriangle size={15} color="#EF4444" /><span style={{ fontSize: "14px", fontWeight: 700, color: "#F87171" }}>{t('danger_zone')}</span></div>
+      <section className="lugani-settings-section">
+        <h2>{t("progress")}</h2>
+        <dl className="lugani-profile-progress">
+          <div><dt>{t("level")}</dt><dd>{t(currentLevel.toLowerCase().replace("-", "_"))}</dd></div>
+          <div><dt>{t("xp_earned")}</dt><dd>{progress.totalXp}</dd></div>
+          <div><dt>{t("day_streak")}</dt><dd>{progress.streak}</dd></div>
+          <div><dt>{t("lessons_done")}</dt><dd>{progress.completedLessonIds.length}</dd></div>
+        </dl>
         {!resetConfirm ? (
-          <div className="flex items-center justify-between">
-            <div>
-              <div style={{ fontSize: "13px", fontWeight: 600, color: "var(--l-text)" }}>{t('reset_language_progress')}</div>
-              <div style={{ fontSize: "12px", color: "var(--l-muted)" }}>{t('reset_lang_desc')}</div>
-            </div>
-            <button onClick={() => setResetConfirm(true)} className="btn-danger py-2 px-4 text-xs">{t('reset_progress_btn')}</button>
-          </div>
+          <button type="button" onClick={() => { setResetError(false); setResetConfirm(true); }} className="btn-secondary">{t("reset_progress_btn")}</button>
         ) : (
-          <div className="p-4 rounded-xl" style={{ background: "rgba(239,68,68,0.1)", border: "1px solid rgba(239,68,68,0.25)", animation: "fade-in 0.2s ease-out" }}>
-            <p style={{ fontSize: "13px", color: "#F87171", marginBottom: "12px" }}>{t('reset_confirm_msg').replace('{lang}', t('lang_' + targetLanguage.toLowerCase()))}</p>
-            <div className="flex gap-3">
-              <button onClick={() => setResetConfirm(false)} className="btn-secondary py-2 px-4 text-xs">{t('cancel')}</button>
-              <button onClick={async () => {
+          <div className="lugani-reset-confirm">
+            <p>{t("reset_confirm_msg").replace("{lang}", t("lang_" + targetLanguage.toLowerCase()))}</p>
+            {resetError && <p role="alert">{t("profile_save_failed")}</p>}
+            <div className="flex flex-wrap gap-2 mt-3">
+              <button type="button" onClick={() => setResetConfirm(false)} className="btn-secondary">{t("cancel")}</button>
+              <button type="button" onClick={async () => {
                 const isCurrent = captureSession();
                 if (!isCurrent()) return;
-                await resetProgress();
-                if (isCurrent()) setResetConfirm(previous => isCurrent() ? false : previous);
-              }} className="btn-danger py-2 px-4 text-xs">{t('yes_reset_all')}</button>
+                try {
+                  await resetProgress();
+                  if (isCurrent()) setResetConfirm(previous => isCurrent() ? false : previous);
+                } catch {
+                  if (isCurrent()) setResetError(true);
+                }
+              }} className="btn-danger">{t("yes_reset_all")}</button>
             </div>
           </div>
         )}
-      </div>
-
-      <button
-        onClick={logout}
-        className="flex items-center gap-2 px-5 py-3 rounded-xl transition-all duration-200 border border-[var(--l-border)] bg-[var(--l-surface)] text-[var(--l-text2)] hover:text-red-500 hover:border-red-500/30 hover:bg-red-500/10 font-bold text-sm"
-      >
-        <LogOut size={16} /> {t('logout')}
-      </button>
-    </div>
+      </section>
+      <button type="button" onClick={logout} className="btn-secondary mt-5"><LogOut size={17} aria-hidden="true" />{t("logout")}</button>
+    </section>
   );
 }

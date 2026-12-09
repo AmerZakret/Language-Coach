@@ -1,13 +1,11 @@
 import 'package:flutter/material.dart';
-import '../../core/theme/app_theme.dart';
+import 'package:flutter/services.dart';
 import '../../core/routes/app_routes.dart';
-import '../../widgets/custom_button.dart';
-import '../../widgets/custom_text_field.dart';
+import '../../widgets/lugani_auth_form.dart';
 import '../../core/localization/language_service.dart';
 import '../../services/auth_service.dart';
 import '../../services/auth_api_service.dart';
 import '../../services/progress_service.dart';
-import '../../services/theme_service.dart';
 
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({super.key});
@@ -20,22 +18,17 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final TextEditingController _nameController = TextEditingController();
   final TextEditingController _emailController = TextEditingController();
   final TextEditingController _passwordController = TextEditingController();
-  final TextEditingController _confirmPasswordController = TextEditingController();
+  final TextEditingController _confirmPasswordController =
+      TextEditingController();
   final AuthApiService _apiService = AuthApiService();
   bool _isLoading = false;
 
-  void _showError(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        backgroundColor: AppTheme.errorColor,
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      ),
-    );
-  }
+  String? _error;
+
+  void _showError(String message) => setState(() => _error = message);
 
   Future<void> _handleRegister() async {
+    if (_isLoading) return;
     final lang = LanguageService();
     final auth = AuthService();
     var session = auth.captureSession();
@@ -46,18 +39,26 @@ class _RegisterScreenState extends State<RegisterScreen> {
     final confirmPassword = _confirmPasswordController.text.trim();
 
     // Local validation first
-    final localError = auth.registerLocal(name, email, password, confirmPassword);
+    final localError = auth.registerLocal(
+      name,
+      email,
+      password,
+      confirmPassword,
+    );
     if (localError != null) {
       _showError(lang.getString(localError));
       return;
     }
 
-    setState(() => _isLoading = true);
+    setState(() {
+      _isLoading = true;
+      _error = null;
+    });
 
     try {
       final response = await _apiService.register(name, email, password);
       if (!mounted || !session.isDataCurrent) return;
-      
+
       final userData = response['user'] as Map<String, dynamic>;
       // Update session with backend data
       final save = auth.setBackendSession(
@@ -75,7 +76,12 @@ class _RegisterScreenState extends State<RegisterScreen> {
       await ProgressService().syncWithBackend();
 
       if (mounted && session.isDataCurrent) {
-        Navigator.pushNamedAndRemoveUntil(context, AppRoutes.home, (route) => false);
+        TextInput.finishAutofillContext();
+        Navigator.pushNamedAndRemoveUntil(
+          context,
+          AppRoutes.home,
+          (route) => false,
+        );
       }
     } catch (e) {
       if (mounted && session.isDataCurrent) {
@@ -99,135 +105,52 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final lang = LanguageService();
     return ListenableBuilder(
-      listenable: Listenable.merge([LanguageService(), ThemeService()]),
-      builder: (context, child) {
-        final lang = LanguageService();
-        return Scaffold(
-          appBar: AppBar(
-            title: Text(lang.getString('create_account')),
-            actions: [
-              Container(
-                margin: const EdgeInsets.only(right: 8),
-                decoration: BoxDecoration(
-                  color: AppTheme.primaryColor.withValues(alpha: 0.08),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: IconButton(
-                  icon: const Icon(Icons.translate_rounded, color: AppTheme.primaryColor, size: 22),
-                  onPressed: () => lang.toggleLanguage(),
-                ),
-              ),
-            ],
+      listenable: lang,
+      builder: (context, child) => LuganiAuthForm(
+        title: lang.getString('create_account'),
+        error: _error,
+        showBack: true,
+        fields: [
+          LuganiAuthField(
+            controller: _nameController,
+            label: lang.getString('full_name'),
+            hint: AutofillHints.name,
           ),
-          body: Container(
-            decoration: BoxDecoration(gradient: AppTheme.backgroundGradient),
-            child: SafeArea(
-            child: SingleChildScrollView(
-              physics: const BouncingScrollPhysics(),
-              child: Padding(
-                padding: const EdgeInsets.all(AppTheme.standardPadding),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Center(
-                      child: Container(
-                        padding: const EdgeInsets.all(16),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          shape: BoxShape.circle,
-                          boxShadow: AppTheme.softShadow,
-                        ),
-                        child: Image.asset(
-                          'assets/images/language-learning.png',
-                          width: 60,
-                          height: 60,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 20),
-                    Text(
-                      lang.getString('start_journey'),
-                      style: TextStyle(
-                        fontSize: 28,
-                        fontWeight: FontWeight.w900,
-                        color: AppTheme.textPrimaryColor,
-                        letterSpacing: -0.8,
-                      ),
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      lang.getString('signup_ai'),
-                      style: TextStyle(
-                        fontSize: 16,
-                        color: AppTheme.textSecondaryColor,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                    const SizedBox(height: 40),
-                    CustomTextField(
-                      controller: _nameController,
-                      hintText: lang.getString('full_name'),
-                      prefixIcon: Icons.person_rounded,
-                    ),
-                    const SizedBox(height: 16),
-                    CustomTextField(
-                      controller: _emailController,
-                      hintText: lang.getString('email'),
-                      prefixIcon: Icons.email_rounded,
-                    ),
-                    const SizedBox(height: 16),
-                    CustomTextField(
-                      controller: _passwordController,
-                      hintText: lang.getString('password'),
-                      prefixIcon: Icons.lock_rounded,
-                      isPassword: true,
-                    ),
-                    const SizedBox(height: 16),
-                    CustomTextField(
-                      controller: _confirmPasswordController,
-                      hintText: lang.getString('confirm_password'),
-                      prefixIcon: Icons.lock_clock_rounded,
-                      isPassword: true,
-                    ),
-                    const SizedBox(height: 40),
-                    CustomButton(
-                      text: lang.getString('register'),
-                      onPressed: _isLoading ? null : () => _handleRegister(),
-                      isLoading: _isLoading,
-                    ),
-                    const SizedBox(height: 32),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Text(
-                          lang.getString('already_account'),
-                          style: TextStyle(color: AppTheme.textSecondaryColor),
-                        ),
-                        TextButton(
-                          onPressed: () {
-                            Navigator.pop(context);
-                          },
-                          child: Text(
-                            lang.getString('login'),
-                            style: const TextStyle(
-                              color: AppTheme.primaryColor,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-
-                  ],
-                ),
-              ),
-            ),
+          LuganiAuthField(
+            controller: _emailController,
+            label: lang.getString('email'),
+            hint: AutofillHints.username,
+            email: true,
+          ),
+          LuganiAuthField(
+            controller: _passwordController,
+            label: lang.getString('password'),
+            hint: AutofillHints.newPassword,
+            password: true,
+          ),
+          LuganiAuthField(
+            controller: _confirmPasswordController,
+            label: lang.getString('confirm_password'),
+            hint: AutofillHints.newPassword,
+            password: true,
+            onSubmit: _handleRegister,
+          ),
+        ],
+        actions: [
+          FilledButton(
+            onPressed: _isLoading ? null : _handleRegister,
+            child: Text(
+              lang.getString(_isLoading ? 'lesson_loading' : 'register'),
             ),
           ),
-        );
-      },
+          TextButton(
+            onPressed: _isLoading ? null : () => Navigator.pop(context),
+            child: Text(lang.getString('sign_in')),
+          ),
+        ],
+      ),
     );
   }
 }
