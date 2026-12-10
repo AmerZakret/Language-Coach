@@ -14,6 +14,7 @@ import '../../screens/flashcards/flashcards_screen.dart';
 import '../../screens/pronunciation/pronunciation_practice_screen.dart';
 import '../../screens/community/community_screen.dart';
 import '../../services/auth_service.dart';
+import '../../widgets/bottom_nav_bar.dart';
 
 class AppRoutes {
   static const String login = '/login';
@@ -31,27 +32,32 @@ class AppRoutes {
   static const String pronunciationPractice = '/pronunciation-practice';
   static const String community = '/community';
 
-  static WidgetBuilder _signedIn(Widget screen) => (_) {
-    final auth = AuthService();
-    return auth.isLoggedIn || auth.isGuest ? screen : const LoginScreen();
-  };
+  static WidgetBuilder _signedIn(Widget screen, {bool workspace = false}) =>
+      (_) {
+        final auth = AuthService();
+        if (!auth.isLoggedIn && !auth.isGuest) return const LoginScreen();
+        return workspace ? LuganiWideShell(child: screen) : screen;
+      };
 
   static Map<String, WidgetBuilder> getRoutes() {
     return {
       login: (context) => const LoginScreen(),
       register: (context) => const RegisterScreen(),
-      home: _signedIn(const HomeScreen()),
-      lessons: _signedIn(const HomeScreen(catalog: true)),
-      practice: _signedIn(const PracticeScreen()),
+      home: _signedIn(const HomeScreen(), workspace: true),
+      lessons: _signedIn(const HomeScreen(catalog: true), workspace: true),
+      practice: _signedIn(const PracticeScreen(), workspace: true),
       lesson: _signedIn(const LessonScreen()),
       lessonResult: _signedIn(const LessonResultScreen()),
-      aiCoach: _signedIn(const AiCoachScreen()),
-      profile: _signedIn(const ProfileScreen()),
-      writing: _signedIn(const WritingPracticeScreen()),
-      flashcards: _signedIn(const FlashcardsScreen()),
+      aiCoach: _signedIn(const AiCoachScreen(), workspace: true),
+      profile: _signedIn(const ProfileScreen(), workspace: true),
+      writing: _signedIn(const WritingPracticeScreen(), workspace: true),
+      flashcards: _signedIn(const FlashcardsScreen(), workspace: true),
       flashcardsReview: _signedIn(const FlashcardReviewScreen()),
-      pronunciationPractice: _signedIn(const PronunciationPracticeScreen()),
-      community: _signedIn(const CommunityScreen()),
+      pronunciationPractice: _signedIn(
+        const PronunciationPracticeScreen(),
+        workspace: true,
+      ),
+      community: _signedIn(const CommunityScreen(), workspace: true),
     };
   }
 }

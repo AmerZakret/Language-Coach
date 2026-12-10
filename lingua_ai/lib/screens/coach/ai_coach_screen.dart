@@ -1,6 +1,7 @@
 import '../../services/data_timeline.dart';
 import 'package:flutter/material.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/routes/app_routes.dart';
 import '../../widgets/bottom_nav_bar.dart';
 import '../../core/localization/language_service.dart';
 import '../../services/auth_service.dart';
@@ -9,6 +10,7 @@ import '../../services/ai_coach_api_service.dart';
 import '../../core/localization/target_language_service.dart';
 import '../../services/theme_service.dart';
 import '../../services/connectivity_service.dart';
+import '../../services/practice_drafts.dart';
 
 class AiCoachScreen extends StatefulWidget {
   const AiCoachScreen({super.key});
@@ -18,6 +20,8 @@ class AiCoachScreen extends StatefulWidget {
 }
 
 class _AiCoachScreenState extends State<AiCoachScreen> {
+  static final _drafts = PracticeDrafts<String>();
+  late String _draftLanguage;
   final TextEditingController _messageController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
   final AiCoachApiService _apiService = AiCoachApiService();
@@ -45,6 +49,13 @@ class _AiCoachScreenState extends State<AiCoachScreen> {
     DataTimeline().addListener(_onDataTimelineChanged);
     ConnectivityService().addListener(_onConnectivityChanged);
     _loadHistory();
+    _messageController.addListener(_saveDraft);
+  }
+
+  void _saveDraft() {
+    if (_visibleSession.isCurrent) {
+      _drafts.write(_draftLanguage, _messageController.text);
+    }
   }
 
   void _onSessionChanged() {
@@ -55,7 +66,7 @@ class _AiCoachScreenState extends State<AiCoachScreen> {
   }
 
   void _onConnectivityChanged() {
-    if (!ConnectivityService().isOffline) _loadHistory();
+    if (!ConnectivityService().isOffline) _loadHistory(preserveDraft: true);
   }
 
   bool _sendingDisabled = false;
@@ -84,7 +95,10 @@ class _AiCoachScreenState extends State<AiCoachScreen> {
   Future<void> _loadHistory({bool preserveDraft = false}) async {
     if (!mounted) return;
     final requestRevision = ++_historyRequestRevision;
-    if (!preserveDraft) _messageController.clear();
+    if (!preserveDraft) {
+      _draftLanguage = TargetLanguageService().currentLanguage;
+      _messageController.text = _drafts.read(_draftLanguage) ?? '';
+    }
     if (AuthService().token.isEmpty) {
       setState(() { _messages.clear(); _isHistoryLoading = false; _isLoading = false; });
       return;
@@ -262,9 +276,10 @@ class _AiCoachScreenState extends State<AiCoachScreen> {
               onPressed: () => Navigator.pop(context, false),
               child: Text(lang.getString('cancel'), style: const TextStyle(color: Colors.grey)),
             ),
-            TextButton(
+            FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: AppTheme.destructive, foregroundColor: Colors.white),
               onPressed: () => Navigator.pop(context, true),
-              child: Text(lang.getString('delete'), style: const TextStyle(color: Colors.redAccent, fontWeight: FontWeight.bold)),
+              child: Text(lang.getString('delete')),
             ),
           ],
         );
@@ -381,7 +396,7 @@ class _AiCoachScreenState extends State<AiCoachScreen> {
           appBar: AppBar(
             title: Column(
               children: [
-                Text(lang.getString('ai_coach'), style: const TextStyle(fontWeight: FontWeight.w900)),
+                Text(lang.getString('ai_chat'), style: const TextStyle(fontWeight: FontWeight.w900)),
                 const SizedBox(height: 2),
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
@@ -399,8 +414,14 @@ class _AiCoachScreenState extends State<AiCoachScreen> {
             centerTitle: true,
             actions: [
               IconButton(
-                icon: const Icon(Icons.delete_sweep_rounded, color: Colors.redAccent),
+                tooltip: lang.getString('delete'),
+                icon: Icon(Icons.delete_sweep_rounded, color: AppTheme.error),
                 onPressed: (isOffline || _messages.isEmpty) ? null : _clearChat,
+              ),
+              IconButton(
+                tooltip: lang.getString('profile'),
+                icon: const Icon(Icons.person_outline),
+                onPressed: () => Navigator.pushNamed(context, AppRoutes.profile),
               ),
             ],
           ),

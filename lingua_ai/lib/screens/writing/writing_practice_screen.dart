@@ -3,12 +3,12 @@ import 'package:flutter/material.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/localization/language_service.dart';
 import '../../core/localization/target_language_service.dart';
-import '../../widgets/bottom_nav_bar.dart';
 import '../../services/writing_api_service.dart';
 import '../../services/auth_service.dart';
 import '../../services/api_response.dart';
 import '../../services/theme_service.dart';
 import '../../services/connectivity_service.dart';
+import '../../services/practice_drafts.dart';
 
 class WritingPracticeScreen extends StatefulWidget {
   const WritingPracticeScreen({super.key});
@@ -18,6 +18,9 @@ class WritingPracticeScreen extends StatefulWidget {
 }
 
 class _WritingPracticeScreenState extends State<WritingPracticeScreen> {
+  static final _drafts = PracticeDrafts<({String text, String? topic})>();
+  late SessionSnapshot _draftSession;
+  late String _draftLanguage;
   final TextEditingController _writingController = TextEditingController();
   final WritingApiService _apiService = WritingApiService();
   final Random _random = Random();
@@ -108,6 +111,7 @@ class _WritingPracticeScreenState extends State<WritingPracticeScreen> {
       _currentTopic = list[_random.nextInt(list.length)];
       _feedback = null;
     });
+    _saveDraft();
   }
 
   void _showError(String message) {
@@ -174,7 +178,42 @@ class _WritingPracticeScreenState extends State<WritingPracticeScreen> {
   }
 
   @override
+  void initState() {
+    super.initState();
+    _draftSession = AuthService().captureSession();
+    _restoreDraft();
+    TargetLanguageService().addListener(_restoreDraft);
+    AuthService().addListener(_onSessionChanged);
+    _writingController.addListener(_saveDraft);
+  }
+
+  void _saveDraft() {
+    if (_draftSession.isCurrent) {
+      _drafts.write(_draftLanguage, (text: _writingController.text, topic: _currentTopic));
+    }
+  }
+
+  void _onSessionChanged() {
+    if (_draftSession.isCurrent) return;
+    _draftSession = AuthService().captureSession();
+    _restoreDraft();
+  }
+
+  void _restoreDraft() {
+    _draftLanguage = TargetLanguageService().currentLanguage;
+    final draft = _drafts.read(_draftLanguage);
+    _currentTopic = draft?.topic;
+    _writingController.text = draft?.text ?? '';
+    setState(() {
+      _feedback = null;
+      _isLoading = false;
+    });
+  }
+
+  @override
   void dispose() {
+    TargetLanguageService().removeListener(_restoreDraft);
+    AuthService().removeListener(_onSessionChanged);
     _writingController.dispose();
     super.dispose();
   }
@@ -300,7 +339,6 @@ class _WritingPracticeScreenState extends State<WritingPracticeScreen> {
               ),
             ),
           ),
-          bottomNavigationBar: const BottomNavBar(currentIndex: 2),
         );
       },
     );

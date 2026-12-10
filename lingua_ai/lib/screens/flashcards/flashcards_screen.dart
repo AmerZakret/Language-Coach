@@ -232,7 +232,7 @@ class _FlashcardsScreenState extends State<FlashcardsScreen> {
               child: Text(lang.getString('cancel'), style: const TextStyle(fontWeight: FontWeight.w700)),
             ),
             ElevatedButton(
-              style: ElevatedButton.styleFrom(backgroundColor: AppTheme.errorColor, foregroundColor: Colors.white),
+              style: ElevatedButton.styleFrom(backgroundColor: AppTheme.destructive, foregroundColor: Colors.white),
               onPressed: () async {
                 if (!isCurrent()) return;
                 Navigator.pop(context);

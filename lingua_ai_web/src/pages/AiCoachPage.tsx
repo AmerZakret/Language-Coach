@@ -9,6 +9,9 @@ import { useSessionGuard } from "../utils/useSessionGuard";
 import { getUserProgressKey } from "../utils/userKey";
 import { useNetwork } from "../context/NetworkContext";
 import { prepareSendMessage, sendMessage, getChatHistory, clearChatHistory, type ChatMessage } from "../api/aiCoachApi";
+import { practiceDrafts } from "../utils/practiceDrafts";
+
+const drafts = practiceDrafts<string>();
 
 const STARTER_PROMPTS = [
   { Icon: Utensils, key: "prompt_restaurant" },
@@ -28,7 +31,7 @@ export function AiCoachPage() {
   useEffect(() => subscribeIntentAcknowledgements(ownerNamespace, () => setRecoveryRevision(value => value + 1)), [ownerNamespace]);
 
   const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [input, setInput] = useState("");
+  const [input, setInput] = useState(() => drafts.read(targetLanguage) ?? "");
   const [isTyping, setIsTyping] = useState(false);
   const [historyLoading, setHistoryLoading] = useState(true);
   const [recoveryMessage, setRecoveryMessage] = useState<string | null>(null);
@@ -50,7 +53,7 @@ export function AiCoachPage() {
       visibleContext.current = captureSession;
       setMessages(prev => isCurrent() ? [] : prev);
       setRecoveryMessage(prev => isCurrent() ? null : prev);
-      setInput(prev => isCurrent() ? '' : prev);
+      setInput(prev => isCurrent() ? drafts.read(targetLanguage) ?? "" : prev);
       setSendingDisabled(false);
     }
     setIsTyping(prev => isCurrent() ? false : prev);
@@ -76,6 +79,11 @@ export function AiCoachPage() {
 
   useEffect(() => { endRef.current?.scrollIntoView({ block: "nearest" }); }, [messages, isTyping, historyLoading]);
 
+  function updateInput(value: string) {
+    drafts.write(targetLanguage, value);
+    setInput(value);
+  }
+
   const handleSend = async (content: string) => {
     const currentSession = captureSession();
     const revision = historyRevision.current;
@@ -92,7 +100,7 @@ export function AiCoachPage() {
       if (!isCurrent()) return;
       const userMsg: ChatMessage = { _id: `pending:${intent.id}`, role: 'user', message: content, createdAt: new Date().toISOString() };
       setMessages(prev => isCurrent() ? [...prev.filter(message => message._id !== userMsg._id), userMsg] : prev);
-      setInput('');
+      updateInput('');
       const response = await sendMessage(request, intent.id);
 
       if (!isCurrent()) return;
@@ -118,12 +126,12 @@ export function AiCoachPage() {
       const code = (error as { response?: { data?: { code?: unknown } } })?.response?.data?.code;
       if (code === "FEATURE_DISABLED") {
         setSendingDisabled(true);
-        setInput(content);
+        updateInput(content);
         setRecoveryMessage(null);
         return;
       }
       console.error('client_intent_recovery_needed');
-      setInput(content);
+      updateInput(content);
       setRecoveryMessage('Could not confirm this message. Its original operation is saved. Refresh to recover before sending a different message.');
       alert("Could not confirm this message. Saved work is preserved; refresh to recover.");
     } finally {
@@ -180,7 +188,7 @@ export function AiCoachPage() {
             <img src={aiCoachImg} alt="AI Coach" style={{ width: "22px", height: "22px", objectFit: "contain", filter: "brightness(0) invert(1)" }} />
           </div>
           <div>
-            <h1 className="text-2xl">{t('ai_coach')}</h1>
+            <h1 className="text-2xl">{t('ai_chat')}</h1>
             <div className="flex items-center gap-1.5">
               <div className="w-1.5 h-1.5 rounded-full" style={{ background: "#10B981" }} />
               <span style={{ fontSize: "11px", color: "var(--l-muted)" }}>{t("practicing_lang").replace("{lang}", t('lang_' + targetLanguage.toLowerCase()))}</span>
@@ -277,7 +285,7 @@ export function AiCoachPage() {
           <input
             type="text"
             value={input}
-            onChange={(e) => setInput(e.target.value)}
+            onChange={(e) => updateInput(e.target.value)}
             disabled={isTyping || historyLoading || isOffline || sendingDisabled || !token}
             aria-label={t("type_message")}
             placeholder={`${t('type_message')}...`}

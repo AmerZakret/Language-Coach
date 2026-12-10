@@ -135,7 +135,7 @@ export function ProfilePage() {
           </div>
         )}
       </section>
-      <button type="button" onClick={logout} className="btn-secondary mt-5"><LogOut size={17} aria-hidden="true" />{t("logout")}</button>
+      <button type="button" onClick={logout} className="btn-secondary lugani-logout mt-5"><LogOut size={17} aria-hidden="true" />{t("logout")}</button>
     </section>
   );
 }

@@ -1,6 +1,6 @@
 import { getOfflineQueueSession, isSessionCurrent } from '../utils/queueSession';
 import { targetLanguageCode } from '../utils/targetLanguage';
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { AlertCircle, CheckCircle2, Sparkles, WifiOff } from "lucide-react";
 import { useLanguage } from "../context/LanguageContext";
 import { useTargetLanguage } from "../context/TargetLanguageContext";
@@ -8,6 +8,9 @@ import { useNetwork } from "../context/NetworkContext";
 import { useAuth } from "../context/AuthContext";
 import { checkWriting } from "../api/aiCoachApi";
 import { writingTopics } from "../data/writingTopics";
+import { practiceDrafts } from "../utils/practiceDrafts";
+
+const drafts = practiceDrafts<{ topic: string; text: string }>();
 
 interface Feedback {
   score: number;
@@ -46,8 +49,7 @@ export function WritingPracticePage() {
   useAuth(); // Session changes must also clear pending writing UI state.
   const sessionRevision = getOfflineQueueSession().revision;
 
-  const [topic, setTopic] = useState("");
-  const [text, setText] = useState("");
+  const [, setDraftRevision] = useState(0);
   const [feedback, setFeedback] = useState<Feedback | null>(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -57,13 +59,28 @@ export function WritingPracticePage() {
   const topicsMap = writingTopics[language] || writingTopics['en'];
   const topics = topicsMap[targetCode] || topicsMap['en'];
 
-  useEffect(() => {
-    setTopic("");
+  const scope = JSON.stringify([sessionRevision, targetLanguage, language]);
+  const [feedbackScope, setFeedbackScope] = useState(scope);
+  if (feedbackScope !== scope) {
+    setFeedbackScope(scope);
     setError("");
     setFeedback(null);
-    setText("");
     setLoading(false);
-  }, [targetLanguage, topics, sessionRevision]);
+    setFeedbackDisabled(false);
+  }
+  const draft = drafts.read(targetLanguage);
+  const text = draft?.text ?? "";
+  const topic = draft?.topic && topics.includes(draft.topic) ? draft.topic : "";
+
+  function setTopic(value: string) {
+    drafts.write(targetLanguage, { topic: value, text: drafts.read(targetLanguage)?.text ?? "" });
+    setDraftRevision(revision => revision + 1);
+  }
+
+  function setText(value: string) {
+    drafts.write(targetLanguage, { topic: drafts.read(targetLanguage)?.topic ?? "", text: value });
+    setDraftRevision(revision => revision + 1);
+  }
 
   if (isOffline) {
     return (

@@ -214,6 +214,7 @@ class ProfileScreen extends StatelessWidget {
                         (_) => false,
                       );
                     },
+                    style: OutlinedButton.styleFrom(foregroundColor: AppTheme.error),
                     icon: const Icon(Icons.logout),
                     label: Text(lang.getString('logout')),
                   ),

@@ -64,11 +64,10 @@ export function AuthPage({ initialMode }: AuthPageProps) {
 
   return (
     <main className="lugani-auth">
-      <div>
-        <Brand />
+      <div className="lugani-auth-layout">
+        <div className="lugani-auth-brand"><Brand animate /></div>
         <section className="lugani-auth-panel">
           <h1>{t(mode === "login" ? "sign_in" : "create_account")}</h1>
-          {error && <p className="lugani-form-error rounded-lg p-3 mb-4" role="alert">{error}</p>}
           <form onSubmit={handleSubmit} className="space-y-4">
             {mode === "register" && (
               <div>
@@ -109,6 +108,7 @@ export function AuthPage({ initialMode }: AuthPageProps) {
           }}>
             {t(mode === "login" ? "sign_up_action" : "sign_in_action")}
           </button>
+          {error && <p className="lugani-form-error rounded-lg p-3 mt-3" role="alert">{error}</p>}
         </section>
       </div>
     </main>

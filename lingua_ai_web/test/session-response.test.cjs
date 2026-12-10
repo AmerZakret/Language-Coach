@@ -98,6 +98,7 @@ function harness(initial = {}) {
   };
   const jsx = (type, props) => ({ type, props });
   const sources = {
+    practiceDrafts: 'utils/practiceDrafts.ts',
     timelineCache: 'utils/timelineCache.ts', protocol: 'utils/clientProtocol.ts', compatibility: 'utils/releaseCompatibility.ts', userKey: 'utils/userKey.ts', queueSession: 'utils/queueSession.ts', authStorage: 'utils/authSessionStorage.ts', coordination: 'utils/browserCoordination.ts', localGuestCards: 'utils/localGuestCards.ts',
     policy: 'utils/syncRetryPolicy.ts', guard: 'utils/useSessionGuard.ts', auth: 'context/AuthContext.tsx',
     storage: 'utils/progressStorage.ts', types: 'types/progress.ts',
@@ -152,6 +153,7 @@ function harness(initial = {}) {
         if (path.endsWith('/localGuestCards')) return load('localGuestCards');
         if (path.endsWith('/browserCoordination')) return load('coordination');
         if (path.endsWith('/queueSession')) return load('queueSession');
+        if (path.endsWith('/practiceDrafts')) return load('practiceDrafts');
         if (path.endsWith('/targetLanguage')) return load('language');
         if (path.endsWith('/flashcardMutation')) return load('mutation');
         if (path.endsWith('/writingTopics')) return h.writingTopics || (h.writingTopics = { writingTopics: { en: { en: ['Topic'] } } });

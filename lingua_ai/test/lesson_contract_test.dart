@@ -21,6 +21,18 @@ void main() {
     await LanguageService().init();
   });
 
+  test('catalog level governs placement and survives caching independently of difficulty', () {
+    final summary = DummyData.getLessons('de').last.toJson()
+      ..['level'] = 'Beginner'
+      ..['difficulty'] = 'Elementary'
+      ..remove('questions');
+    final lesson = Lesson.fromJson(summary);
+    expect(lesson.difficulty, 'Elementary');
+    expect(lesson.curriculumLevel, 'Beginner');
+    expect(Lesson.fromJson(lesson.toJson()).curriculumLevel, 'Beginner');
+    expect(Lesson.fromJson(summary..remove('level')).curriculumLevel, 'Elementary');
+  });
+
   final seedIds = <String>{};
   for (final file in Directory('../lingua_ai_backend/src/lessons/data')
       .listSync(recursive: true).whereType<File>().where((file) => file.path.endsWith('.ts'))) {

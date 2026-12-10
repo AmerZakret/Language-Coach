@@ -415,7 +415,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
                 }
               },
               style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.red,
+                backgroundColor: AppTheme.destructive,
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
               ),
@@ -925,11 +925,11 @@ class _CommunityScreenState extends State<CommunityScreen> {
                         value: 'delete',
                         child: Row(
                           children: [
-                            const Icon(Icons.delete_rounded, size: 18, color: Colors.red),
+                            Icon(Icons.delete_rounded, size: 18, color: AppTheme.error),
                             const SizedBox(width: 8),
                             Text(
                               lang.getString('delete'),
-                              style: const TextStyle(color: Colors.red),
+                              style: TextStyle(color: AppTheme.error),
                             ),
                           ],
                         ),

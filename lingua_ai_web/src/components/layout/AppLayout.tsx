@@ -1,19 +1,20 @@
-import { BookOpen, Globe, House, Mic, Moon, Sun, User, Users, WifiOff } from "lucide-react";
+import { BookOpen, Globe, House, Moon, Sun, User, Users, WifiOff } from "lucide-react";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { Brand } from "../common/Brand";
 import { useLanguage } from "../../context/LanguageContext";
 import { useNetwork } from "../../context/NetworkContext";
 import { useTargetLanguage } from "../../context/TargetLanguageContext";
 import { useTheme } from "../../context/ThemeContext";
+import { practiceDestinations } from "./practiceDestinations";
 
 const destinations = [
   { path: "/", label: "home", icon: House },
   { path: "/lessons", label: "lessons", icon: BookOpen },
-  { path: "/practice", label: "practice", icon: Mic },
+  ...practiceDestinations,
   { path: "/community", label: "community", icon: Users },
   { path: "/profile", label: "profile", icon: User },
 ];
-const practicePaths = ["/writing", "/ai-coach", "/flashcards", "/pronunciation-practice"];
+const compactPaths = new Set(["/", "/lessons", "/ai-coach", "/community"]);
 
 export function AppLayout() {
   const { t, language, setLanguage } = useLanguage();
@@ -25,10 +26,9 @@ export function AppLayout() {
   function navigation(compact: boolean) {
     return (
       <nav className={compact ? "lugani-dock" : "lugani-rail-links"} aria-label={t("navigation")}>
-        {destinations.slice(0, compact ? 4 : 5).map(({ path, label, icon: Icon }) => (
-          <NavLink key={path} to={path} end={path === "/"} className={({ isActive }) =>
-            isActive || (path === "/practice" && practicePaths.includes(pathname)) ? "selected" : undefined
-          }>
+        {destinations.filter(({ path }) => !compact || compactPaths.has(path)).map(({ path, label, icon: Icon, ...destination }) => (
+          <NavLink key={path} to={path} end={path === "/"} data-skill={"skill" in destination ? destination.skill : undefined}
+            className={({ isActive }) => isActive ? "selected" : undefined}>
             <Icon aria-hidden="true" size={21} />
             <span>{t(label)}</span>
           </NavLink>

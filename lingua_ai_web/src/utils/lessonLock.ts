@@ -1,10 +1,14 @@
 import type { Lesson } from '../types/lesson';
 
+export function lessonLevel(lesson: Lesson): string {
+  return lesson.level || lesson.difficulty || "Beginner";
+}
+
 export function isLessonLocked(lesson: Lesson, allLessons: Lesson[], completedLessonIds: string[]): boolean {
-  const level = lesson.level || "Beginner";
+  const level = lessonLevel(lesson);
   if (level === "Beginner") return false;
 
-  const getLessonsAtLevel = (lvl: string) => allLessons.filter((l) => (l.level || "Beginner") === lvl);
+  const getLessonsAtLevel = (lvl: string) => allLessons.filter((l) => lessonLevel(l) === lvl);
   
   const isLevelCompleted = (lvl: string) => {
     const lvlLessons = getLessonsAtLevel(lvl);

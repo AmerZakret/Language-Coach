@@ -1,12 +1,15 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { BookOpen, CheckCircle2, ChevronRight, Lock } from "lucide-react";
+import { ArrowRight, BookOpen, CheckCircle2, Lock, MessageCircle, Pencil } from "lucide-react";
+import { useAuth } from "../context/AuthContext";
 import { useTargetLanguage } from "../context/TargetLanguageContext";
 import { useProgress } from "../context/ProgressContext";
 import { useLanguage } from "../context/LanguageContext";
 import { loadLessonCatalog } from "../utils/lessonCatalog";
 import type { LessonCatalog } from "../utils/lessonCatalog";
-import { isLessonLocked } from "../utils/lessonLock";
+import { isLessonLocked, lessonLevel } from "../utils/lessonLock";
+import { checkpointTime } from "../utils/lessonCheckpoint";
+import { getUserProgressKey } from "../utils/userKey";
 
 const levelLabels: Record<string, string> = {
   Beginner: "beginner",
@@ -18,6 +21,7 @@ const levelLabels: Record<string, string> = {
 };
 
 export function LessonsPage() {
+  const { user, isGuest, token } = useAuth();
   const { targetLanguage } = useTargetLanguage();
   const { progress } = useProgress();
   const { t } = useLanguage();
@@ -34,9 +38,14 @@ export function LessonsPage() {
   const catalog = loaded?.language === targetLanguage ? loaded.catalog : undefined;
   const lessons = catalog?.lessons ?? [];
   const completed = lessons.filter(l => progress.completedLessonIds.includes(l.id)).length;
+  const owner = getUserProgressKey(user, isGuest, token);
+  const eligible = lessons.filter(lesson => !progress.completedLessonIds.includes(lesson.id)
+    && !isLessonLocked(lesson, lessons, progress.completedLessonIds));
+  const current = eligible.map(lesson => ({ id: lesson.id, time: checkpointTime(owner, lesson) }))
+    .filter(item => item.time > 0).sort((a, b) => b.time - a.time)[0]?.id ?? eligible[0]?.id;
   const groups = new Map<string, typeof lessons>();
   for (const lesson of lessons) {
-    const level = lesson.level || "Beginner";
+    const level = lessonLevel(lesson);
     const group = groups.get(level) ?? [];
     group.push(lesson);
     groups.set(level, group);
@@ -61,18 +70,24 @@ export function LessonsPage() {
               {group.map(lesson => {
                 const complete = progress.completedLessonIds.includes(lesson.id);
                 const locked = isLessonLocked(lesson, lessons, progress.completedLessonIds);
-                const Icon = locked ? Lock : complete ? CheckCircle2 : BookOpen;
+                const time = !locked && !complete ? checkpointTime(owner, lesson) : 0;
+                const Icon = /conversation|speaking/i.test(lesson.category) ? MessageCircle
+                  : /grammar|writing/i.test(lesson.category) ? Pencil : BookOpen;
+                const StateIcon = locked ? Lock : complete ? CheckCircle2 : ArrowRight;
                 const details = <>
-                  <Icon size={22} aria-hidden="true" />
+                  <div className="lugani-card-top">
+                    <span className="lugani-topic-icon"><Icon size={20} aria-hidden="true" /></span>
+                    <span>{lesson.category}</span>
+                  </div>
                   <div>
                     <h3 dir="auto">{lesson.title}</h3>
-                    <p className="lugani-muted">{locked ? t("locked") : complete ? t("completed") : `${lesson.duration} ${t("min")} · ${lesson.xpReward} XP`}</p>
-                    {lesson.description && <p className="lugani-muted" dir="auto">{lesson.description}</p>}
+                    <p className="lugani-muted">{lesson.duration} {t("min")} <span aria-hidden="true">·</span> {lesson.xpReward} XP</p>
                   </div>
-                  {!locked && <ChevronRight size={19} aria-hidden="true" />}
+                  <span className="lugani-card-state"><span>{t(locked ? "locked" : complete ? "completed" : time ? "continue_lesson" : "start_lesson")}</span>
+                    <StateIcon className="lugani-cue" size={18} aria-hidden="true" /></span>
                 </>;
                 return (
-                  <li key={lesson.id} className="lugani-catalog-row">
+                  <li key={lesson.id} className="lugani-catalog-row" data-current={lesson.id === current} data-locked={locked}>
                     {locked ? <div className="lugani-catalog-entry">{details}</div>
                       : <Link className="lugani-catalog-entry" to={`/lessons/${encodeURIComponent(lesson.id)}`}>{details}</Link>}
                   </li>

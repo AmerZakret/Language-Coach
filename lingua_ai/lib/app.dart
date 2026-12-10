@@ -18,7 +18,7 @@ class LinguaAIApp extends StatelessWidget {
       listenable: themeService,
       builder: (context, _) {
         return MaterialApp(
-          title: 'lugani',
+          title: 'Lugani',
           debugShowCheckedModeBanner: false,
           theme: AppTheme.lightTheme,
           darkTheme: AppTheme.darkTheme,

@@ -16,7 +16,10 @@ class Question {
   factory Question.fromJson(Map<String, dynamic> json) {
     return Question(
       id: json['id']?.toString() ?? '',
-      question: json['question'] ?? json['text'] ?? '', // Fallback for old 'text' field
+      question:
+          json['question'] ??
+          json['text'] ??
+          '', // Fallback for old 'text' field
       options: List<String>.from(json['options'] ?? []),
       correctAnswer: json['correctAnswer'] ?? '',
       type: json['type'] ?? 'multiple_choice',
@@ -43,6 +46,12 @@ class Lesson {
   final String description;
   final String category;
   final String difficulty;
+  final String? level;
+  String get curriculumLevel {
+    final value = level;
+    return value == null || value.isEmpty ? difficulty : value;
+  }
+
   final int duration;
   final int xpReward;
   final List<Question> questions;
@@ -55,6 +64,7 @@ class Lesson {
     required this.description,
     required this.category,
     required this.difficulty,
+    this.level,
     required this.duration,
     required this.xpReward,
     required this.questions,
@@ -63,8 +73,10 @@ class Lesson {
 
   factory Lesson.fromJson(Map<String, dynamic> json) {
     if (json.containsKey('error') ||
-        json['id'] is! String || (json['id'] as String).isEmpty ||
-        json['title'] is! String || (json['title'] as String).isEmpty ||
+        json['id'] is! String ||
+        (json['id'] as String).isEmpty ||
+        json['title'] is! String ||
+        (json['title'] as String).isEmpty ||
         !languageCodes.contains(json['targetLanguage'])) {
       throw const FormatException('Invalid lesson response');
     }
@@ -73,11 +85,22 @@ class Lesson {
       targetLanguage: json['targetLanguage'] as String,
       title: json['title'] ?? '',
       description: json['description'] ?? '',
-      category: json['category'] ?? json['type'] ?? 'Vocabulary', // Fallback for 'type'
-      difficulty: json['difficulty'] ?? json['level'] ?? 'Beginner', // Fallback for 'level'
-      duration: json['duration'] ?? json['durationMinutes'] ?? 0, // Fallback for 'durationMinutes'
+      category:
+          json['category'] ??
+          json['type'] ??
+          'Vocabulary', // Fallback for 'type'
+      difficulty:
+          json['difficulty'] ??
+          json['level'] ??
+          'Beginner', // Fallback for 'level'
+      level: json['level'] is String ? json['level'] as String : null,
+      duration:
+          json['duration'] ??
+          json['durationMinutes'] ??
+          0, // Fallback for 'durationMinutes'
       xpReward: json['xpReward'] ?? 0,
-      questions: (json['questions'] as List?)
+      questions:
+          (json['questions'] as List?)
               ?.map((q) => Question.fromJson(q))
               .toList() ??
           [],
@@ -93,6 +116,7 @@ class Lesson {
       'description': description,
       'category': category,
       'difficulty': difficulty,
+      if (level != null) 'level': level,
       'duration': duration,
       'xpReward': xpReward,
       'questions': questions.map((q) => q.toJson()).toList(),

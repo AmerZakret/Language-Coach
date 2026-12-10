@@ -4,13 +4,29 @@ import 'package:lingua_ai/services/theme_service.dart';
 class AppTheme {
   static const cream = Color(0xFFFFFBE6);
   static const ink = Color(0xFF23312C);
-  static const forest = Color(0xFF16241E);
+  static const navy = Color(0xFF141821);
   static const ivory = Color(0xFFF5F2E6);
   static const mint = Color(0xFFB9E4C9);
   static const orange = Color(0xFFFF9800);
   static const primaryColor = Color(0xFF356859);
   static const secondaryColor = primaryColor;
   static const accentColor = primaryColor;
+  static const destructive = Color(0xFFA93637);
+
+  static ({Color ink, Color surface}) skill(String name) {
+    final (foreground, background) = switch ((name, _dark)) {
+      ('chat', true) => (0xFFDBCAFF, 0xFF362C50),
+      ('chat', false) => (0xFF58438B, 0xFFECE5FB),
+      ('writing', true) => (0xFFFFD28D, 0xFF423523),
+      ('writing', false) => (0xFF734A12, 0xFFFFF0D8),
+      ('speaking', true) => (0xFFA1E6F2, 0xFF203D49),
+      ('speaking', false) => (0xFF18596B, 0xFFDFF2F6),
+      (_, true) => (0xFFB9E4C9, 0xFF263E37),
+      _ => (0xFF285B47, 0xFFE2F1E7),
+    };
+    return (ink: Color(foreground), surface: Color(background));
+  }
+
   static const errorColor = Color(0xFF8F3029);
   static const sans = 'Source Sans 3';
   static const serif = 'Source Serif 4';
@@ -18,17 +34,17 @@ class AppTheme {
 
   static bool get _dark => ThemeService().isDarkMode;
   static Color get surfaceColor =>
-      _dark ? const Color(0xFF20342C) : Colors.white;
-  static Color get backgroundColor => _dark ? forest : const Color(0xFFF7F7F0);
+      _dark ? const Color(0xFF202735) : Colors.white;
+  static Color get backgroundColor => _dark ? navy : const Color(0xFFF8F8F3);
   static Color get primaryLight =>
-      _dark ? const Color(0xFF395646) : const Color(0xFFE2EFE5);
+      _dark ? const Color(0xFF2A403A) : const Color(0xFFE2EFE5);
   static Color get textPrimary => _dark ? ivory : ink;
   static Color get textSecondary =>
-      _dark ? const Color(0xFFBECAC0) : const Color(0xFF4E6258);
+      _dark ? const Color(0xFFC2C9D5) : const Color(0xFF4E6258);
   static Color get border =>
-      _dark ? const Color(0xFF50695B) : const Color(0xFF86988E);
+      _dark ? const Color(0xFF758399) : const Color(0xFF86988E);
   static Color get divider =>
-      _dark ? const Color(0xFF334A3D) : const Color(0xFFCBD5C8);
+      _dark ? const Color(0xFF39465B) : const Color(0xFFCBD5C8);
   static Color get action => _dark ? mint : primaryColor;
   static Color get success => _dark ? mint : const Color(0xFF285740);
   static Color get successSurface =>
@@ -69,12 +85,12 @@ class AppTheme {
   static ThemeData get darkTheme => _theme(true);
 
   static ThemeData _theme(bool dark) {
-    final surface = dark ? const Color(0xFF20342C) : Colors.white;
+    final surface = dark ? const Color(0xFF202735) : Colors.white;
     final text = dark ? ivory : ink;
     final primary = dark ? mint : primaryColor;
-    final onPrimary = dark ? forest : Colors.white;
-    final outline = dark ? const Color(0xFF50695B) : const Color(0xFF86988E);
-    final selection = dark ? const Color(0xFF395646) : const Color(0xFFE2EFE5);
+    final onPrimary = dark ? navy : Colors.white;
+    final outline = dark ? const Color(0xFF758399) : const Color(0xFF86988E);
+    final selection = dark ? const Color(0xFF2A403A) : const Color(0xFFE2EFE5);
     final shape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(buttonRadius),
     );
@@ -88,19 +104,41 @@ class AppTheme {
           secondary: primary,
           surface: surface,
           onSurface: text,
+          onSurfaceVariant: dark
+              ? const Color(0xFFC2C9D5)
+              : const Color(0xFF4E6258),
+          surfaceContainerLowest: dark ? navy : Colors.white,
+          surfaceContainerLow: dark ? surface : const Color(0xFFF8F8F3),
+          surfaceContainer: dark
+              ? const Color(0xFF252E3E)
+              : const Color(0xFFEFF3ED),
+          surfaceContainerHigh: dark
+              ? const Color(0xFF2B3547)
+              : const Color(0xFFE8EEE6),
+          surfaceContainerHighest: dark
+              ? const Color(0xFF303C50)
+              : const Color(0xFFE1E9E0),
+          outlineVariant: dark
+              ? const Color(0xFF39465B)
+              : const Color(0xFFCBD5C8),
           outline: outline,
           primaryContainer: selection,
           onPrimaryContainer: text,
           secondaryContainer: selection,
           onSecondaryContainer: text,
           error: dark ? const Color(0xFFFFBEB4) : errorColor,
+          onError: dark ? const Color(0xFF421613) : Colors.white,
+          errorContainer: dark
+              ? const Color(0xFF502E2A)
+              : const Color(0xFFFAEAE6),
+          onErrorContainer: dark ? const Color(0xFFFFBEB4) : errorColor,
         );
     final base = ThemeData(
       useMaterial3: true,
       colorScheme: scheme,
       fontFamily: sans,
       fontFamilyFallback: scriptFallbacks,
-      scaffoldBackgroundColor: dark ? forest : const Color(0xFFF7F7F0),
+      scaffoldBackgroundColor: dark ? navy : const Color(0xFFF8F8F3),
     );
     TextStyle title(TextStyle? style) => (style ?? const TextStyle()).copyWith(
       fontFamily: serif,
@@ -121,13 +159,14 @@ class AppTheme {
         elevation: 0,
         scrolledUnderElevation: 0,
       ),
-      dividerColor: dark ? const Color(0xFF334A3D) : const Color(0xFFCBD5C8),
+      dividerColor: dark ? const Color(0xFF39465B) : const Color(0xFFCBD5C8),
       focusColor: primary.withValues(alpha: .26),
       textSelectionTheme: TextSelectionThemeData(
         cursorColor: primary,
         selectionColor: selection,
         selectionHandleColor: primary,
       ),
+      dialogTheme: DialogThemeData(backgroundColor: surface),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: surface,
@@ -146,6 +185,7 @@ class AppTheme {
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
           minimumSize: const Size(48, 48),
+          visualDensity: VisualDensity.standard,
           shape: shape,
           textStyle: const TextStyle(
             fontFamily: sans,
@@ -172,6 +212,7 @@ class AppTheme {
         style: OutlinedButton.styleFrom(
           foregroundColor: text,
           minimumSize: const Size(48, 48),
+          visualDensity: VisualDensity.standard,
           shape: shape,
           side: BorderSide(color: outline),
           textStyle: const TextStyle(
