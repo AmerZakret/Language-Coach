@@ -12,13 +12,19 @@ export function CommunityImage({
 }) {
   const [image, setImage] = useState<{
     source: string;
+    base: string;
     ownerToken: string;
     url: string;
   }>();
   useEffect(() => {
     if (!token) return;
-    const url = new URL(src, baseUrl),
+    let url: URL, base: URL;
+    try {
       base = new URL(baseUrl);
+      url = new URL(src, base);
+    } catch {
+      return;
+    }
     if (
       url.origin !== base.origin ||
       url.username ||
@@ -36,6 +42,7 @@ export function CommunityImage({
         credentials: "omit",
         signal: abort.signal,
         cache: "no-store",
+        redirect: "error",
       });
       if (
         !response.ok ||
@@ -62,14 +69,14 @@ export function CommunityImage({
       blobUrl = URL.createObjectURL(
         new Blob(parts, { type: response.headers.get("content-type")! }),
       );
-      setImage({ source: src, ownerToken: token, url: blobUrl });
+      setImage({ source: src, base: baseUrl, ownerToken: token, url: blobUrl });
     })().catch(() => undefined);
     return () => {
       abort.abort();
       if (blobUrl) URL.revokeObjectURL(blobUrl);
     };
   }, [src, token, baseUrl]);
-  return image && image.ownerToken === token && image.source === src ? (
+  return image && image.ownerToken === token && image.source === src && image.base === baseUrl ? (
     <img
       src={image.url}
       alt="post content"

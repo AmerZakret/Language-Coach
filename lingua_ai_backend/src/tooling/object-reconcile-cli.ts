@@ -57,7 +57,9 @@ export async function main(args = process.argv.slice(2)) {
       autoIndex: false,
       autoCreate: false,
       serverSelectionTimeoutMS: 5000,
-      timeoutMS: 5000,
+      connectTimeoutMS: 5000,
+      waitQueueTimeoutMS: 5000,
+      socketTimeoutMS: 5000,
     });
   try {
     await Promise.all([op.connect(), mongo.asPromise()]);
@@ -89,7 +91,11 @@ export async function main(args = process.argv.slice(2)) {
         .db!.collection('communityposts')
         .find(
           { imageUrl: { $type: 'string' } },
-          { projection: { imageUrl: 1 }, timeoutMS: 5000 },
+          {
+            projection: { imageUrl: 1 },
+            maxTimeMS: 5000,
+            signal: AbortSignal.timeout(5000),
+          },
         )
         .limit(501)
         .toArray();

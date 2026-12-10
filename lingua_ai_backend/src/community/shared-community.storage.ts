@@ -244,7 +244,10 @@ export class SharedCommunityStorage {
       if (
         !(await this.mongo
           .db!.collection('communityposts')
-          .findOne({ imageUrl: url }, { timeoutMS: 5000 }))
+          .findOne(
+            { imageUrl: url },
+            { maxTimeMS: 5000, signal: AbortSignal.timeout(5000) },
+          ))
       )
         throw new NotFoundException();
       await this.checkAvailability();

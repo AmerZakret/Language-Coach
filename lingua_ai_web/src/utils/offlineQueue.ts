@@ -349,12 +349,21 @@ export const processOfflineQueue = async (userId: string, waitForActive = false)
                 resetResult = (await apiClient.delete(`/progress/${session.userId}`, { ...config, data: { expectedEpoch: payload.expectedEpoch } })).data;
                 if (resetResult?.progressEpoch !== payload.expectedEpoch + 1) throw new InvalidQueuedPayload('Invalid reset acknowledgement');
                 break;
-              case 'complete-lesson':
+              case 'complete-lesson': {
                 if (!Number.isInteger(payload.score)) throw new InvalidQueuedPayload('Completion has no recorded score');
                 if (!validProgressEpoch(payload.progressEpoch)) throw new InvalidQueuedPayload('Completion has no acknowledged epoch', payload.progressEpoch === undefined ? 'MISSING_PROGRESS_EPOCH' : 'INVALID_PROGRESS_EPOCH');
-                completion = (await apiClient.post(`/progress/${session.userId}/complete-lesson`, { lessonId: payload.lessonId, score: payload.score, progressEpoch: payload.progressEpoch }, config)).data?.data;
+                const languageBound = payload._lessonLanguageBound === true;
+                const language = tryTargetLanguageCode(payload.targetLanguage);
+                if (languageBound && !language) throw new InvalidQueuedPayload('Completion has an invalid lesson language');
+                completion = (await apiClient.post(`/progress/${session.userId}/complete-lesson`, {
+                  lessonId: payload.lessonId,
+                  score: payload.score,
+                  progressEpoch: payload.progressEpoch,
+                  ...(languageBound ? { targetLanguage: language } : {}),
+                }, config)).data?.data;
                 if (completion?.progressEpoch !== payload.progressEpoch) throw new InvalidQueuedPayload('Invalid completion acknowledgement');
                 break;
+              }
               case 'create-flashcard': {
                 const response = await apiClient.post('/flashcards', {
                   targetWord: payload.targetWord, turkishTranslation: payload.turkishTranslation,

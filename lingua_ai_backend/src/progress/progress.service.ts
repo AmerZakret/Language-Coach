@@ -133,6 +133,7 @@ export class ProgressService implements OnModuleInit {
     lessonId: string,
     score: number,
     progressEpoch: number,
+    selectedLanguage?: string,
   ) {
     // The completion's unique key and the XP award commit together. MongoDB
     // retries write conflicts, including simultaneous different lessons.
@@ -150,6 +151,15 @@ export class ProgressService implements OnModuleInit {
           if (!lesson)
             throw new NotFoundException(`Lesson with ID ${lessonId} not found`);
           const lang = targetLanguageCode(lesson.targetLanguage);
+          if (
+            selectedLanguage !== undefined &&
+            targetLanguageCode(selectedLanguage) !== lang
+          ) {
+            throw new BadRequestException({
+              code: 'LESSON_LANGUAGE_MISMATCH',
+              message: 'Lesson language does not match the selected language.',
+            });
+          }
           const existing = await this.progressModel
             .findOne({ userId: user._id.toString(), lessonId })
             .session(session);

@@ -85,6 +85,9 @@ export const ProgressProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     const isCurrent = captureOwner();
     if (!isCurrent()) return;
     const language = targetLanguageCode(lessonLanguage);
+    if (!captureContext()() || language !== targetLanguageCode(targetLanguage)) {
+      throw new Error('Lesson language does not match the selected language');
+    }
     if (!validLessonScore(score)) throw new Error('Invalid completion score');
     if (backendSession) {
       // Persist before any HTTP, including ordinary online completion. A retry

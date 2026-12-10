@@ -39,7 +39,7 @@ export async function verifyTransactions(
   timeoutMS: number,
 ): Promise<'ok' | 'UNSUPPORTED_TOPOLOGY' | 'TRANSACTION_CHECK_FAILED'> {
   const db = connection.db!;
-  const hello = await db.admin().command({ hello: 1 }, { signal, timeoutMS });
+  const hello = await db.admin().command({ hello: 1 }, { signal });
   const sharded = hello.msg === 'isdbgrid';
   if (
     (!hello.setName && !sharded) ||
@@ -60,7 +60,6 @@ export async function verifyTransactions(
       {
         session,
         signal,
-        timeoutMS,
         maxTimeMS: timeoutMS,
         projection: { _id: 1 },
       },
@@ -70,7 +69,7 @@ export async function verifyTransactions(
     result = 'TRANSACTION_CHECK_FAILED';
   } finally {
     if (session.inTransaction())
-      await session.abortTransaction({ timeoutMS }).catch(() => {
+      await session.abortTransaction().catch(() => {
         result = 'TRANSACTION_CHECK_FAILED';
       });
     await session.endSession().catch(() => {});
@@ -89,7 +88,7 @@ export async function verifyIndexes(
         signal.throwIfAborted();
         const indexes = await connection
           .db!.collection(expected.collection)
-          .listIndexes({ timeoutMS })
+          .listIndexes({ maxTimeMS: timeoutMS })
           .toArray();
         return inspectIndexes(expected, indexes);
       } catch {

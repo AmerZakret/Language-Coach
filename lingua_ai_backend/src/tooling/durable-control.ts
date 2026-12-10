@@ -269,7 +269,10 @@ export async function coordinateAuthority(
         throw new Error('NEW_ENVIRONMENT_CONFIRMATION_REQUIRED');
       const existingMongo = await mongo
         .db!.collection('timelinecontrol')
-        .findOne({}, { timeoutMS: op.timeout });
+        .findOne(
+          {},
+          { maxTimeMS: op.timeout, signal: AbortSignal.timeout(op.timeout) },
+        );
       if (existingMongo) {
         // A matching Mongo event is insufficient when the independent history is missing.
         // Only an intact, already committed independent initialization can resume this step.
@@ -292,7 +295,14 @@ export async function coordinateAuthority(
       }
       // Retrying our exact initialization may find the matching Mongo control; never adopt existing user data.
       const collections = await mongo
-        .db!.listCollections({}, { nameOnly: true, timeoutMS: op.timeout })
+        .db!.listCollections(
+          {},
+          {
+            nameOnly: true,
+            maxTimeMS: op.timeout,
+            signal: AbortSignal.timeout(op.timeout),
+          },
+        )
         .toArray();
       for (const { name } of collections) {
         if (
@@ -302,9 +312,13 @@ export async function coordinateAuthority(
         )
           continue;
         if (
-          await mongo
-            .db!.collection(name)
-            .findOne({}, { timeoutMS: op.timeout })
+          await mongo.db!.collection(name).findOne(
+            {},
+            {
+              maxTimeMS: op.timeout,
+              signal: AbortSignal.timeout(op.timeout),
+            },
+          )
         )
           throw new Error('NEW_EMPTY_ENVIRONMENT_REQUIRED');
       }
@@ -430,7 +444,10 @@ export async function coordinateAuthority(
       // Provisioning is explicit and CLOSED. Existing unrelated control is never adopted.
       const exists = await mongo
         .db!.collection('timelinecontrol')
-        .findOne({}, { timeoutMS: op.timeout });
+        .findOne(
+          {},
+          { maxTimeMS: op.timeout, signal: AbortSignal.timeout(op.timeout) },
+        );
       if (exists) {
         const row = await readTimelineControl(mongo, op.timeout);
         if (

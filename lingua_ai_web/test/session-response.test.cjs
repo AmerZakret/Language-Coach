@@ -1132,12 +1132,15 @@ test('Phase 6C: pending reset hides cache only optimistically; terminal failure 
   await h.value().completeLesson('two', 80, 90, 'en'); await h.settle();
   assert.equal(h.value().progress.totalXp, 80);
 });
-test('Phase 6C: held English lesson completion remains English after selection changes to German', async () => {
+test('Phase 6C: stale English completion is rejected while English work already queued still replays', async () => {
   const h = await offlineProgressHarness(), owner = `registered_${A}`, store = h.load('storage');
   const finishingLesson = h.value().completeLesson;
   store.saveProgress(owner, 'de', { ...progress(200), completedLessonIds: ['german'], lessonScores: { german: 80 } });
-  h.language = 'German'; h.localStorage.setItem('linguaai_target_language', 'German'); h.child.render(); await h.settle();
   await finishingLesson('one', 50, 73, 'en'); await h.settle();
+  h.language = 'German'; h.localStorage.setItem('linguaai_target_language', 'German'); h.child.render(); await h.settle();
+  await assert.rejects(finishingLesson('two', 80, 90, 'en'), /Lesson language/);
+  await assert.rejects(h.value().completeLesson('two', 80, 90, 'en'), /Lesson language/);
+  assert.equal(h.load('queue').getOfflineQueue().length, 1);
   assert.equal(h.load('queue').getOfflineQueue()[0].payload.targetLanguage, 'en');
   assert.equal(h.value().progress.totalXp, 200);
   h.fetchProgress = async () => ({ ...progress(200), completedLessonIds: ['german'], lessonScores: { german: 80 } });

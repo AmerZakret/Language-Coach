@@ -26,6 +26,19 @@ import { SecurityModule } from './security/security.module';
       imports: [ConfigModule],
       useFactory: (configService: ConfigService) => ({
         uri: configService.get<string>('MONGODB_URI'),
+        // Driver 7.8 disables timeoutMS. Bound each network phase explicitly.
+        serverSelectionTimeoutMS: configService.getOrThrow<number>(
+          'READINESS_TIMEOUT_MS',
+        ),
+        connectTimeoutMS: configService.getOrThrow<number>(
+          'READINESS_TIMEOUT_MS',
+        ),
+        waitQueueTimeoutMS: configService.getOrThrow<number>(
+          'READINESS_TIMEOUT_MS',
+        ),
+        socketTimeoutMS: configService.getOrThrow<number>(
+          'READINESS_TIMEOUT_MS',
+        ),
         ...(configService.get('NODE_ENV') === 'production' ||
         configService.get('TIMELINE_AUTHORITY_MODE') === 'DURABLE_REQUIRED' ||
         configService.get('DEPLOYMENT_PROFILE') === 'DURABLE_REQUIRED'
@@ -33,15 +46,6 @@ import { SecurityModule } from './security/security.module';
               autoIndex: false,
               autoCreate: false,
               bufferCommands: false,
-              serverSelectionTimeoutMS: configService.get<number>(
-                'READINESS_TIMEOUT_MS',
-              ),
-              connectTimeoutMS: configService.get<number>(
-                'READINESS_TIMEOUT_MS',
-              ),
-              waitQueueTimeoutMS: configService.get<number>(
-                'READINESS_TIMEOUT_MS',
-              ),
               retryAttempts: 1,
               connectionErrorFactory: () =>
                 new Error('Database connection unavailable'),

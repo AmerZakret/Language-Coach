@@ -31,10 +31,10 @@ export async function readTimelineControl(
         {},
         {
           session,
-          signal,
+          signal:
+            signal ?? (session ? undefined : AbortSignal.timeout(timeoutMS)),
           readPreference: 'primary',
           maxTimeMS: timeoutMS,
-          ...(session ? {} : { timeoutMS }),
         },
       )
       .limit(2)
@@ -54,7 +54,10 @@ export async function verifyTimelineSchema(
 ): Promise<void> {
   try {
     const info = await connection
-      .db!.listCollections({ name: CONTROL_COLLECTION }, { timeoutMS })
+      .db!.listCollections(
+        { name: CONTROL_COLLECTION },
+        { maxTimeMS: timeoutMS, signal: AbortSignal.timeout(timeoutMS) },
+      )
       .next();
     if (
       !info ||
@@ -178,12 +181,14 @@ export class TimelineWriteGate {
     try {
       const expected = this.expectation(expectedTimeline);
       await this.independent(expected);
+      const commitTimeout = session.defaultTransactionOptions?.maxCommitTimeMS;
       if (
         !session.inTransaction() ||
         session.hasEnded ||
-        !Number.isSafeInteger(session.timeoutMS) ||
-        session.timeoutMS! <= 0 ||
-        session.timeoutMS! > this.timeout() ||
+        commitTimeout === undefined ||
+        !Number.isSafeInteger(commitTimeout) ||
+        commitTimeout <= 0 ||
+        commitTimeout > this.timeout() ||
         !this.infrastructureReady()
       )
         throw new TimelineControlError('TIMELINE_CONTROL_UNAVAILABLE');
@@ -211,9 +216,7 @@ export class TimelineWriteGate {
     } catch (error) {
       // Fail the caller's transaction even if a caller accidentally catches us.
       if (session.inTransaction())
-        await session
-          .abortTransaction({ timeoutMS: this.timeout() })
-          .catch(() => undefined);
+        await session.abortTransaction().catch(() => undefined);
       if (error instanceof TimelineControlError) throw error;
       throw new TimelineControlError('FENCE_CONFLICT');
     }

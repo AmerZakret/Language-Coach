@@ -51,6 +51,7 @@ function allowed(component, name, policy) {
     return policy.backend.rootModules.includes(source) || policy.backend.runtimeDirectories.includes(source.split('/')[0]);
   }
   if (component === 'web') return policy.web.rootFiles.includes(name)
+    || policy.web.assetFiles.includes(name)
     || (policy.web.assetDirectories.includes(name.split('/')[0]) && policy.web.extensions.includes(path.extname(name).toLowerCase()));
   if (component === 'pronunciation') return policy.pronunciation.sourceFiles.includes(name);
   return false;

@@ -88,7 +88,9 @@ export async function main(args = process.argv.slice(2)) {
     autoIndex: false,
     autoCreate: false,
     serverSelectionTimeoutMS: c.READINESS_TIMEOUT_MS,
-    timeoutMS: c.READINESS_TIMEOUT_MS,
+    connectTimeoutMS: c.READINESS_TIMEOUT_MS,
+    waitQueueTimeoutMS: c.READINESS_TIMEOUT_MS,
+    socketTimeoutMS: c.READINESS_TIMEOUT_MS,
   });
   const authority = new DurableTimelineAuthority(new ConfigService(c));
   try {

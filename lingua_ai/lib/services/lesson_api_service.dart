@@ -16,6 +16,10 @@ class LessonNotFoundException implements Exception {
   String toString() => 'Lesson not found: $id';
 }
 
+class LessonLanguageMismatchException implements Exception {
+  const LessonLanguageMismatchException();
+}
+
 class LessonApiService {
   Future<List<Lesson>> fetchLessons(String targetLanguage) async {
     final code = TargetLanguage.code(targetLanguage);
@@ -38,7 +42,8 @@ class LessonApiService {
         await prefs.setString(cacheKey, response.body);
         if (revision != DataTimeline().revision) throw const TimelineRecoveryRequired();
 
-        return data.map((json) => Lesson.fromJson(json)).toList();
+        return data.map((json) => Lesson.fromJson(json))
+            .where((lesson) => lesson.targetLanguage == code).toList();
       } else {
         throw Exception('Failed to load lessons from server');
       }
@@ -51,7 +56,8 @@ class LessonApiService {
       if (cachedJson != null) {
         try {
           final List<dynamic> data = json.decode(cachedJson);
-          return data.map((json) => Lesson.fromJson(json)).toList();
+          return data.map((json) => Lesson.fromJson(json))
+              .where((lesson) => lesson.targetLanguage == code).toList();
         } catch (_) {}
       }
       
@@ -60,7 +66,17 @@ class LessonApiService {
     }
   }
 
-  Future<Lesson> fetchLessonById(String id) async {
+  Future<Lesson> fetchLessonById(String id, {String? targetLanguage}) async {
+    if (id.isEmpty || id == '.' || id == '..' || id.contains(RegExp(r'[/\\]'))) {
+      throw LessonNotFoundException(id);
+    }
+    final code = targetLanguage == null ? null : TargetLanguage.code(targetLanguage);
+    Lesson scoped(Lesson lesson) {
+      if (code != null && lesson.targetLanguage != code) {
+        throw const LessonLanguageMismatchException();
+      }
+      return lesson;
+    }
     final timeline = DataTimeline();
     final revision = timeline.revision;
     final cacheKey = timeline.cacheKey('lesson_details_${Uri.encodeComponent(id)}');
@@ -70,10 +86,10 @@ class LessonApiService {
       }
 
       final response = await http
-          .get(Uri.parse('${ApiConfig.baseUrl}${ApiConfig.lessons}/$id'));
+          .get(Uri.parse('${ApiConfig.baseUrl}${ApiConfig.lessons}/${Uri.encodeComponent(id)}'));
 
       if (response.statusCode == 200) {
-        final lesson = _parseDetails(json.decode(response.body), id);
+        final lesson = scoped(_parseDetails(json.decode(response.body), id));
         if (revision != timeline.revision) throw const TimelineRecoveryRequired();
         try {
           final prefs = await SharedPreferences.getInstance();
@@ -96,6 +112,8 @@ class LessonApiService {
       }
     } on LessonNotFoundException {
       rethrow;
+    } on LessonLanguageMismatchException {
+      rethrow;
     } on FormatException {
       rethrow;
     } on TimelineRecoveryRequired {
@@ -107,7 +125,7 @@ class LessonApiService {
         final cached = prefs.getString(cacheKey);
         if (revision == timeline.revision && cached != null) {
           try {
-            return _parseDetails(json.decode(cached), id);
+            return scoped(_parseDetails(json.decode(cached), id));
           } on FormatException {
             // Continue to the existing catalog and bundled fallbacks.
           }
@@ -124,17 +142,19 @@ class LessonApiService {
                 orElse: () => null,
               );
               if (match != null) {
-                return _parseDetails(match, id);
+                return scoped(_parseDetails(match, id));
               }
             }
           }
         }
+      } on LessonLanguageMismatchException {
+        rethrow;
       } catch (_) {}
 
       // Fallback to dummy data by finding the lesson in the local list
       final localLessons = DummyData.getAllLessons();
       for (final lesson in localLessons) {
-        if (lesson.id == id && lesson.questions.isNotEmpty) return lesson;
+        if (lesson.id == id && lesson.questions.isNotEmpty) return scoped(lesson);
       }
       throw LessonNotFoundException(id);
     }

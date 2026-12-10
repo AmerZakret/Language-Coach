@@ -66,6 +66,7 @@ export class ProgressController {
       completeLessonDto.lessonId,
       completeLessonDto.score,
       completeLessonDto.progressEpoch,
+      completeLessonDto.targetLanguage,
     );
   }
 

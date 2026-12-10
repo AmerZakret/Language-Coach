@@ -48,6 +48,18 @@ test('9E web artifact rejects maps, env/config secrets, unsafe application endpo
   const router = web(); router.set('assets/router.js', Buffer.from('const origin="http://localhost";'));
   assert.doesNotThrow(() => validate('web', router));
 });
+test('only the bundled Lugani font license paths are allowed and their text remains scanned', () => {
+  const fixture = web();
+  const dir = 'assets/lugani/fonts/';
+  for (const family of ['NotoSansArabic', 'SourceSans3', 'SourceSerif4']) {
+    fixture.set(dir + family + '-OFL.txt', Buffer.from('SIL Open Font License'));
+  }
+  assert.equal(validate('web', fixture).files, 7);
+  const unlisted = new Map(fixture).set(dir + 'unlisted-OFL.txt', Buffer.from('SIL Open Font License'));
+  assert.throws(() => validate('web', unlisted), /Forbidden web artifact path/);
+  fixture.set(dir + 'SourceSans3-OFL.txt', Buffer.from(['JWT', '_SECRET'].join('') + '=' + JSON.stringify('x'.repeat(32))));
+  assert.throws(() => validate('web', fixture), /Forbidden credential category/);
+});
 test('9E pronunciation source artifact excludes caches, model weights, audio, tests, venv and environment files', () => {
   const fixture = files({ ...Object.fromEntries(policy.pronunciation.sourceFiles.map(name => [name, ''])),
     'release-manifest.json': metadata('pronunciation', null, 'development', null) });

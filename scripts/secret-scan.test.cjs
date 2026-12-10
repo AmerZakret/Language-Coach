@@ -1,5 +1,5 @@
 'use strict';
-const { test } = require('node:test');
+const { after, test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -9,6 +9,18 @@ const scan = require('./secret-scan.cjs');
 const { checkedArchive, extractBinary, lock } = require('./secret-tool.cjs');
 const { install } = require('./install-secret-hooks.cjs');
 const root = path.resolve(__dirname, '..');
+const fixtureParent = path.join(root, '.release-validation');
+const fixtures = [];
+after(() => {
+  const parent = fs.realpathSync(fixtureParent);
+  for (const directory of fixtures) {
+    const resolved = fs.realpathSync(directory);
+    if (path.dirname(resolved) !== parent || !/^secret-fixture-[A-Za-z0-9]{6}$/.test(path.basename(resolved))) {
+      throw new Error('Unsafe scanner fixture cleanup path.');
+    }
+    fs.rmSync(resolved, { recursive: true, force: true });
+  }
+});
 const projectIndexBefore = scan.git(root, ['ls-files', '--stage', '-z']);
 const projectRefsBefore = scan.git(root, ['show-ref']);
 const policy = () => ({ schema: 1, reviewedCommit: '', historical: [], fixtures: [] });
@@ -17,8 +29,9 @@ const assignment = (name, value) => name + '=' + value + '\n';
 const record = (value, extra = {}) => ({ path: 'candidate.js', scope: 'current', bytes: Buffer.from(value), ...extra });
 const blocked = (value, extra) => scan.scanRecords([record(value, extra)], policy()).findings.length > 0;
 function fixture() {
-  const parent = path.join(root, '.release-validation'); fs.mkdirSync(parent, { recursive: true });
-  const cwd = fs.mkdtempSync(path.join(parent, 'secret-fixture-'));
+  fs.mkdirSync(fixtureParent, { recursive: true });
+  const cwd = fs.mkdtempSync(path.join(fixtureParent, 'secret-fixture-'));
+  fixtures.push(cwd);
   const hooks = path.join(cwd, 'empty-hooks'); fs.mkdirSync(hooks);
   const config = path.join(cwd, 'empty.config'); fs.writeFileSync(config, '');
   const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^GIT_|SECRET|TOKEN|PASSWORD|MONGODB_URI|API_KEY/.test(name)));
@@ -101,6 +114,30 @@ test('template markers do not exempt literal constants or JavaScript dollar text
   const bodies = ['$' + 'notExpandedInJavaScript', '$' + '{' + JSON.stringify(value) + '}'];
   for (const body of bodies) assert.equal(blocked('const ' + name + ' = `' + body + '`;'), true);
   assert.equal(blocked('const ' + name + ' = `' + '$' + '{runtimeKey}' + '`;'), false);
+});
+test('only the exact English and Turkish labels in the two localization files are allowed', () => {
+  const locations = [
+    ['lingua_ai/lib/core/localization/app_strings.dart', '  static const Map<String, Map<String, String>> strings = {', '    ', "'"],
+    ['lingua_ai_web/src/context/LanguageContext.tsx', 'const translations: Record<InterfaceLanguage, Record<string, string>> = {', '  ', ''],
+  ];
+  for (const [path, start, indent, quote] of locations) {
+    for (const [locale, label] of [['en', 'Password'], ['tr', 'Şifre']]) {
+      const line = `${indent}  ${quote}password${quote}: '${label}',`;
+      const dictionary = entry => `${start}\n${indent}${quote}${locale}${quote}: {\n${entry}\n${indent}},\n${indent.slice(2)}};`;
+      const source = dictionary(line);
+      assert.equal(blocked(source, { path }), false);
+      assert.equal(blocked(source, { path: path + '.txt' }), true);
+      assert.equal(blocked(line, { path }), true);
+      assert.equal(blocked(dictionary(line + ' // changed'), { path }), true);
+      assert.equal(blocked(dictionary(line + '\n' + line), { path }), true);
+      assert.equal(blocked(Buffer.from(source).toString('base64'), { path }), true);
+    }
+    for (const name of ['password', 'JWT_SECRET', 'R2_SECRET_ACCESS_KEY', 'HMAC_KEY', 'API_KEY']) {
+      assert.equal(blocked(assignment(name, noise()), { path }), true);
+    }
+    const uri = ['mongo', 'db'].join('') + '://fixture:' + noise() + '@example.test/local';
+    assert.equal(blocked(uri, { path }), true);
+  }
 });
 test('gitleaks allow comments and arbitrary ignore files cannot suppress new secrets', () => {
   const value = assignment('JWT_SECRET', noise()) + '// gitleaks:allow\n';

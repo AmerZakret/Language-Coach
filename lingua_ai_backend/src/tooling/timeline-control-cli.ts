@@ -113,7 +113,9 @@ export async function main(args = process.argv.slice(2)) {
     autoIndex: false,
     autoCreate: false,
     serverSelectionTimeoutMS: config.READINESS_TIMEOUT_MS,
-    timeoutMS: config.READINESS_TIMEOUT_MS,
+    connectTimeoutMS: config.READINESS_TIMEOUT_MS,
+    waitQueueTimeoutMS: config.READINESS_TIMEOUT_MS,
+    socketTimeoutMS: config.READINESS_TIMEOUT_MS,
   });
   try {
     await connection.asPromise();

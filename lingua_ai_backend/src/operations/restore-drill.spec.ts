@@ -530,7 +530,9 @@ describe('10E physical disposable snapshot/restore drill', () => {
   test.each(repetitions)(
     'real snapshot transaction domain/receipt rollback when Mongo close wins before fence, repeat %i',
     async () => {
-      const session = await drill.db.startSession({ defaultTimeoutMS: 5000 });
+      const session = await drill.db.startSession({
+        defaultTransactionOptions: { maxCommitTimeMS: 5000 },
+      });
       session.startTransaction({
         readConcern: { level: 'snapshot' },
         writeConcern: { w: 'majority' },

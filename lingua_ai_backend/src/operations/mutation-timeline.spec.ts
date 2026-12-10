@@ -291,7 +291,9 @@ describe('10B public mutation fencing on disposable replica set', () => {
   );
   test('account creation retries an aborted saved document and commits exactly one account', async () => {
     const session = await db.startSession({
-      defaultTimeoutMS: config.get<number>('READINESS_TIMEOUT_MS') ?? 5000,
+      defaultTransactionOptions: {
+        maxCommitTimeMS: config.get<number>('READINESS_TIMEOUT_MS') ?? 5000,
+      },
     });
     jest.spyOn(db, 'startSession').mockResolvedValueOnce(session);
     jest.spyOn(session, 'commitTransaction').mockRejectedValueOnce(

@@ -226,6 +226,10 @@ class ProgressService extends ChangeNotifier {
     bool isCurrent() => session.isDataCurrent && reset == _resetRevision;
     final owner = auth.localStorageNamespace;
     final language = TargetLanguage.code(lessonLanguage);
+    final lessonContext = _captureContext();
+    if (language != TargetLanguageService().currentLanguage) {
+      throw ArgumentError('Lesson language does not match the selected language');
+    }
     final queue = OfflineQueueService();
     if (!ProgressSnapshot.validScore(score)) {
       throw ArgumentError.value(score, 'score');
@@ -242,7 +246,7 @@ class ProgressService extends ChangeNotifier {
     }
     if (auth.token.isNotEmpty) {
       final epoch = await queue.epochForNewProgress(owner);
-      if (!isCurrent()) return;
+      if (!isCurrent() || !lessonContext()) return;
       // Persist the score, reward and language before the first request. The
       // queue supplies the same operation ID on every ambiguous retry.
       await queue.pushAction(

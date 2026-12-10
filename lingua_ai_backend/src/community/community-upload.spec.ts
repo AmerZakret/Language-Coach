@@ -191,6 +191,7 @@ describe('Phase 7B community image safety and lifecycle', () => {
         app.getHttpServer() as import('node:http').Server,
       )
         .get((response.body as { imageUrl: string }).imageUrl)
+        .auth(token, { type: 'bearer' })
         .expect(200);
       expect(served.headers['content-type']).toContain(`image/${format}`);
       expect(served.headers['x-content-type-options']).toBe('nosniff');
@@ -433,6 +434,7 @@ describe('Phase 7B community image safety and lifecycle', () => {
     expect(await fs.readFile(disk(url))).toEqual(Buffer.from('partial'));
     await request(app.getHttpServer() as import('node:http').Server)
       .get(url)
+      .auth(token, { type: 'bearer' })
       .expect(404);
   });
 
@@ -529,11 +531,13 @@ describe('Phase 7B community image safety and lifecycle', () => {
     expect(await files()).toHaveLength(2);
     await request(app.getHttpServer() as import('node:http').Server)
       .get(old)
+      .auth(token, { type: 'bearer' })
       .expect(404);
     const served = await request(
       app.getHttpServer() as import('node:http').Server,
     )
       .get((updated.body as { imageUrl: string }).imageUrl)
+      .auth(token, { type: 'bearer' })
       .expect(200);
     expect(served.headers['cache-control']).toBe('private, no-store');
   });
@@ -651,6 +655,7 @@ describe('Phase 7B community image safety and lifecycle', () => {
     for (const method of ['get', 'head'] as const)
       await request(app.getHttpServer() as import('node:http').Server)
         [method](post.imageUrl)
+        .auth(token, { type: 'bearer' })
         .expect(404);
   });
   it('serving overrides a secondary-preferring reference collection with the actual primary', async () => {
@@ -665,24 +670,80 @@ describe('Phase 7B community image safety and lifecycle', () => {
     // cannot satisfy the request; the actual primary query must succeed.
     await request(app.getHttpServer() as import('node:http').Server)
       .get(post.imageUrl)
+      .auth(token, { type: 'bearer' })
       .expect(200);
+  });
+  it('serves a live image only with a current member bearer and never through a static alias', async () => {
+    const post = await imagePost();
+    const server = app.getHttpServer() as import('node:http').Server;
+    const jwt = app.get(JwtService);
+    const expired = jwt.sign({ sub: owner._id.toString() }, { expiresIn: -1 });
+    const member = jwt.sign({ sub: foreign._id.toString() });
+    for (const method of ['get', 'head'] as const) {
+      for (const credential of [undefined, 'invalid', expired]) {
+        const req = request(server)[method](post.imageUrl);
+        if (credential) req.auth(credential, { type: 'bearer' });
+        const result = await req.expect(401);
+        expect(result.headers['content-type']).not.toMatch(/^image\//);
+        expect(result.headers['cache-control']).toBe('private, no-store');
+        if (method === 'head') expect(result.text).toBeUndefined();
+      }
+    }
+    const served = await request(server)
+      .get(post.imageUrl)
+      .auth(member, { type: 'bearer' })
+      .set('If-None-Match', '*')
+      .expect(200);
+    expect(served.body).toEqual(await fs.readFile(disk(post.imageUrl)));
+    expect(served.headers['cache-control']).toBe('private, no-store');
+    const head = await request(server)
+      .head(post.imageUrl)
+      .auth(member, { type: 'bearer' })
+      .expect(200);
+    expect(head.text).toBeUndefined();
+    expect(head.headers['content-length']).toBe(
+      served.headers['content-length'],
+    );
+
+    const privatePath = join(uploadRoot, 'private.png');
+    await fs.writeFile(privatePath, png);
+    const unreferenced = await images.store(file());
+    for (const path of [
+      unreferenced,
+      '/uploads/private.png',
+      '/uploads/community/%2e%2e%2fprivate.png',
+      '/uploads/community/%2e%2e%5cprivate.png',
+      post.imageUrl + '/extra',
+    ]) {
+      await request(server)
+        .get(path)
+        .auth(member, { type: 'bearer' })
+        .expect(404);
+    }
+    await users.deleteOne({ _id: foreign._id });
+    await request(server)
+      .get(post.imageUrl)
+      .auth(member, { type: 'bearer' })
+      .expect(401);
   });
   it('unavailable serving reference lookup denies retained bytes before cached file validation', async () => {
     const post = await imagePost();
     await request(app.getHttpServer() as import('node:http').Server)
       .get(post.imageUrl)
+      .auth(token, { type: 'bearer' })
       .expect(200);
     const database = posts.db.db;
     if (!database) throw new Error('Synthetic reference database required');
     jest.spyOn(database, 'collection').mockImplementation(() => {
       throw new Error('Synthetic unavailable reference lookup');
     });
-    const validate = jest.spyOn(images, 'assertServeable');
+    const validate = jest.spyOn(images, 'readFilesystem');
     for (const method of ['get', 'head'] as const) {
       const response = await request(
         app.getHttpServer() as import('node:http').Server,
       )
         [method](post.imageUrl)
+        .auth(token, { type: 'bearer' })
         .expect(404);
       expect(response.headers['cache-control']).toBe('private, no-store');
     }
@@ -855,6 +916,7 @@ describe('Phase 7B community image safety and lifecycle', () => {
       });
       await request(app.getHttpServer() as import('node:http').Server)
         .get('/uploads/community/post-1-1.png')
+        .auth(token, { type: 'bearer' })
         .expect(404);
       expect(await fs.readFile(join(outside, 'post-1-1.png'))).toEqual(png);
     } finally {
@@ -898,7 +960,7 @@ describe('Phase 7B community image safety and lifecycle', () => {
     }
   });
 
-  it('static serving rejects legacy scriptable files and revalidates changed raster files', async () => {
+  it('authenticated serving rejects scriptable files and revalidates changed raster files', async () => {
     await fs.mkdir(join(uploadRoot, 'community'), { recursive: true });
     for (const name of ['post-1-1.html', 'post-1-1.svg', 'post-1-1.jpg']) {
       await fs.writeFile(
@@ -907,15 +969,18 @@ describe('Phase 7B community image safety and lifecycle', () => {
       );
       await request(app.getHttpServer() as import('node:http').Server)
         .get(`/uploads/community/${name}`)
+        .auth(token, { type: 'bearer' })
         .expect(404);
     }
     const post = await imagePost();
     await request(app.getHttpServer() as import('node:http').Server)
       .get(post.imageUrl)
+      .auth(token, { type: 'bearer' })
       .expect(200);
     await fs.writeFile(disk(post.imageUrl), 'corrupt after verification');
     await request(app.getHttpServer() as import('node:http').Server)
       .get(post.imageUrl)
+      .auth(token, { type: 'bearer' })
       .expect(404);
   });
 

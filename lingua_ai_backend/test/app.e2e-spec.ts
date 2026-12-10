@@ -11,6 +11,9 @@ import { tmpdir } from 'node:os';
 import { join, relative, resolve, sep } from 'node:path';
 import request from 'supertest';
 import { applyControlRequest } from '../src/tooling/timeline-control';
+import type { User } from '../src/users/schemas/user.schema';
+import type { Lesson } from '../src/lessons/schemas/lesson.schema';
+import type { Progress } from '../src/progress/schemas/progress.schema';
 
 describe('application e2e (disposable infrastructure only)', () => {
   jest.setTimeout(120000);
@@ -25,7 +28,9 @@ describe('application e2e (disposable infrastructure only)', () => {
   beforeAll(async () => {
     // Import no application module until both disposable resources exist.
     // Initialization failure cannot fall back to developer configuration.
-    replica = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
+    replica = await MongoMemoryReplSet.create({
+      replSet: { count: 1, args: ['--setParameter', 'enableTestCommands=1'] },
+    });
     uri = replica.getUri('phase9a_e2e');
     root = await mkdtemp(join(tmpdir(), 'language-9a-e2e-'));
     const environment: NodeJS.ProcessEnv = {};
@@ -195,11 +200,112 @@ describe('application e2e (disposable infrastructure only)', () => {
     await request(app!.getHttpServer()).get('/health/ready').expect(200);
   });
 
+  it('bounds the patched driver against a stalled harmless MongoDB command', async () => {
+    const limit = app!
+      .get(ConfigService)
+      .getOrThrow<number>('READINESS_TIMEOUT_MS');
+    const options = connection.getClient().options;
+    expect(options).toMatchObject({
+      socketTimeoutMS: limit,
+      connectTimeoutMS: limit,
+      waitQueueTimeoutMS: limit,
+      serverSelectionTimeoutMS: limit,
+    });
+    const admin = connection.db!.admin();
+    await admin.command({
+      configureFailPoint: 'failCommand',
+      mode: { times: 1 },
+      data: {
+        failCommands: ['ping'],
+        blockConnection: true,
+        blockTimeMS: limit + 4000,
+      },
+    });
+    const started = performance.now();
+    try {
+      await expect(admin.command({ ping: 1 })).rejects.toBeInstanceOf(
+        mongo.MongoNetworkTimeoutError,
+      );
+      expect(performance.now() - started).toBeLessThan(limit + 3000);
+    } finally {
+      await admin.command({ configureFailPoint: 'failCommand', mode: 'off' });
+    }
+    await expect(admin.command({ ping: 1 })).resolves.toMatchObject({ ok: 1 });
+  });
+
+  it('filters the catalog and rejects mismatched or malformed completions before recording XP', async () => {
+    const users = connection.model<User>('User');
+    const [owner, other] = await users.create(
+      ['language-owner', 'language-other'].map((name) => ({
+        name,
+        email: name + '@example.test',
+        passwordHash: randomBytes(32).toString('hex'),
+      })),
+    );
+    const testLesson = {
+      title: 'Fixture lesson',
+      description: 'Fixture',
+      category: 'Grammar',
+      level: 'Beginner',
+      difficulty: 'Easy',
+      xpReward: 10,
+      order: 1,
+      duration: 5,
+    };
+    await connection.model<Lesson>('Lesson').create([
+      { ...testLesson, id: 'sample-en', targetLanguage: 'en' },
+      { ...testLesson, id: 'sample-de', targetLanguage: 'de' },
+    ]);
+    const server = app!.getHttpServer();
+    const token = app!.get(JwtService).sign({ sub: owner._id.toString() });
+    const catalog = await request(server)
+      .get('/lessons?targetLanguage=en')
+      .expect(200);
+    expect(catalog.body).toEqual([
+      expect.objectContaining({ id: 'sample-en', targetLanguage: 'en' }),
+    ]);
+    await request(server).get('/lessons/sample-en%2Ffolder').expect(404);
+    const complete = (
+      targetLanguage: unknown,
+      lessonId: unknown = 'sample-de',
+    ) =>
+      request(server)
+        .post('/progress/' + other._id.toString() + '/complete-lesson')
+        .auth(token, { type: 'bearer' })
+        .send({ lessonId, score: 90, progressEpoch: 0, targetLanguage });
+    await complete('en')
+      .expect(400)
+      .expect(({ body }) => {
+        expect(body).toMatchObject({ code: 'LESSON_LANGUAGE_MISMATCH' });
+      });
+    await complete({ invalid: 'de' }).expect(400);
+    await complete('de', { invalid: 'sample-de' }).expect(400);
+    expect(await connection.model<Progress>('Progress').countDocuments()).toBe(
+      0,
+    );
+    for (const xpEarned of [10, 0]) {
+      const completed = await complete('de').expect(201);
+      expect(completed.body).toMatchObject({
+        data: { userId: owner._id.toString(), targetLanguage: 'de', xpEarned },
+      });
+    }
+    await request(server)
+      .get('/progress/' + owner._id.toString() + '?targetLanguage=en')
+      .auth(token, { type: 'bearer' })
+      .expect(200)
+      .expect(({ body }) => {
+        expect(body).toMatchObject({ stats: { totalXp: 0 } });
+      });
+    expect(await users.findById(other._id).lean()).toMatchObject({
+      totalXp: 0,
+    });
+  });
+
   it('rejects new generation and pronunciation without calling any provider', async () => {
     const inserted = await connection.db!.collection('users').insertOne({
       name: 'E2E fixture',
       email: 'e2e@example.invalid',
-      passwordHash: 'unused-fixture',
+      passwordHash: randomBytes(32).toString('hex'),
       isGuest: false,
       totalXp: 0,
     });

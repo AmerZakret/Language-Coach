@@ -1,4 +1,12 @@
-import { IsInt, IsNotEmpty, IsString, Max, Min } from 'class-validator';
+import {
+  IsInt,
+  IsNotEmpty,
+  IsString,
+  Max,
+  Min,
+  ValidateIf,
+} from 'class-validator';
+import { IsTargetLanguage } from '../../common/target-language';
 
 export class CompleteLessonDto {
   @IsNotEmpty()
@@ -14,4 +22,10 @@ export class CompleteLessonDto {
   @Min(0)
   @Max(Number.MAX_SAFE_INTEGER)
   progressEpoch: number;
+
+  // Older clients did not send this field. Their awards still use the lesson's
+  // authoritative language.
+  @ValidateIf((_, value) => value !== undefined)
+  @IsTargetLanguage()
+  targetLanguage?: string;
 }

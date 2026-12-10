@@ -53,7 +53,7 @@ class ProgressApiService {
 
   Future<Map<String, dynamic>> completeLesson(
       String userId, String lessonId, int score,
-      {required int progressEpoch, String? operationId}) async {
+      {required int progressEpoch, String? targetLanguage, String? operationId}) async {
     try {
       final session = AuthService().captureSession();
       final headers = <String, String>{
@@ -75,6 +75,7 @@ class ProgressApiService {
                   'lessonId': lessonId,
                   'score': score,
                   'progressEpoch': progressEpoch,
+                  if (targetLanguage != null) 'targetLanguage': targetLanguage,
                 }),
               )
               .timeout(replayTimeout),

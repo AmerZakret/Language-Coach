@@ -6,7 +6,7 @@ import { useTargetLanguage } from "../context/TargetLanguageContext";
 import { useProgress } from "../context/ProgressContext";
 import { useLanguage } from "../context/LanguageContext";
 import { LessonNotFoundError } from "../api/lessonsApi";
-import { loadLessonCatalog, loadLessonDetail } from "../utils/lessonCatalog";
+import { LessonLanguageMismatchError, loadLessonCatalog, loadLessonDetail } from "../utils/lessonCatalog";
 import { fallbackLessons } from "../data/fallbackLessons";
 import type { Lesson, Question } from "../types/lesson";
 import { soundService } from "../utils/soundService";
@@ -21,7 +21,7 @@ export function LessonQuizPage() {
   const { targetLanguage } = useTargetLanguage();
   const { progress } = useProgress();
   const { t } = useLanguage();
-  const [catalog, setCatalog] = useState<{ key: string; lesson: Lesson | null; all: Lesson[] }>();
+  const [catalog, setCatalog] = useState<{ key: string; lesson: Lesson | null; all: Lesson[]; wrongLanguage: boolean }>();
   const key = JSON.stringify([id, targetLanguage]);
 
   useEffect(() => {
@@ -30,22 +30,28 @@ export function LessonQuizPage() {
     void (async () => {
       let lesson: Lesson | null = null;
       let all: Lesson[] = [];
+      let wrongLanguage = false;
       try {
         if (id) {
-          lesson = await loadLessonDetail(id);
+          lesson = await loadLessonDetail(id, targetLanguage);
           all = (await loadLessonCatalog(targetLanguage)).lessons;
         }
       } catch (error) {
-        if (!(error instanceof LessonNotFoundError)) lesson = allFallback.find(l => l.id === id) ?? null;
+        wrongLanguage = error instanceof LessonLanguageMismatchError;
+        if (!wrongLanguage && !(error instanceof LessonNotFoundError)) {
+          const bundled = fallbackLessons.find(l => l.id === id);
+          wrongLanguage = !!bundled && bundled.targetLanguage !== lessonLanguageCode(targetLanguage);
+          lesson = wrongLanguage ? null : (bundled ?? null);
+        }
         all = allFallback;
       }
-      if (active) setCatalog({ key, lesson, all });
+      if (active) setCatalog({ key, lesson, all, wrongLanguage });
     })();
     return () => { active = false; };
   }, [id, targetLanguage, key]);
 
   if (!catalog || catalog.key !== key) return <p role="status">{t("loading")}</p>;
-  const { lesson, all } = catalog;
+  const { lesson, all, wrongLanguage } = catalog;
   const locked = lesson && isLessonLocked(lesson, all, progress.completedLessonIds);
   if (lesson?.questions?.length && !locked) {
     return <Exercise key={key} lesson={lesson} questions={lesson.questions} />;
@@ -53,7 +59,7 @@ export function LessonQuizPage() {
   return (
     <section className="lugani-reading">
       <h1>{t(locked ? "lesson_locked_title" : "lesson_unavailable")}</h1>
-      <p className="my-4">{t(locked ? "lesson_locked_desc" : "no_questions_found")}</p>
+      <p className="my-4">{t(wrongLanguage ? "lesson_wrong_language" : locked ? "lesson_locked_desc" : "no_questions_found")}</p>
       <Link className="btn-secondary" to="/lessons">{t("back_to_lessons")}</Link>
     </section>
   );

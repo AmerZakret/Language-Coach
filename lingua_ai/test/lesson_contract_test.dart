@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:lingua_ai/core/localization/language_service.dart';
+import 'package:lingua_ai/core/localization/target_language_service.dart';
 import 'package:lingua_ai/data/dummy_data.dart';
 import 'package:lingua_ai/models/lesson.dart';
 import 'package:lingua_ai/screens/lessons/lesson_screen.dart';
@@ -19,6 +20,7 @@ void main() {
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
     await LanguageService().init();
+    await TargetLanguageService().init();
   });
 
   test('catalog level governs placement and survives caching independently of difficulty', () {
@@ -105,6 +107,41 @@ void main() {
     await http.runWithClient(() async {
       expect((await LessonApiService().fetchLessonById('custom-lesson')).toJson(), cached);
     }, () => MockClient((_) async => throw const SocketException('offline')));
+  });
+
+  test('mixed catalogs and offline detail remain scoped to the selected language', () async {
+    final en = DummyData.getLessons('en').first;
+    final de = DummyData.getLessons('de').first;
+    final service = LessonApiService();
+    await http.runWithClient(() async {
+      expect((await service.fetchLessons('de')).map((l) => l.id), [de.id]);
+    }, () => MockClient((_) async => http.Response(
+      jsonEncode([en.toJson(), de.toJson()]), 200, headers: jsonHeaders,
+    )));
+    await http.runWithClient(() async {
+      expect((await service.fetchLessons('de')).map((l) => l.id), [de.id]);
+      await expectLater(service.fetchLessonById(en.id, targetLanguage: 'de'),
+          throwsA(isA<LessonLanguageMismatchException>()));
+      expect((await service.fetchLessonById(de.id, targetLanguage: 'de')).id, de.id);
+    }, () => MockClient((_) async => throw const SocketException('offline')));
+  });
+
+  testWidgets('wrong-language route never shows questions and returns to the catalog', (tester) async {
+    final lesson = DummyData.getLessons('de').first;
+    await tester.pumpWidget(MaterialApp(
+      routes: {'/lessons': (_) => const Scaffold(body: Text('Fixture catalog'))},
+      onGenerateRoute: (_) => MaterialPageRoute<void>(
+        settings: RouteSettings(arguments: lesson),
+        builder: (_) => const LessonScreen(),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text(LanguageService().getString('lesson_wrong_language')), findsOneWidget);
+    expect(find.text(lesson.title), findsNothing);
+    expect(TargetLanguageService().currentLanguage, 'en');
+    await tester.tap(find.byType(TextButton));
+    await tester.pumpAndSettle();
+    expect(find.text('Fixture catalog'), findsOneWidget);
   });
 
   for (final response in [

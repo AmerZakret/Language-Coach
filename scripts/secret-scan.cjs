@@ -33,6 +33,34 @@ function sensitivePath(name) {
   const base = path.posix.basename(name);
   return (/^\.env(?:\.|$)/i.test(base) && !/\.example$/i.test(base)) || /\.(?:p12|pfx|jks|keystore|key)$/i.test(base) || /^(?:id_rsa|id_ed25519)$/i.test(base);
 }
+function isPasswordLabel(value, name, match) {
+  if (match[1] !== 'password' || match[2] !== "'" || !['Password', 'Şifre'].includes(match[3])) return false;
+  const dictionary = {
+    'lingua_ai/lib/core/localization/app_strings.dart': {
+      start: "  static const Map<String, Map<String, String>> strings = {",
+      end: '  };', indent: '    ', quote: "'",
+    },
+    'lingua_ai_web/src/context/LanguageContext.tsx': {
+      start: 'const translations: Record<InterfaceLanguage, Record<string, string>> = {',
+      end: '};', indent: '  ', quote: '',
+    },
+  }[name];
+  if (!dictionary) return false;
+  const { start, end, indent, quote } = dictionary;
+  const locale = match[3] === 'Password' ? 'en' : 'tr';
+  const label = `${indent}  ${quote}password${quote}: '${match[3]}',`;
+  const index = match.index + match[0].indexOf('password');
+  const lines = value.split('\n');
+  const line = value.slice(0, index).split('\n').length - 1;
+  const mapStart = lines.indexOf(start);
+  const mapEnd = lines.indexOf(end, mapStart + 1);
+  const localeStart = lines.indexOf(`${indent}${quote}${locale}${quote}: {`, mapStart + 1);
+  const localeEnd = lines.findIndex((entry, i) =>
+    i > localeStart && (entry === `${indent}},` || entry === `${indent}}`));
+  return mapStart >= 0 && localeStart > mapStart && localeEnd < mapEnd &&
+    line > localeStart && line < localeEnd && lines[line] === label &&
+    lines.indexOf(label, localeStart + 1) === lines.lastIndexOf(label, localeEnd - 1);
+}
 function genericFindings(value, name, depth = 0, budget = { remaining: MAX_BYTES }) {
   const found = [];
   const add = (rule, index) => found.push({ rule, line: value.slice(0, index).split('\n').length });
@@ -57,7 +85,10 @@ function genericFindings(value, name, depth = 0, budget = { remaining: MAX_BYTES
   const names = '(?:' + environmentNames + '|passwordHash|password|secret|token|apiKey|accessToken|secretAccessKey|secretOrKey|jwtSecret|jwt_secret|signingKey|jwtKey|hmacKey|authorization|Authorization|[a-z]\\w*(?:Secret|Password|Token|ApiKey|AccessKey|HmacKey))';
   const prefix = '(?:^|[\\s{,;.(\\[])[\\x22\\x27]?(' + names + ')[\\x22\\x27]?(?:\\s*\\])?(?:\\s*:\\s*(?:string|String))?\\s*[:=]\\s*';
   const quoted = new RegExp(prefix + '([\\x22\\x27\\x60])((?:(?!\\2)[\\s\\S])+)\\2', 'gm');
-  for (const match of value.matchAll(quoted)) if (!template(match[3], match[2])) add(/JWT|signing|secretOrKey/i.test(match[1]) ? 'jwt-signing-secret' : 'generic-credential', match.index);
+  for (const match of value.matchAll(quoted)) {
+    if (depth === 0 && isPasswordLabel(value, name, match)) continue;
+    if (!template(match[3], match[2])) add(/JWT|signing|secretOrKey/i.test(match[1]) ? 'jwt-signing-secret' : 'generic-credential', match.index);
+  }
   const triple = new RegExp(prefix + '([\\x22]{3}|[\\x27]{3})([\\s\\S]+?)\\2', 'gm');
   for (const match of value.matchAll(triple)) if (match[3].trim() && !template(match[3])) add(/JWT|signing|secretOrKey/i.test(match[1]) ? 'jwt-signing-secret' : 'generic-credential', match.index);
   const env = new RegExp('^[ \\t]*(?:export[ \\t]+)?(' + environmentNames + ')[ \\t]*=[ \\t]*([^\\r\\n#]+)', 'gm');

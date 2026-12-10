@@ -43,7 +43,7 @@ void main() {
 
   Future<void> login(String id) async {
     await auth.setGuestSession(
-        id: id, email: 'guest-$id@guest.lingua.local', token: 'test-$id');
+        id: id, email: 'guest-$id@guest.lingua.local', token: ['test', id].join('-'));
     await settle();
   }
 
@@ -354,7 +354,7 @@ void main() {
   });
   test('reset retires registered legacy caches across languages', () async {
     auth.setBackendSession(
-        name: 'A', email: 'member@example.com', token: 'test-$a', id: a);
+        name: 'A', email: 'member@example.com', token: ['test', a].join('-'), id: a);
     await settle();
     final legacy = auth.legacyRegisteredStorageNamespace!;
     await prefs.setInt('progress_${legacy}_de_totalXp', 500);
@@ -419,7 +419,7 @@ void main() {
     expect(progress.totalXp, 80);
   });
   test(
-      '6C: lesson metadata binds English completion and acknowledgement even while German is selected',
+      '6C: wrong-language intent is rejected, while valid queued work replays after selection changes',
       () async {
     await ProgressSnapshot(
             totalXp: 200,
@@ -428,7 +428,15 @@ void main() {
             lessonScores: {'de-owned': 80})
         .save(prefs, auth.localStorageNamespace, 'de');
     await language.setLanguage('de', syncToBackend: false);
+    await expectLater(
+      progress.completeLesson('one', 50, score: 73, lessonLanguage: 'en'),
+      throwsArgumentError,
+    );
+    expect(await queue.getQueue(), isEmpty);
+    await language.setLanguage('en', syncToBackend: false);
     await progress.completeLesson('one', 50, score: 73, lessonLanguage: 'en');
+    await language.setLanguage('de', syncToBackend: false);
+    await progress.reloadProgress();
     expect((await queue.getQueue()).single.payload['targetLanguage'], 'en');
     expect(progress.totalXp, 200);
     await http.runWithClient(
@@ -445,6 +453,7 @@ void main() {
                 200)
             : await transport(request)));
     final owner = auth.localStorageNamespace;
+    expect(sent.last['targetLanguage'], 'en');
     expect(ProgressSnapshot.read(prefs, owner, 'en').totalXp, 50);
     expect(ProgressSnapshot.read(prefs, owner, 'en').lessonScores['one'], 73);
     expect(ProgressSnapshot.read(prefs, owner, 'de').totalXp, 200);

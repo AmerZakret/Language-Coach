@@ -435,7 +435,9 @@ describe('10A control plane (disposable replica set only)', () => {
     const domain = connection.db!.collection('syntheticdomain');
     await domain.insertOne({ value: 0 });
     const before = await control();
-    const session = await connection.startSession({ defaultTimeoutMS: 2000 });
+    const session = await connection.startSession({
+      defaultTransactionOptions: { maxCommitTimeMS: 2000 },
+    });
     try {
       await session.withTransaction(async () => {
         await gate.assertAndTouchWriteFence(session, A);
@@ -469,7 +471,11 @@ describe('10A control plane (disposable replica set only)', () => {
     const domain = connection.db!.collection('syntheticdomain');
     await domain.insertOne({ value: 0 });
     const session = await connection.startSession(
-      reason === 'unbounded-session' ? {} : { defaultTimeoutMS: 2000 },
+      reason === 'unbounded-session'
+        ? {}
+        : {
+            defaultTransactionOptions: { maxCommitTimeMS: 2000 },
+          },
     );
     try {
       if (reason !== 'no-transaction') {
@@ -490,7 +496,9 @@ describe('10A control plane (disposable replica set only)', () => {
     await transition('open');
     const domain = connection.db!.collection('syntheticdomain');
     await domain.insertOne({ value: 0 });
-    const session = await connection.startSession({ defaultTimeoutMS: 2000 });
+    const session = await connection.startSession({
+      defaultTransactionOptions: { maxCommitTimeMS: 2000 },
+    });
     try {
       session.startTransaction({ readConcern: { level: 'snapshot' } });
       await readTimelineControl(connection, 2000, session); // Establish OPEN A snapshot.

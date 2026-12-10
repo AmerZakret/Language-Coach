@@ -16,7 +16,7 @@ function harness() {
   const completed = [];
   let cursor = 0;
   let dirty = true;
-  const h = { id: 'en_b_1', language: 'English', calls: [], completed };
+  const h = { id: 'en_b_1', language: 'English', calls: [], completed, cache: new Map() };
   const react = {
     useRef: initial => {
       const index = cursor++;
@@ -65,7 +65,10 @@ function harness() {
         if (name.endsWith('/AuthContext')) return { useAuth: () => ({ isGuest: true }) };
         if (name.endsWith('/lessonCheckpoint')) return { restoreCheckpoint: () => null, saveCheckpoint() {} };
         if (name.endsWith('/dataTimeline')) return { dataTimeline: { context: () => ({}), isContext: () => true } };
-        if (name.endsWith('/timelineCache')) return { readTimelineCache: () => null, writeTimelineCache() {} };
+        if (name.endsWith('/timelineCache')) return {
+          readTimelineCache: key => h.cache.get(key),
+          writeTimelineCache: (key, value) => h.cache.set(key, value),
+        };
         if (name.endsWith('/soundService')) return { soundService: { playCorrect() {}, playWrong() {} } };
         const path = resolve(dirname(file), name);
         const resolved = [`${path}.ts`, `${path}.tsx`, resolve(path, 'index.ts')].find(existsSync);
@@ -76,6 +79,7 @@ function harness() {
     return module.exports;
   }
   h.api = load(resolve(root, 'lingua_ai_web/src/api/lessonsApi.ts'));
+  h.catalog = load(resolve(root, 'lingua_ai_web/src/utils/lessonCatalog.ts'));
   h.fallback = load(resolve(root, 'lingua_ai_web/src/data/fallbackLessons.ts')).fallbackLessons;
   h.seed = load(resolve(root, 'lingua_ai_backend/src/lessons/data/index.ts')).allLessons;
   h.transport = async url => url.includes('?') ? h.seed : h.seed.find(lesson => lesson.id === url.split('/').at(-1));
@@ -170,4 +174,46 @@ test('empty questions use the existing unavailable UI without indexing', async (
   h.mount(); await h.settle();
   assert.match(h.text(), /no_questions_found/);
   assert.equal(h.completed.length, 0);
+});
+
+test('switching language hides the active lesson immediately and the cached detail cannot reopen it', async () => {
+  const h = harness();
+  h.mount(); await h.settle();
+  assert.match(h.text(), /Greetings & Introductions/);
+  h.language = 'German';
+  h.transport = async () => { throw new Error('offline'); };
+  h.render();
+  assert.doesNotMatch(h.text(), /Greetings & Introductions/);
+  await h.settle();
+  assert.match(h.text(), /lesson_wrong_language/);
+  assert.match(h.text(), /back_to_lessons/);
+  assert.equal(h.completed.length, 0);
+  h.language = 'English';
+  h.render(); await h.settle();
+  assert.match(h.text(), /Greetings & Introductions/);
+});
+
+test('catalog filters mixed remote and cached results, and a wrong-language direct link remains unavailable', async () => {
+  const h = harness();
+  h.language = 'German';
+  h.mount(); await h.settle();
+  assert.match(h.text(), /lesson_wrong_language/);
+  assert.ok((await h.catalog.loadLessonCatalog('German')).lessons.every(lesson => lesson.targetLanguage === 'de'));
+  h.cache.set('linguaai_lessons_German', JSON.stringify(h.seed));
+  h.transport = async () => { throw new Error('offline'); };
+  const cached = await h.catalog.loadLessonCatalog('German');
+  assert.ok(cached.offline && cached.lessons.length > 0);
+  assert.ok(cached.lessons.every(lesson => lesson.targetLanguage === 'de'));
+});
+
+test('router recognizes lesson URLs and malformed lesson identifiers never become API paths', async () => {
+  const { matchRoutes } = require('react-router-dom');
+  const routes = [{ path: '/lessons/:id' }];
+  assert.equal(matchRoutes(routes, '/lessons/en_b_1')[0].params.id, 'en_b_1');
+  assert.equal(matchRoutes(routes, '/lessons/en_b_1/extra'), null);
+  const h = harness();
+  const malformed = matchRoutes(routes, '/lessons/folder%2Flesson')[0].params.id;
+  await assert.rejects(h.api.getLessonById(malformed), h.api.LessonNotFoundError);
+  await assert.rejects(h.api.getLessonById('..'), h.api.LessonNotFoundError);
+  assert.deepEqual(h.calls, []);
 });

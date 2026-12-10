@@ -8,7 +8,9 @@ export function isLessonLocked(lesson: Lesson, allLessons: Lesson[], completedLe
   const level = lessonLevel(lesson);
   if (level === "Beginner") return false;
 
-  const getLessonsAtLevel = (lvl: string) => allLessons.filter((l) => lessonLevel(l) === lvl);
+  const getLessonsAtLevel = (lvl: string) => allLessons.filter(
+    (l) => l.targetLanguage === lesson.targetLanguage && lessonLevel(l) === lvl,
+  );
   
   const isLevelCompleted = (lvl: string) => {
     const lvlLessons = getLessonsAtLevel(lvl);

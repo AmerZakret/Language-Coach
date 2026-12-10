@@ -1,7 +1,9 @@
 import '../../services/data_timeline.dart';
 import 'dart:io';
+import 'dart:typed_data';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import '../../services/backend_http.dart' as http;
 import '../../core/routes/app_routes.dart';
 import '../../services/community_image_access.dart';
 import 'package:image_picker/image_picker.dart';
@@ -15,6 +17,55 @@ import '../../models/community_post.dart';
 import '../../widgets/bottom_nav_bar.dart';
 import '../../core/config/api_config.dart';
 import '../../services/connectivity_service.dart';
+
+class _CommunityPostImage extends StatefulWidget {
+  const _CommunityPostImage({
+    super.key,
+    required this.reference,
+    required this.token,
+    required this.onError,
+  });
+
+  final String reference;
+  final String token;
+  final Widget Function() onError;
+
+  @override
+  State<_CommunityPostImage> createState() => _CommunityPostImageState();
+}
+
+class _CommunityPostImageState extends State<_CommunityPostImage> {
+  final _client = http.Client();
+  late final Future<Uint8List> _bytes = fetchCommunityImage(
+    _client, widget.reference, widget.token,
+  ).timeout(const Duration(seconds: 15)).whenComplete(_client.close);
+
+  @override
+  void dispose() {
+    _client.close();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<Uint8List>(
+      future: _bytes,
+      builder: (context, snapshot) {
+        if (snapshot.hasError) return widget.onError();
+        final bytes = snapshot.data;
+        if (bytes == null) return const SizedBox.shrink();
+        // MemoryImage keys use byte-buffer identity. Another session must fetch
+        // its own buffer before a decoded image can be displayed.
+        return Image.memory(
+          bytes,
+          fit: BoxFit.cover,
+          width: double.infinity,
+          errorBuilder: (_, _, _) => widget.onError(),
+        );
+      },
+    );
+  }
+}
 
 class CommunityScreen extends StatefulWidget {
   const CommunityScreen({super.key});
@@ -953,12 +1004,11 @@ class _CommunityScreenState extends State<CommunityScreen> {
             const SizedBox(height: 12),
             ClipRRect(
               borderRadius: BorderRadius.circular(16),
-              child: Image.network(
-                fullImageUrl,
-                headers: communityImageHeaders(fullImageUrl, auth.token),
-                fit: BoxFit.cover,
-                width: double.infinity,
-                errorBuilder: (context, error, stackTrace) {
+              child: _CommunityPostImage(
+                key: ValueKey((fullImageUrl, auth.sessionVersion)),
+                reference: fullImageUrl,
+                token: auth.token,
+                onError: () {
                   return Container(
                     height: 120,
                     decoration: BoxDecoration(

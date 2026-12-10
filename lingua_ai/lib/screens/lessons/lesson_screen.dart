@@ -24,6 +24,7 @@ class LessonScreen extends StatefulWidget {
 class _LessonScreenState extends State<LessonScreen> {
   final _session = AuthService().captureSession();
   final _languageVersion = TargetLanguageService().languageVersion;
+  final _language = TargetLanguageService().currentLanguage;
   final _scroll = ScrollController();
   final _promptFocus = FocusNode();
   Lesson? _summary;
@@ -32,6 +33,7 @@ class _LessonScreenState extends State<LessonScreen> {
   LessonCheckpoint _checkpoint = const LessonCheckpoint();
   bool _loading = true;
   bool _loadFailed = false;
+  bool _wrongLanguage = false;
   bool _saving = false;
   bool _saveFailed = false;
 
@@ -58,7 +60,12 @@ class _LessonScreenState extends State<LessonScreen> {
     final args = ModalRoute.of(context)?.settings.arguments;
     if (args is Lesson) {
       _summary = args;
-      unawaited(_load(args));
+      if (args.targetLanguage == _language) {
+        unawaited(_load(args));
+      } else {
+        _loading = false;
+        _wrongLanguage = true;
+      }
     } else {
       _loading = false;
       _loadFailed = true;
@@ -91,7 +98,8 @@ class _LessonScreenState extends State<LessonScreen> {
     try {
       final full = summary.questions.isNotEmpty
           ? summary
-          : await LessonApiService().fetchLessonById(summary.id);
+          : await LessonApiService().fetchLessonById(
+              summary.id, targetLanguage: _language);
       try {
         final prefs = await SharedPreferences.getInstance();
         _store = LessonCheckpointStore(prefs, _session.ownerNamespace);
@@ -104,11 +112,12 @@ class _LessonScreenState extends State<LessonScreen> {
         _checkpoint = _store?.restore(full) ?? const LessonCheckpoint();
         _loading = false;
       });
-    } catch (_) {
+    } catch (error) {
       if (!mounted || !_current) return;
       setState(() {
         _loading = false;
         _loadFailed = true;
+        _wrongLanguage = error is LessonLanguageMismatchException;
       });
     }
   }
@@ -190,14 +199,25 @@ class _LessonScreenState extends State<LessonScreen> {
   Widget build(BuildContext context) {
     final lang = LanguageService();
     final lesson = _lesson;
-    if (!_current) {
+    if (!_current || _wrongLanguage) {
       return Scaffold(
         appBar: AppBar(title: Text(lang.getString('refresh_required'))),
         body: SafeArea(
           child: Center(
             child: Padding(
               padding: const EdgeInsets.all(24),
-              child: Text(lang.getString('lesson_context_changed')),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(lang.getString(_wrongLanguage
+                      ? 'lesson_wrong_language' : 'lesson_context_changed')),
+                  TextButton(
+                    onPressed: () => Navigator.pushNamedAndRemoveUntil(
+                      context, AppRoutes.lessons, (_) => false),
+                    child: Text(lang.getString('lessons')),
+                  ),
+                ],
+              ),
             ),
           ),
         ),

@@ -56,7 +56,10 @@ async function provisionAbsentControl(
 ) {
   if (
     !(await connection
-      .db!.listCollections({ name: CONTROL_COLLECTION }, { timeoutMS })
+      .db!.listCollections(
+        { name: CONTROL_COLLECTION },
+        { maxTimeMS: timeoutMS, signal: AbortSignal.timeout(timeoutMS) },
+      )
       .hasNext())
   ) {
     try {
@@ -64,7 +67,7 @@ async function provisionAbsentControl(
         validator: CONTROL_VALIDATOR,
         validationLevel: 'strict',
         validationAction: 'error',
-        timeoutMS,
+        maxTimeMS: timeoutMS,
       });
     } catch (error) {
       // Concurrent initialization may have created it; verify exact schema below.
@@ -78,11 +81,11 @@ async function provisionAbsentControl(
     .db!.collection(CONTROL_COLLECTION)
     .createIndex(
       { singleton: 1 },
-      { unique: true, name: 'singleton_1', timeoutMS },
+      { unique: true, name: 'singleton_1', maxTimeMS: timeoutMS },
     );
   await connection
     .db!.collection(CONTROL_EVENTS)
-    .createIndex({ 'request.targetTimelineId': 1 }, { timeoutMS });
+    .createIndex({ 'request.targetTimelineId': 1 }, { maxTimeMS: timeoutMS });
 }
 
 export async function applyControlRequest(
@@ -149,7 +152,7 @@ export async function applyControlRequest(
     if (
       (await verifyTransactions(
         connection,
-        new AbortController().signal,
+        AbortSignal.timeout(timeoutMS),
         timeoutMS,
       )) !== 'ok'
     )
@@ -157,9 +160,7 @@ export async function applyControlRequest(
     if (request.action === 'initialize')
       await provisionAbsentControl(connection, timeoutMS);
     else await verifyTimelineSchema(connection, timeoutMS);
-    const session = await connection.startSession({
-      defaultTimeoutMS: timeoutMS,
-    });
+    const session = await connection.startSession();
     try {
       session.startTransaction({
         readConcern: { level: 'snapshot' },

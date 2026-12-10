@@ -623,7 +623,7 @@ describe('8C real HTTP policy pipeline (signed JWTs, disposable files, no extern
     expect(api.headers['cache-control']).toBe('no-store');
     expect(image.headers['cache-control']).toContain('no-store');
     expect(image.headers['content-type']).not.toContain('image/');
-    expect(image.text).toBe('Not Found');
+    expect(image.body).toMatchObject({ statusCode: 404 });
     for (const response of [api, image]) {
       expect(response.headers['x-content-type-options']).toBe('nosniff');
       expect(response.headers['referrer-policy']).toBe('no-referrer');

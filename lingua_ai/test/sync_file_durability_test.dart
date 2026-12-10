@@ -17,7 +17,7 @@ class CheckpointProgress extends FakeProgressApi {
   @override
   Future<Map<String, dynamic>> completeLesson(
           String userId, String lessonId, int score,
-          {required int progressEpoch, String? operationId}) async =>
+          {required int progressEpoch, String? targetLanguage, String? operationId}) async =>
       {
         'data': {
           'progressEpoch': progressEpoch,
@@ -36,7 +36,7 @@ class FailedProgress extends FakeProgressApi {
   @override
   Future<Map<String, dynamic>> completeLesson(
           String userId, String lessonId, int score,
-          {required int progressEpoch, String? operationId}) async =>
+          {required int progressEpoch, String? targetLanguage, String? operationId}) async =>
       throw const ApiException(
           ApiFailure.client, 'Rejected', 400, false, 'STALE_PROGRESS_EPOCH');
 }
@@ -90,7 +90,7 @@ void main() {
           flashcardApi: cards,
           now: () => now);
   Future<void> login([String id = a]) => auth.setGuestSession(
-      id: id, email: '$id@guest.lingua.local', token: 'token-$id');
+      id: id, email: '$id@guest.lingua.local', token: ['token', id].join('-'));
   Future<void> restart() async {
     SyncStorage.backend = store();
     SharedPreferences.setMockInitialValues({});
@@ -256,8 +256,9 @@ void main() {
     await push('A');
     await login(b);
     expect(await queue.getQueue(), isEmpty);
+    const bearer = 'registered';
     auth.setBackendSession(
-        id: a, name: 'A', email: 'a@example.test', token: 'registered');
+        id: a, name: 'A', email: 'a@example.test', token: bearer);
     expect(await queue.getQueue(), isEmpty);
     await auth.loginAsGuest();
     expect(await queue.getQueue(), isEmpty);

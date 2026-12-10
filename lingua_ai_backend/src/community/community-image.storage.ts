@@ -6,9 +6,10 @@ import {
   PayloadTooLargeException,
   ServiceUnavailableException,
 } from '@nestjs/common';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { denyMediaDeletion } from './media-deletion';
-import { open, mkdir, realpath, lstat, readFile } from 'node:fs/promises';
+import { constants } from 'node:fs';
+import { open, mkdir, realpath, lstat } from 'node:fs/promises';
 import {
   extname,
   join,
@@ -249,33 +250,84 @@ export class CommunityImageStorage {
     return Promise.resolve().then(denyMediaDeletion);
   }
 
-  // Also protect historical uploads, rather than assuming the old MIME-only
-  // uploader produced safe content. Cache only bounded file fingerprints.
   async assertServeable(imageUrl: string): Promise<void> {
+    await this.readFilesystem(imageUrl);
+  }
+
+  // Validate and return bytes from the same open handle.
+  async readFilesystem(imageUrl: string) {
     const candidate = this.candidate(imageUrl);
-    await this.checkDirectory(candidate);
+    const root = await realpath(this.root);
+    const expected = join(root, 'community', basename(candidate));
+    if ((await realpath(candidate)) !== expected)
+      throw new Error('Unsafe image path');
     const stat = await lstat(candidate);
     if (
       !stat.isFile() ||
-      stat.isSymbolicLink() ||
+      stat.nlink !== 1 ||
+      stat.size <= 0 ||
       stat.size > COMMUNITY_IMAGE_LIMIT
     )
       throw new Error('Unsafe image file');
-    const fingerprint = `${stat.dev}:${stat.ino}:${stat.size}:${stat.mtimeMs}:${stat.ctimeMs}`;
-    if (this.verified.get(candidate) === fingerprint) return;
+    const fingerprint = (value: typeof stat) =>
+      `${value.ino}:${value.nlink}:${value.size}:${value.mtimeMs}:${value.ctimeMs}`;
+    const original = fingerprint(stat);
+    const handle = await open(
+      expected,
+      constants.O_RDONLY |
+        (constants.O_NOFOLLOW ?? 0) |
+        (constants.O_NONBLOCK ?? 0),
+    );
     const extension = extname(candidate).toLowerCase();
-    await this.normalize({
-      buffer: await readFile(candidate),
-      originalname: basename(candidate),
-      mimetype: ['.jpg', '.jpeg'].includes(extension)
-        ? 'image/jpeg'
-        : `image/${extension.slice(1)}`,
-    } as Express.Multer.File);
-    if (this.verified.size >= 128) {
-      const oldest = this.verified.keys().next();
-      if (!oldest.done) this.verified.delete(oldest.value);
+    const contentType = ['.jpg', '.jpeg'].includes(extension)
+      ? 'image/jpeg'
+      : `image/${extension.slice(1)}`;
+    try {
+      const opened = await handle.stat();
+      // Windows lstat reports a zero device number, while fstat reports the
+      // volume. Compare it when both APIs supply one.
+      if (
+        !opened.isFile() ||
+        fingerprint(opened) !== original ||
+        (stat.dev !== 0 && opened.dev !== 0 && stat.dev !== opened.dev)
+      )
+        throw new Error('Image changed before read');
+      const buffer = Buffer.alloc(stat.size);
+      for (let offset = 0; offset < buffer.length; ) {
+        const { bytesRead } = await handle.read(
+          buffer,
+          offset,
+          buffer.length - offset,
+          offset,
+        );
+        if (!bytesRead) throw new Error('Incomplete image read');
+        offset += bytesRead;
+      }
+      if (
+        fingerprint(await handle.stat()) !== original ||
+        (await realpath(candidate)) !== expected ||
+        fingerprint(await lstat(candidate)) !== original
+      )
+        throw new Error('Image changed during read');
+      // Cache validation by byte digest so filesystem timestamps cannot permit
+      // changed content to inherit an earlier validation.
+      const digest = createHash('sha256').update(buffer).digest('hex');
+      if (this.verified.get(candidate) !== digest) {
+        await this.normalize({
+          buffer,
+          originalname: basename(candidate),
+          mimetype: contentType,
+        } as Express.Multer.File);
+        if (this.verified.size >= 128) {
+          const oldest = this.verified.keys().next();
+          if (!oldest.done) this.verified.delete(oldest.value);
+        }
+        this.verified.set(candidate, digest);
+      }
+      return { buffer, contentType };
+    } finally {
+      await handle.close();
     }
-    this.verified.set(candidate, fingerprint);
   }
 
   async cleanup(

@@ -63,6 +63,11 @@
       "assets",
       "sounds"
     ],
+    "assetFiles": [
+      "assets/lugani/fonts/NotoSansArabic-OFL.txt",
+      "assets/lugani/fonts/SourceSans3-OFL.txt",
+      "assets/lugani/fonts/SourceSerif4-OFL.txt"
+    ],
     "extensions": [
       ".js",
       ".css",

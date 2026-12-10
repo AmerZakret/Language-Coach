@@ -30,8 +30,11 @@ export const getLessons = async (targetLanguage: TargetLanguage): Promise<Lesson
 };
 
 export const getLessonById = async (id: string): Promise<Lesson> => {
+  if (!id || id === "." || id === ".." || /[/\\]/.test(id)) {
+    throw new LessonNotFoundError(id);
+  }
   try {
-    const response = await apiClient.get<Lesson>(`/lessons/${id}`);
+    const response = await apiClient.get<Lesson>(`/lessons/${encodeURIComponent(id)}`);
     const lesson = parseLesson(response.data);
     if (lesson.id !== id || !Array.isArray(lesson.questions)) {
       throw new Error('Invalid lesson details');

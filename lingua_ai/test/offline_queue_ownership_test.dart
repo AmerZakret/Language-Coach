@@ -21,7 +21,7 @@ class FakeProgressApi extends ProgressApiService {
   @override
   Future<Map<String, dynamic>> completeLesson(
       String userId, String lessonId, int score,
-      {required int progressEpoch, String? operationId}) async {
+      {required int progressEpoch, String? targetLanguage, String? operationId}) async {
     calls.add(RecordedDispatch('complete-lesson'));
     expect(userId, AuthService().currentUserId);
     started?.complete();
@@ -87,10 +87,10 @@ void main() {
   Future<void> login(String id, {bool guest = false}) async {
     if (guest) {
       await auth.setGuestSession(
-          id: id, email: 'guest-$id@guest.lingua.local', token: 'test-$id');
+          id: id, email: 'guest-$id@guest.lingua.local', token: ['test', id].join('-'));
     } else {
       auth.setBackendSession(
-          name: 'Test', email: '$id@example.com', token: 'test-$id', id: id);
+          name: 'Test', email: '$id@example.com', token: ['test', id].join('-'), id: id);
       await Future<void>.delayed(Duration.zero);
     }
   }

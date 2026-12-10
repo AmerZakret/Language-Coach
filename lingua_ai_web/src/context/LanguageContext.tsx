@@ -165,6 +165,7 @@ const translations: Record<InterfaceLanguage, Record<string, string>> = {
 
     // Lesson Quiz
     lesson_unavailable: 'Lesson Unavailable',
+    lesson_wrong_language: 'This lesson belongs to a different language. Return to your selected language’s lessons.',
     no_questions_found: 'No questions found for this lesson.',
     question: 'Question',
     xp_points: 'XP Points',
@@ -556,6 +557,7 @@ const translations: Record<InterfaceLanguage, Record<string, string>> = {
 
     // Lesson Quiz
     lesson_unavailable: 'Ders Mevcut Değil',
+    lesson_wrong_language: 'Bu ders başka bir dile ait. Seçili dilinizin derslerine dönün.',
     no_questions_found: 'Bu ders için soru bulunamadı.',
     question: 'Soru',
     xp_points: 'XP Puanı',

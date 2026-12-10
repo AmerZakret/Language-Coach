@@ -170,14 +170,13 @@ export class MutationTimeline {
     for (let attempt = 0; attempt < 12; attempt++) {
       await this.fresh(scope);
       const session = await this.connection.startSession({
-        defaultTimeoutMS: timeout,
+        defaultTransactionOptions: { maxCommitTimeMS: timeout },
       });
       try {
         session.startTransaction({
           readConcern: { level: 'snapshot' },
           writeConcern: { w: 'majority' },
           readPreference: 'primary',
-          maxCommitTimeMS: timeout,
         });
         await this.gate.assertAndTouchWriteFence(session, scope.dataTimelineId);
         this.fenced.add(session);
@@ -185,7 +184,7 @@ export class MutationTimeline {
         await this.fresh(scope);
         for (let commitAttempt = 0; ; commitAttempt++) {
           try {
-            await session.commitTransaction({ timeoutMS: timeout });
+            await session.commitTransaction();
             break;
           } catch (error) {
             if (
@@ -199,9 +198,7 @@ export class MutationTimeline {
         return result;
       } catch (error) {
         if (session.inTransaction())
-          await session
-            .abortTransaction({ timeoutMS: timeout })
-            .catch(() => undefined);
+          await session.abortTransaction().catch(() => undefined);
         const fenceFailure = error instanceof TimelineControlError;
         const transient =
           error instanceof mongo.MongoError &&

@@ -1156,11 +1156,19 @@ class OfflineQueueService {
                               : 'MISSING_PROGRESS_EPOCH',
                         );
                       }
+                      final languageBound = payload['_lessonLanguageBound'] == true;
+                      final recordedLanguage = payload['targetLanguage'];
+                      final lessonLanguage = recordedLanguage is String
+                          ? TargetLanguage.tryCode(recordedLanguage) : null;
+                      if (languageBound && lessonLanguage == null) {
+                        throw const InvalidQueuedPayload();
+                      }
                       completion = await _progressApi.completeLesson(
                         userId,
                         payload['lessonId'].toString(),
                         payload['score'] as int,
                         progressEpoch: payload['progressEpoch'] as int,
+                        targetLanguage: languageBound ? lessonLanguage : null,
                         operationId: action.id,
                       );
                       if (completion?['data']?['progressEpoch'] !=
