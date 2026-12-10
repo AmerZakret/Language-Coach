@@ -47,7 +47,7 @@ export function ClientRecoveryNotice() {
       }}>Discard selected local action</button>
     </details>)}
     <button disabled={isOffline} className="ml-3 underline" onClick={async () => {
-      try { await recoverOnlineIntents('community'); await recoverOnlineIntents('ai'); }
+      try { await recoverOnlineIntents('community'); await recoverOnlineIntents('ai', undefined, true); }
       catch { /* The journal and its explicit recovery state remain visible. */ }
     }}>Recover saved actions</button>
   </aside>;

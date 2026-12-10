@@ -15,6 +15,10 @@ import 'package:lingua_ai/services/user_api_service.dart';
 import 'package:lingua_ai/services/writing_api_service.dart';
 import 'package:lingua_ai/services/flashcard_api_service.dart';
 
+const _fixtureSession1 = 'current';
+const _fixtureSession2 = 'replacement';
+const _fixtureSession3 = 'guest-token';
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   const id = '507f1f77bcf86cd799439011';
@@ -45,7 +49,7 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     await auth.init();
     auth.setBackendSession(
-        id: id, name: 'Test', email: 'test@example.com', token: 'current');
+        id: id, name: 'Test', email: 'test@example.com', token: _fixtureSession1);
     await settle();
   });
 
@@ -95,9 +99,13 @@ void main() {
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
     },
-        () => MockClient((request) async => http.Response(
-            request.method == 'GET' ? '[]' : '{"message":"Unauthorized"}',
-            request.method == 'GET' ? 200 : 401)));
+        () => MockClient((request) async {
+          if (request.url.path.endsWith('/ai-coach/availability')) {
+            return http.Response('{"available":true}', 200);
+          }
+          return http.Response(request.method == 'GET' ? '[]' : '{"message":"Unauthorized"}',
+            request.method == 'GET' ? 200 : 401);
+        }));
   });
 
   test('auth and profile parse required public identity including isGuest',
@@ -221,7 +229,7 @@ void main() {
           id: id,
           name: 'Test',
           email: 'test@example.com',
-          token: 'replacement');
+          token: _fixtureSession2);
       response.complete(http.Response('{"message":"Unauthorized"}', 401));
       await assertion;
       await settle();
@@ -237,7 +245,7 @@ void main() {
       'backend guest 401 invalidates authentication but local_guest stays intact',
       () async {
     await auth.setGuestSession(
-        id: id, email: 'guest-test@guest.lingua.local', token: 'guest-token');
+        id: id, email: 'guest-test@guest.lingua.local', token: _fixtureSession3);
     await http.runWithClient(() async {
       await expectLater(
           UserApiService().fetchMe(), throwsA(isA<ApiException>()));

@@ -9,6 +9,8 @@ import '../../services/api_response.dart';
 import '../../services/theme_service.dart';
 import '../../services/connectivity_service.dart';
 import '../../services/practice_drafts.dart';
+import '../../services/practice_availability.dart';
+import '../../services/data_timeline.dart';
 
 class WritingPracticeScreen extends StatefulWidget {
   const WritingPracticeScreen({super.key});
@@ -126,7 +128,7 @@ class _WritingPracticeScreenState extends State<WritingPracticeScreen> {
   }
 
   Future<void> _checkWriting() async {
-    if (_feedbackDisabled || _isLoading) return;
+    if (_feedbackDisabled || _availability?.available != true || _isLoading || ConnectivityService().isOffline) return;
     final lang = LanguageService();
     if (_currentTopic == null) {
       _showError(lang.getString('select_topic_error'));
@@ -137,8 +139,7 @@ class _WritingPracticeScreenState extends State<WritingPracticeScreen> {
       _showError(lang.getString('empty_text_error'));
       return;
     }
-    final sentenceEnders = RegExp(r'[.!?]').allMatches(text).length;
-    if (sentenceEnders < 2 && text.length < 80) {
+    if (text.length < 20 || text.length > 1000) {
       _showError(lang.getString('too_short_error'));
       return;
     }
@@ -150,30 +151,34 @@ class _WritingPracticeScreenState extends State<WritingPracticeScreen> {
 
     final session = AuthService().captureSession();
     final targetLanguage = TargetLanguageService().currentLanguage;
+    final version = TargetLanguageService().languageVersion;
+    final interfaceLanguage = LanguageService().currentLanguage;
+    bool current() => mounted && session.isDataCurrent &&
+      version == TargetLanguageService().languageVersion && interfaceLanguage == LanguageService().currentLanguage;
     try {
       final feedback = await _apiService.checkWriting(
         topic: _currentTopic!,
         userText: text,
         targetLanguage: targetLanguage,
       );
-      if (mounted && session.isDataCurrent && targetLanguage == TargetLanguageService().currentLanguage) {
+      if (current()) {
         setState(() {
           _feedback = feedback;
           _isLoading = false;
         });
       }
     } catch (e) {
-      if (mounted && canHandleApiError(session, e) && targetLanguage == TargetLanguageService().currentLanguage) {
+      if (current()) {
         setState(() => _isLoading = false);
         if (e is ApiException && e.code == 'FEATURE_DISABLED') {
           setState(() => _feedbackDisabled = true);
           _showError(lang.getString('writing_feedback_disabled'));
         } else {
-          _showError(e.toString().replaceAll('Exception: ', ''));
+          _showError(e is ApiException && e.statusCode == 429 ? lang.getString('practice_rate_limited') : e.toString());
         }
       }
     } finally {
-      if (mounted) setState(() => _isLoading = false);
+      if (current()) setState(() => _isLoading = false);
     }
   }
 
@@ -184,6 +189,10 @@ class _WritingPracticeScreenState extends State<WritingPracticeScreen> {
     _restoreDraft();
     TargetLanguageService().addListener(_restoreDraft);
     AuthService().addListener(_onSessionChanged);
+    DataTimeline().addListener(_onSessionChanged);
+    LanguageService().addListener(_restoreDraft);
+    ConnectivityService().addListener(_checkAvailability);
+    _checkAvailability();
     _writingController.addListener(_saveDraft);
   }
 
@@ -194,9 +203,10 @@ class _WritingPracticeScreenState extends State<WritingPracticeScreen> {
   }
 
   void _onSessionChanged() {
-    if (_draftSession.isCurrent) return;
+    if (_draftSession.isDataCurrent) return;
     _draftSession = AuthService().captureSession();
     _restoreDraft();
+    _checkAvailability();
   }
 
   void _restoreDraft() {
@@ -214,11 +224,26 @@ class _WritingPracticeScreenState extends State<WritingPracticeScreen> {
   void dispose() {
     TargetLanguageService().removeListener(_restoreDraft);
     AuthService().removeListener(_onSessionChanged);
+    DataTimeline().removeListener(_onSessionChanged);
+    LanguageService().removeListener(_restoreDraft);
+    ConnectivityService().removeListener(_checkAvailability);
     _writingController.dispose();
     super.dispose();
   }
 
   bool _feedbackDisabled = false;
+  PracticeAvailability? _availability;
+  int _availabilityRequest = 0;
+
+  Future<void> _checkAvailability() async {
+    final request = ++_availabilityRequest;
+    final session = AuthService().captureSession();
+    setState(() { _availability = null; _feedbackDisabled = false; });
+    final value = ConnectivityService().isOffline ? const PracticeAvailability() : await PracticeAvailability.check();
+    if (mounted && request == _availabilityRequest && session.isDataCurrent) {
+      setState(() => _availability = value);
+    }
+  }
 
   Widget _buildOfflineScreen(LanguageService lang) {
     return Center(
@@ -309,6 +334,13 @@ class _WritingPracticeScreenState extends State<WritingPracticeScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        Text(lang.getString('ai_practice_privacy')),
+                        Text(lang.getString('writing_guidance')),
+                        if (_availability == null) Text(lang.getString('loading'))
+                        else if (_feedbackDisabled || _availability?.available != true)
+                          TextButton(onPressed: _checkAvailability,
+                            child: Text('${lang.getString('writing_feedback_disabled')} ${lang.getString('retry')}')),
+                        const SizedBox(height: 16),
                         _buildTopicSection(lang),
                   const SizedBox(height: 24),
 
@@ -316,7 +348,7 @@ class _WritingPracticeScreenState extends State<WritingPracticeScreen> {
                   const SizedBox(height: 24),
 
                   ElevatedButton(
-                    onPressed: _isLoading || _feedbackDisabled ? null : _checkWriting,
+                    onPressed: _isLoading || _feedbackDisabled || _availability?.available != true ? null : _checkWriting,
                     child: _isLoading 
                       ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
                       : Text(lang.getString('check_writing').toUpperCase()),
@@ -422,7 +454,7 @@ class _WritingPracticeScreenState extends State<WritingPracticeScreen> {
       child: TextField(
         controller: _writingController,
         maxLines: 6,
-        maxLength: 500,
+        maxLength: 1000,
         style: TextStyle(fontSize: 16, color: AppTheme.textPrimaryColor, height: 1.5),
         decoration: InputDecoration(
           hintText: lang.getString('write_answer'),

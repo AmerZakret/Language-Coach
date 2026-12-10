@@ -52,7 +52,7 @@ for (const [code, name] of Object.entries(languages)) {
     await h.load('api/authApi.ts').updateProfile({ targetLanguage: name });
     await h.load('api/progressApi.ts').fetchProgress('owner', name);
     await h.load('api/lessonsApi.ts').getLessons(name);
-    await h.load('api/pronunciationApi.ts').assessPronunciation({ audio: new Blob(['fixture']), targetText: 'word', targetLanguage: name });
+    await h.load('api/pronunciationApi.ts').assessPronunciation({ audio: new Blob(['fixture'], { type: 'audio/webm' }), targetText: 'word', targetLanguage: name });
     const post = new FormData(); post.set('learningLanguage', name); post.set('text', 'word');
     await h.load('api/communityApi.ts').createCommunityPost(post);
     for (const { args } of h.calls) {
@@ -74,6 +74,6 @@ test('unknown values reject explicitly before any mutation or pronunciation tran
     assert.throws(() => language.targetLanguageTtsLocale(value), /Unsupported target language/);
   }
   await assert.rejects(h.load('api/aiCoachApi.ts').sendMessage({ targetLanguage: 'unknown' }), /Unsupported target language/);
-  await assert.rejects(h.load('api/pronunciationApi.ts').assessPronunciation({ audio: new Blob(['fixture']), targetText: 'word', targetLanguage: 'unknown' }), /Unsupported target language/);
+  await assert.rejects(h.load('api/pronunciationApi.ts').assessPronunciation({ audio: new Blob(['fixture'], { type: 'audio/webm' }), targetText: 'word', targetLanguage: 'unknown' }), /Unsupported target language/);
   assert.equal(h.calls.length, 0);
 });

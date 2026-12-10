@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 import hmac
 import json
 import logging
+import os
 from pathlib import Path
 import re
 import time
@@ -45,9 +46,7 @@ def load_model(settings):
     logging.getLogger("faster_whisper").disabled = True
     from faster_whisper import WhisperModel
     model = settings.model
-    if settings.environment == 'production':
-        if settings.allow_download:
-            raise ConfigurationError('Production model downloads are forbidden')
+    if not settings.allow_download:
         path = Path(model)
         if not path.is_dir():
             from faster_whisper.utils import download_model
@@ -58,9 +57,14 @@ def load_model(settings):
                 raise ConfigurationError('Required local model cache is unavailable') from None
         # local_files_only does not cover the library's tokenizer fallback.
         # Require complete immutable artifacts before entering native loading.
-        for name in ('model.bin', 'config.json', 'tokenizer.json'):
-            if not (path / name).is_file() or (path / name).stat().st_size == 0:
-                raise ConfigurationError(f'Missing required local model artifact: {name}')
+        artifacts = tuple(path / name for name in ('model.bin', 'config.json', 'tokenizer.json'))
+        for artifact in artifacts:
+            if not artifact.is_file() or artifact.stat().st_size == 0:
+                raise ConfigurationError(f'Missing required local model artifact: {artifact.name}')
+        if settings.environment == 'production' and os.name == 'posix':
+            for entry in (Path(settings.cache), path, *artifacts):
+                if entry.stat().st_mode & 0o022:
+                    raise ConfigurationError('Model cache must be protected from group and public writes')
         model = str(path.resolve())
     return WhisperModel(model, device=settings.device, compute_type=settings.compute_type,
                         download_root=settings.cache, local_files_only=not settings.allow_download,
@@ -187,6 +191,11 @@ class Runtime:
                                  lambda: self.run(upload, language, deadline))
 
 
+def valid_token(expected, supplied):
+    return bool(expected and supplied and len(supplied) <= 256
+                and supplied.isascii() and hmac.compare_digest(supplied, expected))
+
+
 def create_app(settings=None, model_loader=load_model):
     @asynccontextmanager
     async def lifespan(app):
@@ -230,8 +239,11 @@ def create_app(settings=None, model_loader=load_model):
         return {"status": "ok"}
 
     @app.get("/health/ready")
-    async def ready():
+    async def ready(request: Request):
         state = getattr(app.state, "runtime", None)
+        supplied = request.headers.get("x-service-token")
+        if state and supplied is not None and not valid_token(state.settings.token, supplied):
+            return JSONResponse({"code": "UNAUTHORIZED"}, status_code=401)
         ok = bool(state and state.ready and (not state.jobs or state.jobs.available()))
         data = {"status": "ready" if ok else "not_ready"}
         if state and state.jobs:
@@ -245,7 +257,7 @@ def create_app(settings=None, model_loader=load_model):
         try:
             if not state or not state.jobs:
                 raise ServiceError("JOB_STORE_UNAVAILABLE", 503)
-            if not supplied or len(supplied) > 256 or not supplied.isascii() or not hmac.compare_digest(supplied, state.settings.token):
+            if not valid_token(state.settings.token, supplied):
                 raise ServiceError("UNAUTHORIZED", 401)
             from durable_jobs import job_spec
             return state.jobs.observe(job_spec(request, job_id))
@@ -266,8 +278,7 @@ def create_app(settings=None, model_loader=load_model):
             config = state.settings
             supplied = request.headers.get("x-service-token", "")
             if not config.insecure_local or config.token:
-                if (len(supplied) > 256 or not supplied.isascii() or not supplied
-                        or not hmac.compare_digest(supplied, config.token)):
+                if not valid_token(config.token, supplied):
                     raise ServiceError("UNAUTHORIZED", 401)
             if not state.ready:
                 raise ServiceError("MODEL_NOT_READY", 503)

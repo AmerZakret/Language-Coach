@@ -5,12 +5,14 @@ import {
   ValidateIf,
   IsString,
   MaxLength,
+  Matches,
 } from 'class-validator';
 
 export class ChatDto {
   @IsNotEmpty()
   @IsString()
   @MaxLength(500)
+  @Matches(/\S/u)
   message: string;
 
   @IsNotEmpty()

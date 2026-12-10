@@ -38,6 +38,8 @@ export const PROTOCOL_ROUTES = [
   ['PUT', '/community/posts/:id', required],
   ['DELETE', '/community/posts/:id', required],
   ['POST', '/community/posts/:id/like', required],
+  ['GET', '/ai-coach/availability', optional],
+  ['GET', '/pronunciation/availability', optional],
   ['GET', '/ai-coach/history', optional],
   ['POST', '/ai-coach/chat', required],
   ['DELETE', '/ai-coach/clear', required],

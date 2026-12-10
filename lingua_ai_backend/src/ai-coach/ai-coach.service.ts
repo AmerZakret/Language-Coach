@@ -1,4 +1,8 @@
-import { GeminiTextProvider } from '../operations/gemini-text-provider';
+import {
+  GeminiTextProvider,
+  geminiConfiguration,
+  type TutorContext,
+} from '../operations/gemini-text-provider';
 import { ServiceUnavailableException } from '@nestjs/common';
 import {
   targetLanguageCode,
@@ -14,6 +18,7 @@ import { MutationReceipts } from '../common/mutation-receipt';
 import { ChatBarrier } from './schemas/chat-barrier.schema';
 import { User } from '../users/schemas/user.schema';
 import { initializeDevelopmentIndexes } from '../operations/schema-startup';
+import { featureEnabled } from '../config/runtime-config';
 import { ProviderBudget } from '../security/provider-budget';
 
 interface ParsedAIResponse {
@@ -34,6 +39,13 @@ export class AiCoachService {
     private readonly barriers: Model<ChatBarrier>,
     @Optional() private readonly budget?: ProviderBudget,
   ) {}
+
+  availability() {
+    const enabled = featureEnabled(this.configService, 'AI_ENABLED');
+    return {
+      available: enabled && Boolean(geminiConfiguration(this.configService)),
+    };
+  }
 
   async onModuleInit() {
     await initializeDevelopmentIndexes(this.barriers);
@@ -68,6 +80,7 @@ export class AiCoachService {
     const user = await this.findUser(userId);
     const targetCode = targetLanguageCode(targetLanguage ?? 'en');
     let generated: ParsedAIResponse | undefined;
+    let inferredContext: string | undefined;
     return this.receipts.execute(
       userId,
       operationId,
@@ -78,7 +91,35 @@ export class AiCoachService {
         // retries conflicting transactions, giving committed operations a total
         // order. A completed receipt bypasses both provider and history writes.
         await this.advanceBarrier(userId, targetCode, session);
-        generated ??= await this.generateReply(message, language, targetCode);
+        const history = await this.chatMessageModel
+          .find({
+            userId: user._id.toString(),
+            targetLanguage: targetLanguageQuery(targetCode),
+          })
+          .sort({ createdAt: -1, _id: -1 })
+          .limit(6)
+          .select('role message')
+          .session(session)
+          .lean()
+          .exec();
+        const context = history.reverse().map(({ role, message }) => ({
+          role,
+          message: message.slice(0, 500),
+        }));
+        const serialized = JSON.stringify(context);
+        if (generated && inferredContext !== serialized) {
+          throw new ServiceUnavailableException({
+            code: 'RETRYABLE_SERVER_FAILURE',
+            message: 'Conversation changed before this reply could be saved.',
+          });
+        }
+        inferredContext = serialized;
+        generated ??= await this.generateReply(
+          message,
+          language,
+          targetCode,
+          context,
+        );
         const savedUserMsg = new this.chatMessageModel({
           userId: user._id.toString(),
           targetLanguage: targetCode,
@@ -135,11 +176,12 @@ export class AiCoachService {
     message: string,
     language: string,
     targetCode: ReturnType<typeof targetLanguageCode>,
+    history?: TutorContext,
   ): Promise<ParsedAIResponse> {
     return new GeminiTextProvider(
       this.configService,
       this.budget,
-    ).generateReply(message, language, targetCode);
+    ).generateReply(message, language, targetCode, history);
   }
 
   async checkWriting(

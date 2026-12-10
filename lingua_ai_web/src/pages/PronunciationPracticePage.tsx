@@ -1,5 +1,5 @@
 import { targetLanguageCode, targetLanguageTtsLocale } from '../utils/targetLanguage';
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useLayoutEffect, useCallback } from "react";
 import { Mic, Square, Sparkles, AlertCircle, Volume2, Loader, CheckCircle2, WifiOff } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { useLanguage } from "../context/LanguageContext";
@@ -7,6 +7,9 @@ import { useTargetLanguage } from "../context/TargetLanguageContext";
 import { useNetwork } from "../context/NetworkContext";
 import { assessPronunciation } from "../api/pronunciationApi";
 import type { PronunciationAssessmentResult } from "../api/pronunciationApi";
+import { useSessionGuard } from '../utils/useSessionGuard';
+import { getUserProgressKey } from '../utils/userKey';
+import { usePracticeAvailability } from '../utils/usePracticeAvailability';
 import apiClient from "../api/apiClient";
 
 interface Flashcard {
@@ -36,10 +39,13 @@ function ScoreRing({ value, color, label }: { value: number; color: string; labe
 }
 
 export function PronunciationPracticePage() {
-  const { user } = useAuth();
+  const { user, isGuest, token } = useAuth();
   const { t } = useLanguage();
   const { targetLanguage } = useTargetLanguage();
   const { isOffline } = useNetwork();
+  const namespace = getUserProgressKey(user, isGuest, token);
+  const captureSession = useSessionGuard(namespace, targetLanguage);
+  const { availability, refresh } = usePracticeAvailability('pronunciation');
 
   // Mode/Source State
   const [sourceType, setSourceType] = useState<"manual" | "flashcard">("manual");
@@ -51,6 +57,7 @@ export function PronunciationPracticePage() {
 
   // Audio Recording State
   const [isRecording, setIsRecording] = useState(false);
+  const [isStarting, setIsStarting] = useState(false);
   const [audioBlob, setAudioBlob] = useState<Blob | null>(null);
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
   const [recordDuration, setRecordDuration] = useState(0);
@@ -62,9 +69,75 @@ export function PronunciationPracticePage() {
   const [error, setError] = useState<string | null>(null);
   const [assessmentDisabled, setAssessmentDisabled] = useState(false);
 
-  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
-  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const audioChunksRef = useRef<Blob[]>([]);
+  const generation = useRef(0);
+  const capture = useRef<{ recorder: MediaRecorder; stream: MediaStream; timer: ReturnType<typeof setTimeout> } | null>(null);
+  const upload = useRef<AbortController | null>(null);
+  const playbackUrl = useRef<string | null>(null);
+
+  const release = useCallback(() => {
+    generation.current++;
+    upload.current?.abort();
+    upload.current = null;
+    if (playbackUrl.current) URL.revokeObjectURL(playbackUrl.current);
+    playbackUrl.current = null;
+    const active = capture.current;
+    capture.current = null;
+    if (!active) return;
+    clearTimeout(active.timer);
+    active.recorder.onstop = null;
+    active.recorder.ondataavailable = null;
+    active.recorder.onerror = null;
+    try {
+      if (active.recorder.state !== 'inactive') active.recorder.stop();
+    } finally {
+      for (const track of active.stream.getTracks()) track.stop();
+    }
+  }, []);
+
+  const discard = useCallback(() => {
+    release();
+    setIsRecording(false);
+    setIsStarting(false);
+    setAudioBlob(null);
+    setAudioUrl(null);
+    setResult(null);
+    setError(null);
+    setMicPermissionError(null);
+    setLoading(false);
+  }, [release]);
+
+  const [visibleSession, setVisibleSession] = useState(() => captureSession);
+  if (visibleSession !== captureSession) {
+    setVisibleSession(() => captureSession);
+    setTargetText('');
+    setNativeTranslation('');
+    setFlashcards([]);
+    setAssessmentDisabled(false);
+    setIsRecording(false);
+    setIsStarting(false);
+    setAudioBlob(null);
+    setAudioUrl(null);
+    setResult(null);
+    setError(null);
+    setMicPermissionError(null);
+    setLoading(false);
+  }
+
+  useLayoutEffect(() => () => {
+    release();
+    window.speechSynthesis?.cancel();
+  }, [captureSession, release]);
+
+  useEffect(() => {
+    if (!isOffline || (!isRecording && !isStarting)) return;
+    const cancel = window.setTimeout(discard, 0);
+    return () => window.clearTimeout(cancel);
+  }, [discard, isOffline, isRecording, isStarting]);
+
+  const updateTarget = (text: string) => {
+    if (text !== targetText) discard();
+    setTargetText(text);
+  };
 
   // Fetch Flashcards on load
   useEffect(() => {
@@ -76,41 +149,18 @@ export function PronunciationPracticePage() {
           const fcRes = await apiClient.get(`/flashcards/all?targetLanguage=${targetLanguageCode(targetLanguage)}`);
           if (active) setFlashcards(fcRes.data || []);
         }
-      } catch (e) {
-        console.error("Failed to load pronunciation sources", e);
+      } catch {
+        if (active) setFlashcards([]);
       }
     };
     void fetchSources();
     return () => { active = false; };
   }, [isOffline, targetLanguage, user]);
 
-  // Reset audio & results when targetText changes
   useEffect(() => {
-    setAudioBlob(null);
-    setAudioUrl(null);
-    setResult(null);
-    setError(null);
-  }, [targetText]);
-
-  // Reset targetText & translation on sourceType switch
-  useEffect(() => {
-    setTargetText("");
-    setNativeTranslation("");
-  }, [sourceType]);
-
-  // Timer for recording duration
-  useEffect(() => {
-    if (isRecording) {
-      setRecordDuration(0);
-      timerRef.current = setInterval(() => {
-        setRecordDuration((prev) => prev + 1);
-      }, 1000);
-    } else {
-      if (timerRef.current) clearInterval(timerRef.current);
-    }
-    return () => {
-      if (timerRef.current) clearInterval(timerRef.current);
-    };
+    if (!isRecording) return;
+    const timer = setInterval(() => setRecordDuration(previous => previous + 1), 1000);
+    return () => clearInterval(timer);
   }, [isRecording]);
 
   // Text-To-Speech playback
@@ -130,61 +180,78 @@ export function PronunciationPracticePage() {
     window.speechSynthesis.speak(utterance);
   };
 
-  const startRecording = async () => {
-    if (isOffline) return;
-    setMicPermissionError(null);
-    setAudioBlob(null);
-    setAudioUrl(null);
-    setResult(null);
-    setError(null);
-
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const options = MediaRecorder.isTypeSupported("audio/webm")
-        ? { mimeType: "audio/webm" }
-        : undefined;
-
-      const mediaRecorder = new MediaRecorder(stream, options);
-      mediaRecorderRef.current = mediaRecorder;
-      audioChunksRef.current = [];
-
-      mediaRecorder.ondataavailable = (event) => {
-        if (event.data.size > 0) {
-          audioChunksRef.current.push(event.data);
-        }
-      };
-
-      mediaRecorder.onstop = () => {
-        const audioBlob = new Blob(audioChunksRef.current, { type: mediaRecorder.mimeType || "audio/webm" });
-        const audioUrl = URL.createObjectURL(audioBlob);
-        setAudioBlob(audioBlob);
-        setAudioUrl(audioUrl);
-
-        // Turn off microphone tracks
-        stream.getTracks().forEach((track) => track.stop());
-      };
-
-      mediaRecorder.start();
-      setIsRecording(true);
-    } catch (e: any) {
-      console.error(e);
-      if (e.name === "NotAllowedError" || e.name === "PermissionDeniedError") {
-        setMicPermissionError(t('mic_permission_denied'));
-      } else {
-        setMicPermissionError(t('mic_not_supported'));
-      }
-    }
+  const stopRecording = () => {
+    const recorder = capture.current?.recorder;
+    if (recorder?.state === 'recording') recorder.stop();
   };
 
-  const stopRecording = () => {
-    if (mediaRecorderRef.current && isRecording) {
-      mediaRecorderRef.current.stop();
-      setIsRecording(false);
+  const startRecording = async () => {
+    if (isOffline || !availability?.available || assessmentDisabled || isStarting || isRecording) return;
+    discard();
+    const attempt = generation.current;
+    const currentSession = captureSession();
+    const current = () => generation.current === attempt && currentSession();
+    setIsStarting(true);
+    let stream: MediaStream | undefined;
+    try {
+      const mimeType = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg;codecs=opus']
+        .find(type => globalThis.MediaRecorder?.isTypeSupported(type));
+      if (!mimeType || !navigator.mediaDevices?.getUserMedia) throw new Error('unsupported');
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (!current()) return;
+      const recordingStream = stream;
+      const recorder = new MediaRecorder(recordingStream, { mimeType, audioBitsPerSecond: 128000 });
+      const chunks: Blob[] = [];
+      let bytes = 0;
+      recorder.ondataavailable = ({ data }) => {
+        if (!current() || data.size === 0) return;
+        bytes += data.size;
+        if (bytes <= 10 * 1024 * 1024) chunks.push(data);
+        else stopRecording();
+      };
+      recorder.onstop = () => {
+        for (const track of recordingStream.getTracks()) track.stop();
+        if (capture.current?.recorder === recorder) {
+          clearTimeout(capture.current.timer);
+          capture.current = null;
+        }
+        if (!current()) return;
+        setIsRecording(false);
+        if (bytes > 0 && bytes <= 10 * 1024 * 1024) {
+          const recording = new Blob(chunks, { type: recorder.mimeType || mimeType });
+          playbackUrl.current = URL.createObjectURL(recording);
+          setAudioBlob(recording);
+          setAudioUrl(playbackUrl.current);
+        } else {
+          setError(t('failed_pronunciation'));
+        }
+      };
+      recorder.onerror = () => {
+        if (!current()) return;
+        discard();
+        setError(t('failed_pronunciation'));
+      };
+      recorder.start(250);
+      capture.current = { recorder, stream, timer: setTimeout(stopRecording, 20000) };
+      stream = undefined;
+      setRecordDuration(0);
+      setIsRecording(true);
+    } catch (failure) {
+      if (!current()) return;
+      setMicPermissionError(t((failure as { name?: string }).name === 'NotAllowedError'
+        ? 'mic_permission_denied' : 'mic_not_supported'));
+    } finally {
+      for (const track of stream?.getTracks() ?? []) track.stop();
+      if (current()) setIsStarting(false);
     }
   };
 
   const handleSubmitAssessment = async () => {
-    if (isOffline || !audioBlob || !targetText.trim() || assessmentDisabled || loading) return;
+    if (isOffline || !audioBlob || !targetText.trim() || !availability?.available || assessmentDisabled || upload.current) return;
+    const controller = new AbortController();
+    upload.current = controller;
+    const currentSession = captureSession();
+    const current = () => upload.current === controller && currentSession();
 
     setLoading(true);
     setError(null);
@@ -200,15 +267,21 @@ export function PronunciationPracticePage() {
         nativeTranslation: nativeTranslation.trim() || undefined,
         nativeLanguage: "tr",
         sourceType: sourceType,
-      });
+      }, controller.signal);
 
-      setResult(assessment);
+      if (current()) setResult(assessment);
     } catch (error) {
+      if (!current()) return;
       const code = (error as { response?: { data?: { code?: unknown } } })?.response?.data?.code;
-      if (code === "FEATURE_DISABLED") setAssessmentDisabled(true);
+      const status = (error as { response?: { status?: number } })?.response?.status;
+      if (code === "FEATURE_DISABLED" || status === 503) setAssessmentDisabled(true);
+      else if (status === 429) setError(t("practice_rate_limited"));
       else setError(t("failed_pronunciation"));
     } finally {
-      setLoading(false);
+      if (current()) {
+        upload.current = null;
+        setLoading(false);
+      }
     }
   };
 
@@ -234,7 +307,13 @@ export function PronunciationPracticePage() {
       <div>
         <h1 style={{ color: "var(--l-text)", fontWeight: 600, fontSize: "clamp(1.9rem, 4vw, 2.65rem)" }}>{t('pronunciation_practice')}</h1>
         <p style={{ fontSize: "14px", color: "var(--l-muted)", marginTop: "4px" }}>{t('pronunciation_subtitle')}</p>
-        {assessmentDisabled && <p role="status" className="lugani-offline mt-3">{t("pronunciation_feedback_disabled")}</p>}
+        <p className="mt-2 text-sm" style={{ color: "var(--l-muted)" }}>
+          {t("pronunciation_privacy")} {availability?.externalFeedback && t("pronunciation_external_feedback")}
+        </p>
+        {(!availability?.available || assessmentDisabled) && <p role="status" className="lugani-offline mt-3">
+          {availability === null ? t("loading") : t("pronunciation_feedback_disabled")}
+          {availability !== null && <button className="underline" onClick={() => { setAssessmentDisabled(false); refresh(); }}>{t("retry")}</button>}
+        </p>}
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-start">
@@ -246,7 +325,7 @@ export function PronunciationPracticePage() {
             {(["manual", "flashcard"] as const).map((type) => (
               <button
                 key={type}
-                onClick={() => setSourceType(type)}
+                onClick={() => { if (type !== sourceType) { discard(); setSourceType(type); setTargetText(''); setNativeTranslation(''); } }}
                 className="flex-1 py-2 px-4 rounded-lg text-sm font-bold capitalize transition-all"
                 style={{
                   background: sourceType === type ? "var(--l-surface)" : "transparent",
@@ -264,10 +343,12 @@ export function PronunciationPracticePage() {
           <div className="p-6 rounded-2xl space-y-5" style={{ background: "var(--l-surface)", border: "1px solid var(--l-border)", boxShadow: "0 4px 20px rgba(0,0,0,0.02)" }}>
             {sourceType === "manual" ? (
               <div className="space-y-3.5 animate-fade-in">
-                <label style={{ fontSize: "11px", fontWeight: 800, color: "var(--l-muted)", textTransform: "uppercase", letterSpacing: "0.05em" }}>{t('target_sentence')}</label>
+                <label htmlFor="pronunciation-target" style={{ fontSize: "11px", fontWeight: 800, color: "var(--l-muted)", textTransform: "uppercase", letterSpacing: "0.05em" }}>{t('target_sentence')}</label>
                 <textarea
+                  id="pronunciation-target"
+                  maxLength={1000}
                   value={targetText}
-                  onChange={(e) => setTargetText(e.target.value)}
+                  onChange={(e) => updateTarget(e.target.value)}
                   placeholder={`${t('target_sentence')}...`}
                   rows={3}
                   className="form-textarea resize-none"
@@ -295,7 +376,7 @@ export function PronunciationPracticePage() {
                       <button
                         key={card._id}
                         onClick={() => {
-                          setTargetText(card.targetWord);
+                          updateTarget(card.targetWord);
                           setNativeTranslation(card.turkishTranslation);
                         }}
                         className="p-3.5 rounded-xl text-left transition-all border flex flex-col hover:bg-[var(--l-card-hover)] cursor-pointer"
@@ -345,7 +426,7 @@ export function PronunciationPracticePage() {
                 {!isRecording ? (
                   <button
                     onClick={startRecording}
-                    disabled={loading}
+                    disabled={!availability?.available || assessmentDisabled || isStarting || loading}
                     className="btn-primary py-3 px-6 text-xs font-bold shadow-lg shadow-indigo-500/20"
                   >
                     <Mic size={16} />
@@ -354,6 +435,7 @@ export function PronunciationPracticePage() {
                 ) : (
                   <button
                     onClick={stopRecording}
+                    aria-label={t("stop")}
                     className="btn-danger py-3 px-6 text-xs font-bold animate-pulse shadow-lg shadow-red-500/25"
                   >
                     <Square size={16} fill="white" />
@@ -378,10 +460,11 @@ export function PronunciationPracticePage() {
                     <span>{t("recording_ready")}</span>
                   </div>
                   <audio className="w-full" controls preload="metadata" src={audioUrl} aria-label={t("your_recording")} />
+                  <button type="button" className="btn-secondary" onClick={discard}>{t("discard_recording")}</button>
 
                   <button
                     onClick={handleSubmitAssessment}
-                    disabled={loading || assessmentDisabled}
+                    disabled={loading || !availability?.available || assessmentDisabled}
                     className="w-full btn-primary py-3.5 text-xs font-bold shadow-xl shadow-indigo-600/15"
                   >
                     {loading ? (
@@ -437,7 +520,7 @@ export function PronunciationPracticePage() {
                 <ScoreRing
                   value={result.pronunciationScore}
                   color={getResultColor(result.pronunciationScore)}
-                  label={result.result === "correct" ? t('excellent') : result.result === "almost" ? t('good_job') : t('retry')}
+                  label={t('transcript_match')}
                 />
               </div>
 
@@ -461,7 +544,7 @@ export function PronunciationPracticePage() {
                     className="font-bold text-sm"
                     style={{ color: "var(--l-text)", textAlign: targetLanguage === 'Arabic' ? 'right' : 'left' }}
                   >
-                    {result.recognizedText || "(No speech detected)"}
+                    {result.recognizedText || t("no_speech_recognized")}
                   </div>
                 </div>
               </div>

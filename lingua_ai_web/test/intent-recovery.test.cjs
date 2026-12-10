@@ -38,7 +38,12 @@ for (const kind of ['community-create', 'ai-send', 'ai-clear']) test(`9D ${kind}
     assert.equal(req.headers['X-Idempotency-Key'], before.id);
     return { data: receipts.get(before.id) };
   };
-  await reopened.load('api/intentRecovery.ts').recoverOnlineIntents(kind.startsWith('ai-') ? 'ai' : 'community', 'en');
+  const reopenedRecovery = reopened.load('api/intentRecovery.ts');
+  if (kind === 'ai-send') {
+    await assert.rejects(reopenedRecovery.recoverOnlineIntents('ai', 'en'), /explicit retry/);
+    assert.equal(reopened.requests.length, 0);
+  }
+  await reopenedRecovery.recoverOnlineIntents(kind.startsWith('ai-') ? 'ai' : 'community', 'en', true);
   assert.equal(mutations, 1); assert.equal(providerCalls, kind === 'ai-send' ? 1 : 0);
   assert.equal(JSON.parse(o.values.get(journalKey)).intents.length, 0);
   reopened.close();
@@ -54,7 +59,7 @@ test('9D owner replacement cannot dispatch or acknowledge another owner; switchi
   await tab.load('api/intentRecovery.ts').recoverOnlineIntents('ai', 'en');
   assert.equal(tab.requests.length, 1); assert.equal(JSON.parse(o.values.get(journalKey)).intents[0].id, id);
   await tab.install(user(A)); tab.dispatch = async req => ({ data: reply(req.headers['X-Idempotency-Key']) });
-  await tab.load('api/intentRecovery.ts').recoverOnlineIntents('ai', 'en');
+  await tab.load('api/intentRecovery.ts').recoverOnlineIntents('ai', 'en', true);
   assert.equal(tab.requests[1].headers.Authorization, `Bearer token-${A}`); tab.close();
 });
 
@@ -123,7 +128,7 @@ test('9D two tabs recover one operation once and a disposed document cannot eras
     active.session.observeRenderedSession(active.authStorage.readStoredSession());
     active.dispatch = async () => { calls++; return { data: reply(intent.id) }; };
   }
-  await Promise.allSettled([one.load('api/intentRecovery.ts').recoverOnlineIntents('ai', 'en'), two.load('api/intentRecovery.ts').recoverOnlineIntents('ai', 'en')]);
+  await Promise.allSettled([one.load('api/intentRecovery.ts').recoverOnlineIntents('ai', 'en', true), two.load('api/intentRecovery.ts').recoverOnlineIntents('ai', 'en', true)]);
   assert.equal(calls, 1); assert.equal(JSON.parse(o.values.get(journalKey)).intents.length, 0);
   one.close(); two.close();
 });
@@ -186,7 +191,7 @@ test('9D current-owner 401 can resume after same-owner login; another language n
   const id = JSON.parse(o.values.get(journalKey)).intents[0].id;
   await tab.install(); tab.dispatch = async req => ({ data: reply(req.headers['X-Idempotency-Key']) });
   await api.recoverOnlineIntents('ai', 'de'); assert.equal(tab.requests.length, 1);
-  await api.recoverOnlineIntents('ai', 'en'); assert.equal(tab.requests[1].headers['X-Idempotency-Key'], id); tab.close();
+  await api.recoverOnlineIntents('ai', 'en', true); assert.equal(tab.requests[1].headers['X-Idempotency-Key'], id); tab.close();
 });
 
 test('9D update conflict preserves revision; absent delete reconciles and reaction refresh is authoritative', async () => {

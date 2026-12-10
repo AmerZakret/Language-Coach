@@ -507,7 +507,7 @@ describe('Phase 5A JWT domain identity', () => {
   });
 
   it.each([
-    ['unavailable', 429, 503],
+    ['rate limited', 429, 429],
     ['provider failure', 500, 502],
     ['network failure', 0, 503],
   ])(

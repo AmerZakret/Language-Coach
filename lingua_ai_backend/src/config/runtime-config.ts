@@ -19,6 +19,7 @@ export interface RuntimeConfig extends Record<string, unknown> {
   JWT_SECRET: string;
   PORT: number;
   AI_ENABLED: boolean;
+  PRONUNCIATION_GEMINI_FEEDBACK: boolean;
   PRONUNCIATION_ENABLED: boolean;
   PRONUNCIATION_SERVICE_TOKEN: string;
   CORS_ORIGINS: string;
@@ -508,6 +509,11 @@ export function validateEnvironment(
     JWT_SECRET: secret,
     PORT: Number(portText),
     AI_ENABLED: ai,
+    PRONUNCIATION_GEMINI_FEEDBACK: flag(
+      env,
+      'PRONUNCIATION_GEMINI_FEEDBACK',
+      false,
+    ),
     PRONUNCIATION_ENABLED: pronunciation,
     PRONUNCIATION_SERVICE_TOKEN: serviceToken,
     CORS_ORIGINS: [...new Set(origins)].join(','),

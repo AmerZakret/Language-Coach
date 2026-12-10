@@ -551,7 +551,11 @@ class HttpTests(unittest.IsolatedAsyncioTestCase):
         def loader(config):
             loads.append(config)
             return model
-        async with self.service(model=model, loader=loader) as (client, _, _):
+        async with self.service(model=model, loader=loader) as (client, state, _):
+            invalid = await client.get("/health/ready", headers={"X-Service-Token": "invalid"})
+            self.assertEqual(invalid.status_code, 401)
+            authenticated = await client.get("/health/ready", headers={"X-Service-Token": state.settings.token})
+            self.assertEqual(authenticated.status_code, 200)
             for _ in range(5):
                 self.assertEqual((await client.get("/health/ready")).status_code, 200)
             self.assertEqual(len(loads), 1)

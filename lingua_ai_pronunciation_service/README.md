@@ -36,7 +36,7 @@ Set environment variables through the deployment secret/configuration mechanism:
 | PRONUNCIATION_HOST / PRONUNCIATION_PORT | Explicit IP bind, defaults 127.0.0.1 / 8001; use private interface/container network |
 | WHISPER_MODEL | `base`, or an immutable pre-provisioned local converted-model directory |
 | WHISPER_DEVICE / WHISPER_COMPUTE_TYPE | `cpu` / `int8`; CPU also permits float32; CUDA requires deployment verification |
-| WHISPER_CACHE_DIR | Explicit absolute persistent model-cache directory required in production |
+| WHISPER_CACHE_DIR | Explicit absolute persistent model-cache directory required in production. POSIX rejects group or public writes to the cache, snapshot and model files. On Windows, restrict cache and temporary-directory ACLs to the service identity and administrators. |
 | WHISPER_ALLOW_DOWNLOAD | false; production rejects true |
 | MODEL_LOAD_TIMEOUT_SECONDS | 120, range 1-300; a late load never makes a timed-out startup ready |
 | AUDIO_MAX_BYTES | 10 MiB maximum; may be reduced, minimum 1024 |

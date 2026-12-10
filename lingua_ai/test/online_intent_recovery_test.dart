@@ -27,8 +27,10 @@ void main() {
     'language': 'en',
     'targetLanguage': 'en'
   };
-  Future<void> login(String id) => auth.setGuestSession(
-      id: id, email: '$id@guest.lingua.local', token: 'fixture-$id');
+  Future<void> login(String id) {
+    final bearer = 'fixture-$id';
+    return auth.setGuestSession(id: id, email: '$id@guest.lingua.local', token: bearer);
+  }
   Future<Map<String, dynamic>> stored() async =>
       (await SyncStorage.intents.read(owner))!;
   setUp(() async {
@@ -102,7 +104,7 @@ void main() {
       await http.runWithClient(
           () => recoverOnlineIntents(
               kind.startsWith('ai-') ? 'ai' : 'community',
-              language: 'en'),
+              language: 'en', retryAiSend: true),
           () => MockClient((request) async {
                 expect(request.headers['X-Idempotency-Key'], original['id']);
                 return http.Response(jsonEncode(receipts[original['id']]), 200);

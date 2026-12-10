@@ -1,5 +1,5 @@
 import { subscribeIntentAcknowledgements } from '../utils/onlineIntents';
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useLayoutEffect } from "react";
 import { Send, Trash2, Sparkles, User, Utensils, BookOpen, MessageSquare, ShoppingCart, WifiOff } from "lucide-react";
 import aiCoachImg from "../assets/images/ai-coach-icon.png";
 import { useAuth } from "../context/AuthContext";
@@ -9,6 +9,9 @@ import { useSessionGuard } from "../utils/useSessionGuard";
 import { getUserProgressKey } from "../utils/userKey";
 import { useNetwork } from "../context/NetworkContext";
 import { prepareSendMessage, sendMessage, getChatHistory, clearChatHistory, type ChatMessage } from "../api/aiCoachApi";
+import { usePracticeAvailability } from "../utils/usePracticeAvailability";
+import { recoverOnlineIntents } from "../api/intentRecovery";
+import { targetLanguageCode } from "../utils/targetLanguage";
 import { practiceDrafts } from "../utils/practiceDrafts";
 
 const drafts = practiceDrafts<string>();
@@ -35,7 +38,9 @@ export function AiCoachPage() {
   const [isTyping, setIsTyping] = useState(false);
   const [historyLoading, setHistoryLoading] = useState(true);
   const [recoveryMessage, setRecoveryMessage] = useState<string | null>(null);
-  const [sendingDisabled, setSendingDisabled] = useState(false);
+  const [providerRejected, setSendingDisabled] = useState(false);
+  const { availability, refresh } = usePracticeAvailability("ai-coach");
+  const sendingDisabled = providerRejected || availability?.available !== true;
   const activeMutation = useRef<symbol | null>(null);
   const visibleContext = useRef(captureSession);
   const endRef = useRef<HTMLDivElement>(null);
@@ -44,7 +49,7 @@ export function AiCoachPage() {
     // Connectivity changes must retain uncertain operations for receipt replay.
     activeMutation.current = null;
   }, [captureSession, targetLanguage, token]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const isSessionCurrent = captureSession();
     const revision = ++historyRevision.current;
     let cancelled = false;
@@ -88,26 +93,28 @@ export function AiCoachPage() {
     const currentSession = captureSession();
     const revision = historyRevision.current;
     const isCurrent = () => currentSession() && revision === historyRevision.current;
-    if (!content.trim() || activeMutation.current || isTyping || historyLoading || !token || !isCurrent()
+    if (content.length > 500 || !content.trim() || activeMutation.current || isTyping || historyLoading || !token || !isCurrent()
       || isOffline || sendingDisabled) return;
     const mutation = Symbol();
     activeMutation.current = mutation;
     
     setIsTyping(true);
+    let pendingId: string | undefined;
     try {
       const request = { message: content, language, targetLanguage };
       const intent = await prepareSendMessage(request);
       if (!isCurrent()) return;
       const userMsg: ChatMessage = { _id: `pending:${intent.id}`, role: 'user', message: content, createdAt: new Date().toISOString() };
+      pendingId = userMsg._id;
       setMessages(prev => isCurrent() ? [...prev.filter(message => message._id !== userMsg._id), userMsg] : prev);
-      updateInput('');
       const response = await sendMessage(request, intent.id);
 
       if (!isCurrent()) return;
+      updateInput('');
       setRecoveryMessage(null);
       setMessages((prev) => {
         if (!isCurrent()) return prev;
-        const filtered = prev.slice(0, -1);
+        const filtered = prev.filter(message => message._id !== pendingId);
         const actualUserMsg: ChatMessage = response.userMessage || { ...userMsg, _id: undefined };
         const actualAssistantMsg: ChatMessage = response.assistantMessage || {
           role: "assistant",
@@ -123,17 +130,23 @@ export function AiCoachPage() {
       });
     } catch (error) {
       if (!isCurrent()) return;
-      const code = (error as { response?: { data?: { code?: unknown } } })?.response?.data?.code;
+      const failure = (error as { response?: { status?: number; data?: { code?: unknown } } }).response;
+      const code = failure?.data?.code;
+      if (pendingId && (failure?.status === 429 || code === "FEATURE_DISABLED")) {
+        setMessages(prev => isCurrent() ? prev.filter(message => message._id !== pendingId) : prev);
+      }
+      updateInput(content);
+      if (failure?.status === 429) {
+        setRecoveryMessage(t("practice_rate_limited"));
+        return;
+      }
       if (code === "FEATURE_DISABLED") {
         setSendingDisabled(true);
         updateInput(content);
         setRecoveryMessage(null);
         return;
       }
-      console.error('client_intent_recovery_needed');
-      updateInput(content);
       setRecoveryMessage('Could not confirm this message. Its original operation is saved. Refresh to recover before sending a different message.');
-      alert("Could not confirm this message. Saved work is preserved; refresh to recover.");
     } finally {
       if (activeMutation.current === mutation) activeMutation.current = null;
       if (isCurrent()) setIsTyping(prev => isCurrent() ? false : prev);
@@ -177,9 +190,20 @@ export function AiCoachPage() {
   return (
     <div className="flex flex-col h-full animate-fade-in" style={{ background: "var(--l-bg)" }}>
       {isOffline && <p role="status" className="lugani-offline"><WifiOff size={16} aria-hidden="true" />{t("chat_offline")}</p>}
-      {sendingDisabled && <p role="status" className="lugani-offline">{t("chat_sending_disabled")}</p>}
+      {sendingDisabled && !isOffline && <p role="status" className="lugani-offline">
+        {availability === null ? t("loading") : t("chat_sending_disabled")}
+        {availability !== null && <button className="underline ml-2" onClick={() => { setSendingDisabled(false); refresh(); }}>{t("retry")}</button>}
+      </p>}
       {recoveryMessage && <div role="alert" className="p-4" style={{ color: "var(--l-warning)" }}>{recoveryMessage}
-        <button onClick={() => window.location.reload()} className="ml-3 underline">Reload and recover</button>
+        <button type="button" onClick={async () => {
+          const current = captureSession();
+          try {
+            await recoverOnlineIntents('ai', targetLanguageCode(targetLanguage), true);
+            if (current()) setRecoveryRevision(value => value + 1);
+          } catch {
+            if (current()) setRecoveryMessage(t("ai_retry_pending"));
+          }
+        }} className="ml-3 underline">{t("ai_retry_action")}</button>
       </div>}
       {/* Header */}
       <div className="flex items-center justify-between px-6 py-4 shrink-0" style={{ borderBottom: "1px solid var(--l-border-subtle)" }}>
@@ -233,6 +257,7 @@ export function AiCoachPage() {
                   <button
                     key={p.key}
                     onClick={() => handleSend(promptText)}
+                    disabled={sendingDisabled || !token || isOffline || isTyping}
                     className="flex items-start gap-3 p-4 rounded-2xl text-left transition-all duration-200"
                     style={{ background: "rgba(53,104,89,0.06)", border: "1px solid rgba(53,104,89,0.15)" }}
                     onMouseEnter={(e) => { (e.currentTarget as HTMLButtonElement).style.background = "rgba(53,104,89,0.12)"; (e.currentTarget as HTMLButtonElement).style.borderColor = "rgba(53,104,89,0.3)"; (e.currentTarget as HTMLButtonElement).style.transform = "translateY(-2px)"; }}
@@ -258,7 +283,7 @@ export function AiCoachPage() {
                   <div className="px-4 py-3 rounded-2xl" style={{ background: msg.role === "user" ? "#356859" : "var(--l-surface)", border: msg.role === "assistant" ? "1px solid var(--l-border)" : "none", color: msg.role === "user" ? "white" : "var(--l-text)", fontSize: "14px", lineHeight: 1.6, whiteSpace: "pre-wrap" }}>
                     {msg.message}
                   </div>
-                  <div style={{ fontSize: "10px", color: "var(--l-subtle)", marginTop: "4px", textAlign: msg.role === "user" ? "right" : "left" }}>{formatTime(msg.createdAt)}</div>
+                  <div style={{ fontSize: "10px", color: "var(--l-subtle)", marginTop: "4px", textAlign: msg.role === "user" ? "right" : "left" }}>{msg._id?.startsWith("pending:") ? t("ai_pending_message") : formatTime(msg.createdAt)}</div>
                 </div>
               </div>
             ))}
@@ -286,14 +311,15 @@ export function AiCoachPage() {
             type="text"
             value={input}
             onChange={(e) => updateInput(e.target.value)}
-            disabled={isTyping || historyLoading || isOffline || sendingDisabled || !token}
+            maxLength={500}
+            disabled={isTyping || historyLoading || !token}
             aria-label={t("type_message")}
             placeholder={`${t('type_message')}...`}
             className="form-input"
           />
           <button
             type="submit"
-            disabled={!input.trim() || isTyping || historyLoading || isOffline || sendingDisabled || !token}
+            disabled={input.length > 500 || !input.trim() || isTyping || historyLoading || isOffline || sendingDisabled || !token}
             aria-label={t("send")}
             className="w-11 h-11 rounded-xl flex items-center justify-center transition-all duration-200 shrink-0 cursor-pointer"
             style={{ 
@@ -307,7 +333,7 @@ export function AiCoachPage() {
         </div>
         <div className="flex items-center gap-2 mt-2">
           <Sparkles size={12} color="var(--l-subtle)" />
-          <span style={{ fontSize: "11px", color: "var(--l-subtle)" }}>{t("ai_powered_coach")}</span>
+          <span style={{ fontSize: "11px", color: "var(--l-subtle)" }}>{t("ai_practice_privacy") + " " + t("ai_history_privacy")}</span>
         </div>
       </form>
 

@@ -85,7 +85,7 @@ Future<Map<String, dynamic>> durableOnlineMutation(
   return replayOnlineIntent(intent['id']);
 }
 
-Future<void> recoverOnlineIntents(String kind, {String? language}) async {
+Future<void> recoverOnlineIntents(String kind, {String? language, bool retryAiSend = false}) async {
   final session = AuthService().captureSession();
   if (ConnectivityService().isOffline || AuthService().token.isEmpty ||
       ClientCompatibility().updateRequired ||
@@ -109,6 +109,10 @@ Future<void> recoverOnlineIntents(String kind, {String? language}) async {
     }
     if (['timeline', 'provenance'].contains(intent['category']) || intent['state'] == 'preparing' || intent['state'] == 'failed' ||
         intent['nextAttemptAt'] > OnlineIntentService.clock()) {
+      throw const IntentRecoveryRequired();
+    }
+    if (intent['kind'] == 'ai-send' && intent['state'] == 'pending' &&
+        (intent['attempts'] as int) > 0 && !retryAiSend) {
       throw const IntentRecoveryRequired();
     }
     await replayOnlineIntent(intent['id']);

@@ -93,6 +93,7 @@ describe('8E internal pronunciation authentication (mocked HTTP only)', () => {
         production({
           PRONUNCIATION_SERVICE_TOKEN: token,
           AI_ENABLED: 'true',
+          PRONUNCIATION_GEMINI_FEEDBACK: 'true',
           GEMINI_API_KEY: credential(),
         }),
       ),
@@ -124,12 +125,39 @@ describe('8E internal pronunciation authentication (mocked HTTP only)', () => {
     expect(
       new Headers(fetch.mock.calls[1][1]?.headers).get('X-Service-Token'),
     ).toBeNull();
+    const [geminiUrl, geminiInit] = fetch.mock.calls[1];
+    if (typeof geminiUrl !== 'string')
+      throw new Error('Expected a provider URL');
+    expect(new URL(geminiUrl).search).toBe('');
+    expect(new Headers(geminiInit?.headers).has('x-goog-api-key')).toBe(true);
+    expect(geminiInit?.redirect).toBe('error');
     expect(result).toMatchObject({
+      provider: 'faster_whisper_local_gemini_feedback',
       pronunciationScore: 100,
       recognizedText: 'hello',
       result: 'correct',
     });
     expect(JSON.stringify(result)).not.toContain(token);
+  });
+
+  test('AI-enabled transcription still keeps the transcript private by default', async () => {
+    const config = new ConfigService(
+      validateEnvironment(
+        production({
+          PRONUNCIATION_SERVICE_TOKEN: credential(),
+          AI_ENABLED: 'true',
+          GEMINI_API_KEY: credential(),
+        }),
+      ),
+    );
+    const fetch = jest.spyOn(global, 'fetch').mockResolvedValueOnce(success());
+    await expect(
+      new PronunciationService(config).assess(file, dto),
+    ).resolves.toMatchObject({
+      provider: 'faster_whisper_local',
+      pronunciationScore: 100,
+    });
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
 
   test.each([
@@ -150,7 +178,10 @@ describe('8E internal pronunciation authentication (mocked HTTP only)', () => {
       .mockResolvedValue({ ok: false, status, text, json } as any);
     await expect(
       new PronunciationService(config).assess(file, dto),
-    ).rejects.toMatchObject({ response: { code }, status: 503 });
+    ).rejects.toMatchObject({
+      response: { code },
+      status: status === 429 ? 429 : 503,
+    });
     expect(text).not.toHaveBeenCalled();
     expect(json).not.toHaveBeenCalled();
   });

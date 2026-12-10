@@ -43,7 +43,10 @@ const known: Record<string, [number, string]> = {
   RESET_NOT_COMMITTED: [404, 'No committed reset receipt found.'],
   PROVIDER_UNAVAILABLE: [503, 'Provider is temporarily unavailable.'],
   PROVIDER_TIMEOUT: [503, 'Provider deadline exceeded. Please retry.'],
-  PROVIDER_RATE_LIMITED: [503, 'Provider is temporarily rate limited.'],
+  PROVIDER_RATE_LIMITED: [429, 'Provider is temporarily rate limited.'],
+  INVALID_AUDIO: [400, 'The recording is empty or could not be decoded.'],
+  AUDIO_LIMIT: [413, 'The recording is too long or too large.'],
+  UNSUPPORTED_AUDIO: [415, 'The recording format is unsupported.'],
   PROVIDER_CONFIGURATION: [
     503,
     'Provider configuration requires operator attention.',

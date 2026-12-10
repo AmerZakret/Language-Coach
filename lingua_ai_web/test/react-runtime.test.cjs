@@ -21,14 +21,25 @@ const deferred = () => { let resolve; const promise = new Promise(done => { reso
 function fixture(offline = false) {
   const Network = React.createContext({ isOffline: offline });
   const user = { id: '507f1f77bcf86cd799439011' };
-  const requests = [], assessments = [], errors = [], modules = new Map();
+  const requests = [], availabilityRequests = [], assessments = [], errors = [], modules = new Map();
+  const captureSession = () => () => true;
+  let available = true;
+  const fixtureSession = 'synthetic-session';
   let respond = async () => ({ data: [{ _id: 'card', targetWord: 'Hello world', turkishTranslation: 'Merhaba' }] });
   const mocks = {
-    '../context/AuthContext': { useAuth: () => ({ user }) },
+    '../context/AuthContext': { useAuth: () => ({ user, token: fixtureSession }) },
     '../context/LanguageContext': { useLanguage: () => ({ t: key => key }) },
     '../context/TargetLanguageContext': { useTargetLanguage: () => ({ targetLanguage: 'English' }) },
     '../context/NetworkContext': { useNetwork: () => React.useContext(Network) },
-    '../api/apiClient': { __esModule: true, default: { get: async url => { requests.push(url); return respond(url); } } },
+    '../utils/useSessionGuard': { useSessionGuard: () => captureSession },
+    '../api/apiClient': { __esModule: true, default: { get: async url => {
+      if (url === '/pronunciation/availability') {
+        availabilityRequests.push(url);
+        return { data: { available } };
+      }
+      requests.push(url);
+      return respond(url);
+    } } },
     '../api/pronunciationApi': { assessPronunciation: async args => { assessments.push(args); throw new Error('Unexpected provider work'); } },
   };
   function load(file) {
@@ -37,7 +48,7 @@ function fixture(offline = false) {
     const source = ts.transpileModule(readFileSync(file, 'utf8'), { fileName: file,
       compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true } }).outputText;
     vm.runInNewContext(source, { module, exports: module.exports, window: dom.window, document: dom.window.document,
-      navigator: dom.window.navigator, Blob, URL, setInterval, clearInterval, console,
+      navigator: dom.window.navigator, Blob, URL, AbortController, setInterval, clearInterval, console,
       require: name => mocks[name] || (name.startsWith('.') ? load(resolve(dirname(file), `${name}.ts`)) : require(name)),
     }, { filename: file });
     return module.exports;
@@ -45,7 +56,8 @@ function fixture(offline = false) {
   const { PronunciationPracticePage } = load(resolve(__dirname, '../src/pages/PronunciationPracticePage.tsx'));
   const container = document.createElement('div'); document.body.append(container);
   const root = createRoot(container, { onUncaughtError: error => errors.push(error), onCaughtError: error => errors.push(error) });
-  return { container, requests, assessments, errors,
+  return { container, requests, availabilityRequests, assessments, errors,
+    setAvailable: value => { available = value; },
     respond: fn => { respond = fn; },
     render: async value => { await act(async () => { root.render(React.createElement(Network.Provider,
       { value: { isOffline: value } }, React.createElement(PronunciationPracticePage))); }); },
@@ -77,7 +89,7 @@ test('9B real React: online -> offline -> online preserves hook order and practi
 test('9B real React: initial offline render performs no network work; stale source response is ignored', async () => {
   const h = fixture(true), pending = deferred();
   try {
-    await h.render(true); assert.equal(h.requests.length, 0);
+    await h.render(true); assert.equal(h.requests.length, 0); assert.equal(h.availabilityRequests.length, 0);
     h.respond(() => pending.promise);
     await h.render(false); assert.equal(h.requests.length, 1);
     await h.render(true);
@@ -86,6 +98,21 @@ test('9B real React: initial offline render performs no network work; stale sour
     h.respond(async () => ({ data: [] })); await h.render(false); await h.click('from_flashcards');
     assert.match(h.container.textContent, /no_flashcards_available/);
     assert.doesNotMatch(h.container.textContent, /Stale/); assert.deepEqual(h.errors, []);
+  } finally { await h.close(); }
+});
+
+test('real React: unavailable speech service prevents microphone capture', async () => {
+  const h = fixture();
+  h.setAvailable(false);
+  try {
+    await h.render(false);
+    await h.click('from_flashcards');
+    await h.click('Hello worldMerhaba');
+    const record = [...h.container.querySelectorAll('button')].find(button => button.textContent === 'record');
+    assert.ok(record && record.disabled);
+    assert.equal(h.availabilityRequests.length, 1);
+    assert.deepEqual(h.assessments, []);
+    assert.deepEqual(h.errors, []);
   } finally { await h.close(); }
 });
 

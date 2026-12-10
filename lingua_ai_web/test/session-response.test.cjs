@@ -86,7 +86,7 @@ function harness(initial = {}) {
       if (!r.slots[i] || !depsEqual(r.slots[i].deps, deps)) r.slots[i] = { fn, deps };
       return r.slots[i].fn;
     },
-    useLayoutEffect: callback => { callback(); },
+    useLayoutEffect: (fn, deps) => react.useEffect(fn, deps),
     useEffect: (fn, deps) => {
       const r = activeRunner, i = r.cursor++;
       if (!r.slots[i] || !depsEqual(r.slots[i].deps, deps)) {
@@ -131,7 +131,7 @@ function harness(initial = {}) {
       esModuleInterop: true, target: ts.ScriptTarget.ES2020,
     } }).outputText;
     vm.runInNewContext(compiled, {
-      module, exports: module.exports, crypto: require('node:crypto').webcrypto, localStorage, AbortController, FormData, alert: message => h.calls.push(['alert', message]), __capture: value => { activeRunner.exposed = value; },
+      module, exports: module.exports, URL: { createObjectURL: () => 'blob:fixture', revokeObjectURL() {} }, crypto: require('node:crypto').webcrypto, localStorage, AbortController, FormData, alert: message => h.calls.push(['alert', message]), __capture: value => { activeRunner.exposed = value; },
       fetch: (...args) => h.fetchGuest(...args), console: { log() {}, error() {} },
       setTimeout: fn => { timers.push(fn); return timers.length; }, clearTimeout() {},
       setInterval: () => 1, clearInterval() {},
@@ -140,6 +140,10 @@ function harness(initial = {}) {
       require: path => {
         if (path.endsWith('/dataTimeline')) return require('./helpers/timelineFixture.cjs').isolatedTimeline;
         if (path.endsWith('/timelineCache')) return load('timelineCache');
+        if (path.endsWith('/usePracticeAvailability')) return {
+          usePracticeAvailability: () => ({ availability: { available: true }, refresh() {} }),
+        };
+        if (path.endsWith('/intentRecovery')) return { recoverOnlineIntents: async () => {} };
         if (path.endsWith('/onlineIntents')) return { subscribeIntentAcknowledgements: () => () => {} };
         if (path.endsWith('/clientProtocol')) return load('protocol');
         if (path.endsWith('/releaseCompatibility')) return load('compatibility');

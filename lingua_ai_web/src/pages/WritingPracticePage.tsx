@@ -1,4 +1,7 @@
-import { getOfflineQueueSession, isSessionCurrent } from '../utils/queueSession';
+import { useSessionGuard } from "../utils/useSessionGuard";
+import { getUserProgressKey } from "../utils/userKey";
+import { usePracticeAvailability } from "../utils/usePracticeAvailability";
+import { getOfflineQueueSession } from '../utils/queueSession';
 import { targetLanguageCode } from '../utils/targetLanguage';
 import { useState } from "react";
 import { AlertCircle, CheckCircle2, Sparkles, WifiOff } from "lucide-react";
@@ -46,7 +49,9 @@ export function WritingPracticePage() {
   const { language, t } = useLanguage();
   const { targetLanguage } = useTargetLanguage();
   const { isOffline } = useNetwork();
-  useAuth(); // Session changes must also clear pending writing UI state.
+  const { user, token, isGuest } = useAuth();
+  const captureSession = useSessionGuard(getUserProgressKey(user, isGuest, token), `${targetLanguage}:${language}`);
+  const { availability, refresh } = usePracticeAvailability("ai-coach");
   const sessionRevision = getOfflineQueueSession().revision;
 
   const [, setDraftRevision] = useState(0);
@@ -70,7 +75,7 @@ export function WritingPracticePage() {
   }
   const draft = drafts.read(targetLanguage);
   const text = draft?.text ?? "";
-  const topic = draft?.topic && topics.includes(draft.topic) ? draft.topic : "";
+  const topic = draft?.topic ?? "";
 
   function setTopic(value: string) {
     drafts.write(targetLanguage, { topic: value, text: drafts.read(targetLanguage)?.text ?? "" });
@@ -103,9 +108,9 @@ export function WritingPracticePage() {
   const charCount = text.length;
 
   const handleSubmit = async () => {
-    if (!topic.trim() || !text.trim() || text.length < 20 || loading || feedbackDisabled) return;
+    if (!topic.trim() || !text.trim() || text.trim().length < 20 || text.length > 1000 || topic.length > 200 || loading || feedbackDisabled || availability?.available !== true) return;
 
-    const session = getOfflineQueueSession();
+    const current = captureSession();
     setLoading(true);
     setError('');
     setFeedback(null);
@@ -118,7 +123,7 @@ export function WritingPracticePage() {
         targetLanguage: targetLanguage
       });
 
-      if (!isSessionCurrent(session)) return;
+      if (!current()) return;
       const finalResult: Feedback = {
         score: response.overallScore,
         grammar: response.grammarScore,
@@ -131,7 +136,7 @@ export function WritingPracticePage() {
 
       setFeedback(finalResult);
     } catch (e) {
-      if (!isSessionCurrent(session)) return;
+      if (!current()) return;
       const failure = e as { response?: { status?: number; data?: { message?: unknown; code?: unknown } }; message?: string };
       if (failure.response?.data?.code === "FEATURE_DISABLED") {
         setFeedbackDisabled(true);
@@ -140,13 +145,13 @@ export function WritingPracticePage() {
       }
       const status = failure.response?.status;
       const message = failure.response?.data?.message;
-      setError(status === 401 ? 'Your session has expired. Please sign in again.'
+      setError(status === 429 ? t("practice_rate_limited") : status === 401 ? 'Your session has expired. Please sign in again.'
         : typeof message === 'string' && message.length <= 500 && (status && status < 500 || ['Writing evaluation is not configured yet.', 'Writing evaluation is temporarily unavailable. Please try again.', 'Writing provider returned an invalid evaluation.'].includes(message)) ? message
         : failure.message === 'The server returned an invalid writing evaluation.' ? failure.message
         : status ? 'The server could not evaluate your writing. Please try again.'
         : 'Cannot complete the writing request. Check your connection and try again.');
     } finally {
-      if (isSessionCurrent(session)) setLoading(false);
+      if (current()) setLoading(false);
     }
   };
 
@@ -157,6 +162,11 @@ export function WritingPracticePage() {
         <p style={{ fontSize: "14px", color: "var(--l-muted)", marginTop: "4px" }}>{t('writing_subtitle').replace('{lang}', t('lang_' + targetLanguage.toLowerCase()))}</p>
       </div>
 
+      <p className="text-sm" style={{ color: "var(--l-muted)" }}>{t("ai_practice_privacy")} {t("writing_guidance")}</p>
+      {(feedbackDisabled || availability?.available !== true) && <p role="status" className="lugani-offline">
+        {availability === null ? t("loading") : t("writing_feedback_disabled")}
+        {availability !== null && <button className="underline ml-2" onClick={() => { setFeedbackDisabled(false); refresh(); }}>{t("retry")}</button>}
+      </p>}
       {error && <p role="alert" className="lugani-form-error rounded-lg p-3">{error}</p>}
       {/* Topic selector */}
       <div>
@@ -165,6 +175,7 @@ export function WritingPracticePage() {
           <div className="relative flex-1 min-w-36">
             <input
               id="writing-topic"
+              maxLength={200}
               type="text"
               value={topic}
               onChange={(e) => setTopic(e.target.value)}
@@ -193,6 +204,7 @@ export function WritingPracticePage() {
         </div>
         <textarea
           id="writing-draft"
+          maxLength={1000}
           value={text}
           onChange={(e) => setText(e.target.value)}
           placeholder={topic.trim() 
@@ -204,7 +216,7 @@ export function WritingPracticePage() {
         />
         <button
           onClick={handleSubmit}
-          disabled={!topic.trim() || !text.trim() || text.length < 20 || loading || feedbackDisabled}
+          disabled={!topic.trim() || !text.trim() || text.trim().length < 20 || text.length > 1000 || topic.length > 200 || loading || feedbackDisabled || availability?.available !== true}
           className="btn-primary mt-3"
         >
           {loading ? (<><div className="w-4 h-4 rounded-full border-2 border-white/30 border-t-white animate-spin" />{t('analyzing')}</>) : (<><Sparkles size={15} />{t('check_writing')}</>)}

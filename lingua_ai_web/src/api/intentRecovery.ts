@@ -45,7 +45,7 @@ export async function durableMutation<T>(kind: IntentKind, language: string, pay
   const intent = await prepareOnlineIntent(kind, language, payload, operationId, timeline);
   return await replayOnlineIntent(intent.id) as T;
 }
-export async function recoverOnlineIntents(kind: 'community' | 'ai', language?: string): Promise<void> {
+export async function recoverOnlineIntents(kind: 'community' | 'ai', language?: string, retryAiSend = false): Promise<void> {
   const { sessionSnapshot } = getSessionRequestConfig();
   if (!sessionSnapshot.token || releaseCompatibility.snapshot().updateRequired) return;
   const intents = await listOnlineIntents();
@@ -55,6 +55,9 @@ export async function recoverOnlineIntents(kind: 'community' | 'ai', language?: 
     if (!intent.kind.startsWith(kind === 'ai' ? 'ai-' : 'community-') || (language && intent.language !== language)) continue;
     if (dataTimeline.provenance(intent) !== 'CURRENT') continue;
     if (intent.state === 'failed') throw new Error('A saved action was rejected or conflicted. Recovery is required before replacing it.');
+    // An uncertain send may require new inference even with the same receipt key.
+    if (intent.kind === 'ai-send' && intent.state === 'pending' && intent.attempts > 0 && !retryAiSend)
+      throw new Error('A saved AI message requires an explicit retry.');
     if (intent.nextAttemptAt > Date.now()) throw new Error('A previous action is awaiting confirmation. Retry recovery shortly.');
     try { await replayOnlineIntent(intent.id); }
     catch (error) {

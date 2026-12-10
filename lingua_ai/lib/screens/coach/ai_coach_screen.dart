@@ -11,6 +11,7 @@ import '../../core/localization/target_language_service.dart';
 import '../../services/theme_service.dart';
 import '../../services/connectivity_service.dart';
 import '../../services/practice_drafts.dart';
+import '../../services/practice_availability.dart';
 
 class AiCoachScreen extends StatefulWidget {
   const AiCoachScreen({super.key});
@@ -49,6 +50,7 @@ class _AiCoachScreenState extends State<AiCoachScreen> {
     DataTimeline().addListener(_onDataTimelineChanged);
     ConnectivityService().addListener(_onConnectivityChanged);
     _loadHistory();
+    _checkAvailability();
     _messageController.addListener(_saveDraft);
   }
 
@@ -63,13 +65,29 @@ class _AiCoachScreenState extends State<AiCoachScreen> {
     _sendingDisabled = false;
     _visibleSession = AuthService().captureSession();
     _loadHistory();
+    _checkAvailability();
   }
 
   void _onConnectivityChanged() {
-    if (!ConnectivityService().isOffline) _loadHistory(preserveDraft: true);
+    if (!ConnectivityService().isOffline) {
+      _loadHistory(preserveDraft: true);
+      _checkAvailability();
+    }
   }
 
   bool _sendingDisabled = false;
+  PracticeAvailability? _availability;
+  int _availabilityRequest = 0;
+
+  Future<void> _checkAvailability() async {
+    final request = ++_availabilityRequest;
+    final session = AuthService().captureSession();
+    setState(() { _availability = null; _sendingDisabled = false; });
+    final value = await PracticeAvailability.check();
+    if (mounted && request == _availabilityRequest && session.isDataCurrent) {
+      setState(() => _availability = value);
+    }
+  }
 
   @override
   void dispose() {
@@ -92,7 +110,7 @@ class _AiCoachScreenState extends State<AiCoachScreen> {
         language == languages.currentLanguage && languageRevision == languages.languageVersion;
   }
 
-  Future<void> _loadHistory({bool preserveDraft = false}) async {
+  Future<void> _loadHistory({bool preserveDraft = false, bool retryPendingSend = false}) async {
     if (!mounted) return;
     final requestRevision = ++_historyRequestRevision;
     if (!preserveDraft) {
@@ -123,6 +141,7 @@ class _AiCoachScreenState extends State<AiCoachScreen> {
       var recoveryPending = false;
       final history = await _apiService.getHistory(
         targetLanguage: targetLanguage,
+        retryPendingSend: retryPendingSend,
         onRecoveryIssue: () { recoveryPending = true; },
       );
 
@@ -165,7 +184,7 @@ class _AiCoachScreenState extends State<AiCoachScreen> {
   Future<void> _sendMessage() async {
     final text = _messageController.text.trim();
     if (text.isEmpty || _isLoading || _isHistoryLoading || AuthService().token.isEmpty ||
-        _sendingDisabled || ConnectivityService().isOffline) {
+        _sendingDisabled || _availability?.available != true || text.length > 500 || ConnectivityService().isOffline) {
       return;
     }
     final session = AuthService().captureSession();
@@ -175,6 +194,7 @@ class _AiCoachScreenState extends State<AiCoachScreen> {
     final historyRevision = _historyRequestRevision;
 
     setState(() => _isLoading = true);
+    String? pendingId;
     try {
       final language = LanguageService().currentLanguage;
       final operationId = await _apiService.prepareMessage(
@@ -184,7 +204,7 @@ class _AiCoachScreenState extends State<AiCoachScreen> {
         _messages.removeWhere((item) => item['_id'] == 'pending:$operationId');
         _messages.add({'_id': 'pending:$operationId', 'text': text, 'isBot': false});
       });
-      _messageController.clear();
+      pendingId = 'pending:$operationId';
       _scrollToBottom();
 
       final response = await _apiService.sendMessage(
@@ -196,8 +216,9 @@ class _AiCoachScreenState extends State<AiCoachScreen> {
       );
 
       if (!isCurrent()) return;
+      _messageController.clear();
       setState(() {
-        _messages.removeLast(); // This send's optimistic user entry.
+        _messages.removeWhere((message) => message['_id'] == pendingId);
         final user = response['userMessage'] as Map?;
         final assistant = response['assistantMessage'] as Map?;
         for (final entry in [
@@ -221,6 +242,16 @@ class _AiCoachScreenState extends State<AiCoachScreen> {
       final ownInvalidation = e is ApiException && e.sessionInvalidated &&
           _historyRequestRevision == historyRevision + 1;
       if (mounted && sameLanguage && canHandleApiError(session, e) && (isCurrent() || ownInvalidation)) {
+        if (isCurrent()) {
+          if (pendingId != null && e is ApiException && (e.statusCode == 429 || e.code == 'FEATURE_DISABLED')) {
+            setState(() => _messages.removeWhere((message) => message['_id'] == pendingId));
+          }
+          _messageController.text = text;
+        }
+        if (e is ApiException && e.statusCode == 429 && isCurrent()) {
+          setState(() => _recoveryMessage = LanguageService().getString('practice_rate_limited'));
+          return;
+        }
         if (e is ApiException && e.code == 'FEATURE_DISABLED') {
           setState(() => _sendingDisabled = true);
           _messageController.text = text;
@@ -427,7 +458,7 @@ class _AiCoachScreenState extends State<AiCoachScreen> {
           ),
           bottomSheet: _recoveryMessage == null ? null : MaterialBanner(
         content: Text(_recoveryMessage!), actions: [
-          TextButton(onPressed: _loadHistory, child: const Text('Recover pending action')),
+          TextButton(onPressed: () => _loadHistory(preserveDraft: true, retryPendingSend: true), child: Text(lang.getString('ai_retry_action'))),
         ],
       ),
       body: SafeArea(
@@ -435,14 +466,18 @@ class _AiCoachScreenState extends State<AiCoachScreen> {
                 ? _buildOfflineScreen(lang)
                 : Column(
                     children: [
-                      if (_sendingDisabled || isOffline)
+                      if (_sendingDisabled || _availability?.available != true || isOffline)
                         Padding(
                           padding: const EdgeInsets.fromLTRB(18, 10, 18, 4),
                           child: Semantics(liveRegion: true, child: Text(
-                            lang.getString(isOffline ? 'offline_coach_desc' : 'chat_sending_disabled'),
+                            lang.getString(isOffline ? 'offline_coach_desc' : _availability == null ? 'loading' : 'chat_sending_disabled'),
                             style: TextStyle(color: AppTheme.warning),
                           )),
                         ),
+                      if (!isOffline && (_availability?.available == false || _sendingDisabled))
+                        TextButton(onPressed: _checkAvailability, child: Text(lang.getString('retry'))),
+                      Padding(padding: const EdgeInsets.symmetric(horizontal: 18),
+                        child: Text('${lang.getString('ai_practice_privacy')} ${lang.getString('ai_history_privacy')}')),
                       Expanded(
                         child: _isHistoryLoading 
                             ? const Center(child: CircularProgressIndicator())
@@ -584,7 +619,8 @@ class _AiCoachScreenState extends State<AiCoachScreen> {
                           ),
                           child: TextField(
                             controller: _messageController,
-                            enabled: !_isHistoryLoading && !_sendingDisabled && !isOffline,
+                            maxLength: 500,
+                            enabled: !_isHistoryLoading && !_isLoading,
                             style: TextStyle(color: AppTheme.textPrimary),
                             decoration: InputDecoration(
                               hintText: lang.getString('type_message'),
@@ -598,7 +634,7 @@ class _AiCoachScreenState extends State<AiCoachScreen> {
                       const SizedBox(width: 12),
                       IconButton.filled(
                         tooltip: lang.getString('send_message'),
-                        onPressed: (_isLoading || _isHistoryLoading || _sendingDisabled || isOffline)
+                        onPressed: (_isLoading || _isHistoryLoading || _sendingDisabled || _availability?.available != true || isOffline)
                           ? null : _sendMessage,
                         icon: const Icon(Icons.send_rounded, size: 22),
                       ),

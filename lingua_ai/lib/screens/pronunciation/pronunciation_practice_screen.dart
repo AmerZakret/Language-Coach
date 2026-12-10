@@ -1,4 +1,5 @@
 import '../../core/localization/target_language.dart';
+import 'dart:async';
 import 'dart:io';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
@@ -14,6 +15,11 @@ import '../../services/api_response.dart';
 import '../../services/auth_service.dart';
 import '../../services/connectivity_service.dart';
 import '../../services/pronunciation_service.dart';
+import '../../services/pronunciation_take.dart';
+import '../../services/pronunciation_blob.dart'
+    if (dart.library.js_interop) '../../services/pronunciation_blob_web.dart';
+import '../../services/practice_availability.dart';
+import '../../services/data_timeline.dart';
 import '../../services/theme_service.dart';
 import '../../models/flashcard.dart';
 import '../../models/pronunciation_assessment_result.dart';
@@ -25,7 +31,7 @@ class PronunciationPracticeScreen extends StatefulWidget {
   State<PronunciationPracticeScreen> createState() => _PronunciationPracticeScreenState();
 }
 
-class _PronunciationPracticeScreenState extends State<PronunciationPracticeScreen> {
+class _PronunciationPracticeScreenState extends State<PronunciationPracticeScreen> with WidgetsBindingObserver {
   final FlutterTts _flutterTts = FlutterTts();
   final AudioRecorder _audioRecorder = AudioRecorder();
   AudioPlayer? _recordingPlayer;
@@ -40,9 +46,19 @@ class _PronunciationPracticeScreenState extends State<PronunciationPracticeScree
   
   List<Flashcard> _flashcards = [];
   Flashcard? _selectedFlashcard;
-  bool _isLoadingSources = false;
 
+  late SessionSnapshot _scopeSession;
+  late int _scopeLanguage;
+  int _generation = 0;
+  Future<void> _audioTail = Future.value();
+  Timer? _recordingTimer;
+  bool _recorderActive = false;
   bool _isRecording = false;
+  bool _isStarting = false;
+  bool _isStopping = false;
+  PronunciationTake? _take;
+  PracticeAvailability? _availability;
+  int _availabilityRequest = 0;
   String? _recordPath;
   bool _isAssessing = false;
   bool _assessmentDisabled = false;
@@ -52,135 +68,257 @@ class _PronunciationPracticeScreenState extends State<PronunciationPracticeScree
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _scopeSession = AuthService().captureSession();
+    _scopeLanguage = TargetLanguageService().languageVersion;
+    AuthService().addListener(_onContextChanged);
+    TargetLanguageService().addListener(_onContextChanged);
+    DataTimeline().addListener(_onContextChanged);
+    ConnectivityService().addListener(_onConnectivityChanged);
     _loadSources();
+    unawaited(_checkAvailability());
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused || state == AppLifecycleState.detached) {
+      setState(_discardRecording);
+    }
   }
 
   @override
   void dispose() {
-    _audioRecorder.dispose();
-    _recordingPlayer?.dispose();
+    WidgetsBinding.instance.removeObserver(this);
+    AuthService().removeListener(_onContextChanged);
+    TargetLanguageService().removeListener(_onContextChanged);
+    DataTimeline().removeListener(_onContextChanged);
+    ConnectivityService().removeListener(_onConnectivityChanged);
+    _discardRecording();
+    _runAudio(() async {
+      try {
+        await _audioRecorder.dispose();
+      } finally {
+        try {
+          await _recordingPlayer?.dispose();
+        } finally {
+          await _flutterTts.stop();
+        }
+      }
+    });
     _targetTextController.dispose();
-    _flutterTts.stop();
     super.dispose();
   }
 
-  Future<void> _loadSources() async {
-    setState(() => _isLoadingSources = true);
-    try {
-      // Load Flashcards
-      final fetchedFlashcards = FlashcardService().allCards;
+  void _runAudio(Future<void> Function() operation) {
+    _audioTail = _audioTail.then((_) => operation()).catchError((Object _) {
+      debugPrint('Pronunciation audio resource operation failed.');
+    });
+  }
 
+  void _loadSources() {
+    _flashcards = FlashcardService().allCards;
+  }
+
+  void _onContextChanged() {
+    if (_scopeSession.isDataCurrent && _scopeLanguage == TargetLanguageService().languageVersion) return;
+    _scopeSession = AuthService().captureSession();
+    _scopeLanguage = TargetLanguageService().languageVersion;
+    _resetAssessment();
+    setState(_loadSources);
+    unawaited(_checkAvailability());
+  }
+
+  void _onConnectivityChanged() {
+    if (ConnectivityService().isOffline) {
+      _availabilityRequest++;
       setState(() {
-        _flashcards = fetchedFlashcards;
-        _isLoadingSources = false;
+        if (_isRecording || _isStarting) _discardRecording();
+        _availability = const PracticeAvailability();
       });
-    } catch (e) {
-      debugPrint('Error loading sources for pronunciation: $e');
-      setState(() => _isLoadingSources = false);
+    } else {
+      unawaited(_checkAvailability());
     }
   }
 
-  void _resetAssessment() {
-    _recordingPlayer?.stop();
+  Future<void> _checkAvailability() async {
+    final request = ++_availabilityRequest;
+    final session = AuthService().captureSession();
     setState(() {
+      _availability = null;
+      _assessmentDisabled = false;
+    });
+    final value = await PracticeAvailability.check(pronunciation: true);
+    if (mounted && request == _availabilityRequest && session.isDataCurrent) {
+      setState(() => _availability = value);
+    }
+  }
+
+  void _discardRecording() {
+    _generation++;
+    _recordingTimer?.cancel();
+    final take = _take;
+    final path = _recordPath;
+    _take = null;
+    _recordPath = null;
+    _isRecording = false;
+    _isStarting = false;
+    _isStopping = false;
+    _isAssessing = false;
+    _result = null;
+    _errorMessage = null;
+    _runAudio(() async {
+      try {
+        try {
+          await _recordingPlayer?.stop();
+        } finally {
+          await _flutterTts.stop();
+        }
+      } finally {
+        try {
+          if (_recorderActive) await _audioRecorder.cancel();
+        } finally {
+          _recorderActive = false;
+          if (take != null) await take.discard();
+          if (kIsWeb && path != null) revokePronunciationBlob(path);
+        }
+      }
+    });
+  }
+
+  void _resetAssessment() {
+    setState(() {
+      _discardRecording();
       _targetText = '';
       _nativeTranslation = '';
       _selectedFlashcard = null;
-      _recordPath = null;
-      _result = null;
-      _errorMessage = null;
     });
     _targetTextController.clear();
   }
 
-  Future<void> _speak() async {
-    if (_targetText.trim().isEmpty) return;
-    final targetLang = TargetLanguageService().currentLanguage;
-    final ttsCode = TargetLanguage.ttsLocale(targetLang);
-
-    await _flutterTts.setLanguage(ttsCode);
-    await _flutterTts.setSpeechRate(0.45); // Slower speech rate for clarity
-    await _flutterTts.speak(_targetText);
-  }
-
-  Future<void> _startRecording() async {
-    await _recordingPlayer?.stop();
-    if (!mounted) return;
-    setState(() {
-      _errorMessage = null;
-      _recordPath = null;
-      _result = null;
+  void _speak() {
+    final text = _targetText.trim();
+    if (text.isEmpty) return;
+    final generation = _generation;
+    final ttsCode = TargetLanguage.ttsLocale(TargetLanguageService().currentLanguage);
+    bool current() => mounted && generation == _generation && _scopeSession.isDataCurrent;
+    _runAudio(() async {
+      if (!current()) return;
+      await _flutterTts.setLanguage(ttsCode);
+      await _flutterTts.setSpeechRate(0.45);
+      if (current()) await _flutterTts.speak(text);
     });
-
-    try {
-      // Request mic permission
-      bool hasPermission = false;
-      if (kIsWeb) {
-        hasPermission = await _audioRecorder.hasPermission();
-      } else {
-        final status = await Permission.microphone.request();
-        hasPermission = status.isGranted;
-      }
-
-      if (!hasPermission) {
-        setState(() {
-          _errorMessage = 'Microphone permission was denied. Please enable it in Settings.';
-        });
-        return;
-      }
-
-      String path = '';
-      if (!kIsWeb) {
-        final tempDir = Directory.systemTemp;
-        path = '${tempDir.path}/pronunciation_practice_${DateTime.now().millisecondsSinceEpoch}.m4a';
-      }
-
-      await _audioRecorder.start(
-        const RecordConfig(
-          encoder: kIsWeb ? AudioEncoder.opus : AudioEncoder.aacLc,
-          bitRate: 128000,
-          sampleRate: 16000,
-        ),
-        path: path,
-      );
-
-      setState(() {
-        _isRecording = true;
-        _recordPath = path;
-      });
-    } catch (e) {
-      setState(() {
-        _errorMessage = 'Failed to start recording: $e';
-        _isRecording = false;
-      });
-    }
   }
 
-  Future<void> _stopRecording() async {
-    try {
-      final path = await _audioRecorder.stop();
-      setState(() {
-        _isRecording = false;
-        _recordPath = path;
-      });
-    } catch (e) {
-      setState(() {
-        _errorMessage = 'Failed to stop recording: $e';
-        _isRecording = false;
-      });
+  void _startRecording() {
+    if (_availability?.available != true || _assessmentDisabled || _isStarting ||
+        _isRecording || ConnectivityService().isOffline) {
+      return;
     }
+    setState(() {
+      _discardRecording();
+      _isStarting = true;
+    });
+    final generation = _generation;
+    bool current() => mounted && generation == _generation && _scopeSession.isDataCurrent;
+    _runAudio(() async {
+      PronunciationTake? take;
+      try {
+        if (!current()) return;
+        final permitted = kIsWeb ? await _audioRecorder.hasPermission() :
+          (await Permission.microphone.request()).isGranted;
+        if (!current()) return;
+        if (!permitted) {
+          setState(() => _errorMessage = LanguageService().getString('mic_permission_denied'));
+          return;
+        }
+        if (!kIsWeb) take = await PronunciationTake.create();
+        if (!current()) return;
+        await _audioRecorder.start(
+          const RecordConfig(encoder: kIsWeb ? AudioEncoder.opus : AudioEncoder.aacLc,
+            bitRate: 128000, sampleRate: 16000, numChannels: 1),
+          path: take?.path ?? '',
+        );
+        _recorderActive = true;
+        if (!current()) return;
+        setState(() {
+          _take = take;
+          take = null;
+          _isRecording = true;
+        });
+        _recordingTimer = Timer(const Duration(seconds: 20), _stopRecording);
+      } catch (_) {
+        if (current()) setState(() => _errorMessage = LanguageService().getString('mic_not_supported'));
+      } finally {
+        try {
+          if (_recorderActive && !current()) {
+            await _audioRecorder.cancel();
+            _recorderActive = false;
+          }
+        } finally {
+          if (take != null) {
+            await take!.discard();
+          }
+          if (current()) setState(() => _isStarting = false);
+        }
+      }
+    });
+  }
+
+  void _stopRecording() {
+    if (!_isRecording || _isStopping) return;
+    setState(() => _isStopping = true);
+    _recordingTimer?.cancel();
+    final generation = _generation;
+    final take = _take;
+    bool current() => mounted && generation == _generation && _scopeSession.isDataCurrent;
+    _runAudio(() async {
+      if (!current() || !_recorderActive) return;
+      String? blob;
+      try {
+        final path = await _audioRecorder.stop();
+        _recorderActive = false;
+        if (kIsWeb && path != null && path.startsWith('blob:')) blob = path;
+        if (!current()) return;
+        final recording = blob ?? take?.path;
+        final length = recording != null && !kIsWeb
+            ? await File(recording).length() : null;
+        if (!current()) return;
+        if (path == null || recording == null ||
+            (length != null && (length == 0 || length > 10 * 1024 * 1024))) {
+          throw const FormatException('Invalid recording');
+        }
+        setState(() => _recordPath = recording);
+        blob = null;
+      } catch (_) {
+        if (current()) {
+          setState(() {
+            _discardRecording();
+            _errorMessage = LanguageService().getString('failed_pronunciation');
+          });
+        }
+      } finally {
+        if (blob != null) revokePronunciationBlob(blob);
+        if (current()) {
+          setState(() {
+            _isRecording = false;
+            _isStopping = false;
+          });
+        }
+      }
+    });
   }
 
   Future<void> _submitForAssessment() async {
     if (_recordPath == null || _targetText.trim().isEmpty || _isAssessing ||
-        _assessmentDisabled || ConnectivityService().isOffline) {
+        _assessmentDisabled || _availability?.available != true || ConnectivityService().isOffline) {
       return;
     }
     final session = AuthService().captureSession();
     final version = TargetLanguageService().languageVersion;
     final recording = _recordPath;
+    final generation = _generation;
     bool stillCurrent() => mounted && session.isDataCurrent &&
-        version == TargetLanguageService().languageVersion && recording == _recordPath;
+        version == TargetLanguageService().languageVersion && generation == _generation && recording == _recordPath;
 
     setState(() {
       _isAssessing = true;
@@ -193,7 +331,8 @@ class _PronunciationPracticeScreenState extends State<PronunciationPracticeScree
 
     try {
       final assessment = await _pronunciationService.assessPronunciation(
-        audioPath: _recordPath!,
+        audioPath: recording!,
+        isCurrent: stillCurrent,
         targetText: _targetText,
         targetLanguage: langCode,
         nativeTranslation: _nativeTranslation.isNotEmpty ? _nativeTranslation : null,
@@ -205,25 +344,32 @@ class _PronunciationPracticeScreenState extends State<PronunciationPracticeScree
     } catch (e) {
       if (stillCurrent()) {
         setState(() {
-          _assessmentDisabled = e is ApiException && e.code == 'FEATURE_DISABLED';
+          _assessmentDisabled = e is ApiException && (e.code == 'FEATURE_DISABLED' || e.statusCode == 503);
           _errorMessage = _assessmentDisabled ? LanguageService().getString('pronunciation_feedback_disabled')
-            : e.toString().replaceAll('Exception: ', '');
+            : e is ApiException && e.statusCode == 429 ? LanguageService().getString('practice_rate_limited')
+            : LanguageService().getString('failed_pronunciation');
         });
       }
     } finally {
-      if (mounted) setState(() => _isAssessing = false);
+      if (stillCurrent()) setState(() => _isAssessing = false);
     }
   }
 
-  Future<void> _playRecording() async {
+  void _playRecording() {
     final path = _recordPath;
+    final generation = _generation;
     if (path == null || _isRecording) return;
-    try {
-      final player = _recordingPlayer ??= AudioPlayer();
-      await player.play(kIsWeb ? UrlSource(path) : DeviceFileSource(path));
-    } catch (_) {
-      if (mounted) setState(() => _errorMessage = LanguageService().getString('play_recording_failed'));
-    }
+    _runAudio(() async {
+      if (!mounted || generation != _generation || !_scopeSession.isDataCurrent) return;
+      try {
+        final player = _recordingPlayer ??= AudioPlayer();
+        await player.play(kIsWeb ? UrlSource(path) : DeviceFileSource(path));
+      } catch (_) {
+        if (mounted && generation == _generation) {
+          setState(() => _errorMessage = LanguageService().getString('play_recording_failed'));
+        }
+      }
+    });
   }
 
   Color _getResultColor(int score) {
@@ -262,6 +408,14 @@ class _PronunciationPracticeScreenState extends State<PronunciationPracticeScree
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  Text(lang.getString('pronunciation_privacy')),
+                  if (_availability?.externalFeedback == true)
+                    Text(lang.getString('pronunciation_external_feedback')),
+                  if (_availability == null) Text(lang.getString('loading'))
+                  else if (_availability?.available != true || _assessmentDisabled)
+                    TextButton(onPressed: ConnectivityService().isOffline ? null : _checkAvailability,
+                      child: Text('${lang.getString('pronunciation_feedback_disabled')} ${lang.getString('retry')}')),
+                  const SizedBox(height: 12),
                   // 1. Source Tab Selector
                   Container(
                     padding: const EdgeInsets.all(6),
@@ -342,15 +496,6 @@ class _PronunciationPracticeScreenState extends State<PronunciationPracticeScree
   }
 
   Widget _buildSourceContentPanel(LanguageService lang, String targetLang) {
-    if (_isLoadingSources) {
-      return const Center(
-        child: Padding(
-          padding: EdgeInsets.all(24.0),
-          child: CircularProgressIndicator(color: AppTheme.primaryColor),
-        ),
-      );
-    }
-
     if (_sourceType == 'manual') {
       return Container(
         padding: const EdgeInsets.all(20),
@@ -395,6 +540,7 @@ class _PronunciationPracticeScreenState extends State<PronunciationPracticeScree
               ),
               onChanged: (v) {
                 setState(() {
+                  _discardRecording();
                   _targetText = v;
                 });
               },
@@ -496,6 +642,7 @@ class _PronunciationPracticeScreenState extends State<PronunciationPracticeScree
                       }).toList(),
                       onChanged: (card) {
                         setState(() {
+                          _discardRecording();
                           _selectedFlashcard = card;
                           _targetText = card?.targetWord ?? '';
                           _nativeTranslation = card?.turkishTranslation ?? '';
@@ -568,7 +715,7 @@ class _PronunciationPracticeScreenState extends State<PronunciationPracticeScree
               // Record Button
               if (!_isRecording)
                 ElevatedButton.icon(
-                  onPressed: _startRecording,
+                  onPressed: _availability?.available == true && !_assessmentDisabled && !_isStarting && !_isAssessing ? _startRecording : null,
                   icon: const Icon(Icons.mic_rounded, size: 18),
                   label: Text(lang.getString('record')),
                   style: ElevatedButton.styleFrom(
@@ -580,7 +727,7 @@ class _PronunciationPracticeScreenState extends State<PronunciationPracticeScree
                 )
               else
                 ElevatedButton.icon(
-                  onPressed: _stopRecording,
+                  onPressed: _isStopping ? null : _stopRecording,
                   icon: const Icon(Icons.stop_rounded, color: Colors.white, size: 18),
                   label: Text(lang.getString('stop'), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
                   style: ElevatedButton.styleFrom(
@@ -600,13 +747,14 @@ class _PronunciationPracticeScreenState extends State<PronunciationPracticeScree
             const SizedBox(height: 12),
             OutlinedButton.icon(onPressed: _playRecording, icon: const Icon(Icons.play_arrow),
               label: Text(lang.getString('play_recording'))),
+            TextButton(onPressed: () => setState(_discardRecording), child: Text(lang.getString('discard_recording'))),
             const SizedBox(height: 8),
             if (ConnectivityService().isOffline)
               Text(lang.getString('offline_pronunciation_desc'), style: TextStyle(color: AppTheme.warning)),
             if (_assessmentDisabled)
               Text(lang.getString('pronunciation_feedback_disabled'), style: TextStyle(color: AppTheme.warning)),
             FilledButton(
-              onPressed: _assessmentDisabled || _isAssessing || ConnectivityService().isOffline
+              onPressed: _availability?.available != true || _assessmentDisabled || _isAssessing || ConnectivityService().isOffline
                 ? null : _submitForAssessment,
               child: Text(lang.getString('submit_assessment')),
             ),
@@ -633,14 +781,8 @@ class _PronunciationPracticeScreenState extends State<PronunciationPracticeScree
           const CircularProgressIndicator(color: AppTheme.primaryColor),
           const SizedBox(height: 20),
           Text(
-            'Analyzing speech...',
+            LanguageService().getString('analyzing_speech'),
             style: TextStyle(fontWeight: FontWeight.bold, color: AppTheme.textPrimary),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            'transcribing and generating feedback...',
-            style: TextStyle(fontSize: 12, color: AppTheme.textSecondary),
-            textAlign: TextAlign.center,
           ),
         ],
       ),
@@ -692,7 +834,7 @@ class _PronunciationPracticeScreenState extends State<PronunciationPracticeScree
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            'ASSESSMENT RESULT',
+            lang.getString('transcript_match'),
             style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.grey.shade400, letterSpacing: 1.5),
             textAlign: TextAlign.center,
           ),
@@ -772,7 +914,7 @@ class _PronunciationPracticeScreenState extends State<PronunciationPracticeScree
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  _result!.recognizedText.isEmpty ? '(No speech detected)' : _result!.recognizedText,
+                  _result!.recognizedText.isEmpty ? lang.getString('no_speech_recognized') : _result!.recognizedText,
                   style: TextStyle(fontWeight: FontWeight.bold, color: AppTheme.textPrimary),
                 ),
               ],

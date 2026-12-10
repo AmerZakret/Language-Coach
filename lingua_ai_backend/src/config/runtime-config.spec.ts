@@ -271,7 +271,10 @@ describe('Phase 8A production configuration (no external services)', () => {
           100,
           'correct',
         ),
-      ).toContain('Excellent');
+      ).toEqual({
+        feedback: 'The recognized words closely match the practice phrase.',
+        external: false,
+      });
       expect(
         await new AiContextService(config).generateContext(
           'word',

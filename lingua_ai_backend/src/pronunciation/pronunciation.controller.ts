@@ -1,4 +1,13 @@
-import { Controller, Post, UseInterceptors, UploadedFile, Body, UseGuards } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Header,
+  Post,
+  UseInterceptors,
+  UploadedFile,
+  Body,
+  UseGuards,
+} from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { PronunciationService } from './pronunciation.service';
@@ -26,6 +35,12 @@ const pronunciationMulterOptions = {
 @UseGuards(JwtAuthGuard)
 export class PronunciationController {
   constructor(private readonly pronunciationService: PronunciationService) {}
+
+  @Get('availability')
+  @Header('Cache-Control', 'no-store')
+  availability() {
+    return this.pronunciationService.availability();
+  }
 
   @Post('assess')
   @AbusePolicy('provider')

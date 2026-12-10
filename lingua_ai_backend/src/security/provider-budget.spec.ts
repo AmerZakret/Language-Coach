@@ -134,7 +134,7 @@ describe('8C bounded provider permits, budgets and safe downstream handling', ()
     const service = new AiContextService(
       new ConfigService({
         AI_ENABLED: true,
-        GEMINI_API_KEY: 'mock-provider-key',
+        GEMINI_API_KEY: randomUUID(),
       }),
       budget,
     );
@@ -218,7 +218,7 @@ describe('8C bounded provider permits, budgets and safe downstream handling', ()
   test('writing passes an explicit output budget and maps raw downstream failures safely', async () => {
     const owner = '000000000000000000000001';
     const service = new AiCoachService(
-      new ConfigService({ AI_ENABLED: true, GEMINI_API_KEY: 'mock-key' }),
+      new ConfigService({ AI_ENABLED: true, GEMINI_API_KEY: randomUUID() }),
       undefined as any,
       { findById: () => ({ exec: async () => ({ _id: owner }) }) } as any,
       undefined as any,
@@ -263,7 +263,8 @@ describe('8C bounded provider permits, budgets and safe downstream handling', ()
         PRONUNCIATION_ENABLED: true,
         PRONUNCIATION_SERVICE_URL: 'https://pronunciation.example.invalid',
         AI_ENABLED: true,
-        GEMINI_API_KEY: 'mock-key',
+        PRONUNCIATION_GEMINI_FEEDBACK: true,
+        GEMINI_API_KEY: randomUUID(),
       }),
       budget,
     );

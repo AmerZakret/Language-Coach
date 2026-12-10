@@ -26,9 +26,11 @@ export class ProviderFailure extends HttpException {
     super(
       { code, message: 'Provider operation could not be completed.' },
       statusOverride ??
-        (code === 'PROVIDER_INVALID_RESPONSE' || code === 'PROVIDER_REJECTED'
-          ? 502
-          : 503),
+        (code === 'PROVIDER_RATE_LIMITED'
+          ? 429
+          : code === 'PROVIDER_INVALID_RESPONSE' || code === 'PROVIDER_REJECTED'
+            ? 502
+            : 503),
     );
   }
 }
@@ -161,6 +163,24 @@ export async function providerJson(
               );
             if ([401, 403].includes(response.status))
               throw new ProviderFailure('PROVIDER_CONFIGURATION', false);
+            if (
+              kind === 'pronunciation' &&
+              [400, 413, 415].includes(response.status)
+            ) {
+              const message =
+                response.status === 413
+                  ? 'The recording is too long or too large.'
+                  : response.status === 415
+                    ? 'The recording format is unsupported.'
+                    : 'The recording is empty or could not be decoded.';
+              const code =
+                response.status === 413
+                  ? 'AUDIO_LIMIT'
+                  : response.status === 415
+                    ? 'UNSUPPORTED_AUDIO'
+                    : 'INVALID_AUDIO';
+              throw new HttpException({ code, message }, response.status);
+            }
             if (kind === 'pronunciation' && response.status === 504)
               throw new ProviderFailure('PROVIDER_TIMEOUT', true);
             throw new ProviderFailure(
@@ -224,8 +244,9 @@ export async function providerJson(
           : failure.retryAfter * 1000);
       if (
         attempt > retries ||
+        // Only a provider rejection before inference is safe to retry here.
         !failure.retryable ||
-        failure.code === 'PROVIDER_TIMEOUT' ||
+        failure.code !== 'PROVIDER_RATE_LIMITED' ||
         signal?.aborted ||
         delay > 1000 ||
         end - performance.now() <= delay

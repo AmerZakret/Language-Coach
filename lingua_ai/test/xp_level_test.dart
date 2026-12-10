@@ -13,6 +13,8 @@ import 'package:lingua_ai/core/localization/language_service.dart';
 import 'package:lingua_ai/core/localization/target_language_service.dart';
 import 'package:lingua_ai/screens/writing/writing_practice_screen.dart';
 
+const _fixtureSession1 = 'synthetic-test-token';
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late SharedPreferences prefs;
@@ -54,7 +56,12 @@ void main() {
   testWidgets(
       'successful writing shows feedback without changing acknowledged XP or claiming a reward',
       (tester) async {
-    final before = prefs.getString(ProgressSnapshot.key('local_guest', 'en'));
+    const userId = '507f1f77bcf86cd799439011';
+    await AuthService().setBackendSession(id: userId, name: 'Learner',
+        email: 'learner@example.com', token: _fixtureSession1);
+    const owner = 'registered_$userId';
+    await ProgressSnapshot(totalXp: 200).save(prefs, owner, 'en');
+    final before = prefs.getString(ProgressSnapshot.key(owner, 'en'));
     final requests = <http.Request>[];
     await http.runWithClient(() async {
       await tester.pumpWidget(const MaterialApp(home: WritingPracticeScreen()));
@@ -72,11 +79,14 @@ void main() {
       expect(requests, hasLength(1));
       expect(find.text('Useful feedback'), findsOneWidget);
       expect(
-          prefs.getString(ProgressSnapshot.key('local_guest', 'en')), before);
+          prefs.getString(ProgressSnapshot.key(owner, 'en')), before);
       expect(find.textContaining('XP'), findsNothing);
       await tester.pumpWidget(const SizedBox.shrink());
     },
         () => MockClient((request) async {
+              if (request.url.path.endsWith('/ai-coach/availability')) {
+                return http.Response('{"available":true}', 200);
+              }
               requests.add(request);
               return http.Response(
                   jsonEncode({

@@ -17,6 +17,9 @@ import 'package:lingua_ai/services/offline_queue_service.dart';
 import 'package:lingua_ai/services/progress_api_service.dart';
 import 'package:lingua_ai/services/lesson_api_service.dart';
 
+const _fixtureSession1 = 'synthetic-test-token';
+const _fixtureSession2 = 'token';
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   const locales = {
@@ -52,9 +55,12 @@ void main() {
     test(
         '${entry.key} assessment sends the code for code and legacy full-name inputs',
         () async {
+      await AuthService().setBackendSession(
+          id: '507f1f77bcf86cd799439011', name: 'Synthetic learner',
+          email: 'learner@example.com', token: _fixtureSession1);
       final directory =
           await Directory.systemTemp.createTemp('pronunciation-language-test-');
-      final audio = File('${directory.path}/audio.wav');
+      final audio = File('${directory.path}/audio.m4a');
       await audio.writeAsBytes([1, 2, 3]);
       try {
         await http.runWithClient(() async {
@@ -163,7 +169,7 @@ void main() {
     auth.setBackendSession(
         name: 'Test',
         email: 'test@example.com',
-        token: 'token',
+        token: _fixtureSession2,
         id: '507f1f77bcf86cd799439011');
     await Future<void>.delayed(Duration.zero);
     final prefs = await SharedPreferences.getInstance();

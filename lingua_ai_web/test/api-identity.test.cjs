@@ -39,7 +39,7 @@ test('AI and pronunciation helpers omit body/query identity and keep active rout
   await coach.getChatHistory('English');
   await coach.clearChatHistory('English');
   await load('pronunciationApi.ts').assessPronunciation({
-    audio: new Blob(['fixture']), targetText: 'Hello', targetLanguage: 'en',
+    audio: new Blob(['fixture'], { type: 'audio/webm;codecs=opus' }), targetText: 'Hello', targetLanguage: 'en',
   });
   assert.deepEqual(calls.map(call => [call.method, call.args[0]]), [
     ['post', '/ai-coach/chat'], ['post', '/ai-coach/writing-check'],
@@ -47,7 +47,10 @@ test('AI and pronunciation helpers omit body/query identity and keep active rout
   ]);
   for (const { method, args } of calls) {
     const body = args[1];
-    if (body instanceof FormData) assert.equal(body.has('userId'), false);
+    if (body instanceof FormData) {
+      assert.equal(body.has('userId'), false);
+      assert.equal(body.get('audio').name, 'audio.webm');
+    }
     else if (method === 'post') assert.equal('userId' in body, false);
     else assert.equal('userId' in body.params, false);
   }

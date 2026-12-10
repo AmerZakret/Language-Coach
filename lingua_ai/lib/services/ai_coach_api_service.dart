@@ -33,9 +33,10 @@ class AiCoachApiService {
   Future<List<dynamic>> getHistory({
     required String targetLanguage,
     void Function()? onRecoveryIssue,
+    bool retryPendingSend = false,
   }) async {
     final session = AuthService().captureSession();
-    try { await recoverOnlineIntents('ai', language: TargetLanguage.code(targetLanguage)); }
+    try { await recoverOnlineIntents('ai', language: TargetLanguage.code(targetLanguage), retryAiSend: retryPendingSend); }
     catch (_) { onRecoveryIssue?.call(); }
     if (!session.isDataCurrent) throw StateError('Chat session changed');
     try {

@@ -23,9 +23,12 @@ export interface AssessPronunciationRequest {
 
 export const assessPronunciation = async (
   request: AssessPronunciationRequest,
+  signal?: AbortSignal,
 ): Promise<PronunciationAssessmentResult> => {
   const formData = new FormData();
-  formData.append('audio', request.audio, 'audio.webm');
+  const extension = ({ 'audio/webm': 'webm', 'audio/mp4': 'm4a', 'audio/ogg': 'ogg' } as Record<string, string>)[request.audio.type.split(';')[0]];
+  if (!extension) throw new Error('Unsupported recording format');
+  formData.append('audio', request.audio, `audio.${extension}`);
   formData.append('targetText', request.targetText);
   formData.append('targetLanguage', targetLanguageCode(request.targetLanguage));
   
@@ -43,6 +46,7 @@ export const assessPronunciation = async (
     '/pronunciation/assess',
     formData,
     {
+      signal,
       headers: {
         'Content-Type': 'multipart/form-data',
       },

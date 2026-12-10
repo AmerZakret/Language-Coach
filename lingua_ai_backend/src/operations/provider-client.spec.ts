@@ -32,6 +32,7 @@ describe('8D provider deadlines, cancellation and bounded retry (mocked provider
     const values: Record<string, any> = {
       AI_ENABLED: true,
       PRONUNCIATION_ENABLED: true,
+      PRONUNCIATION_GEMINI_FEEDBACK: true,
       GEMINI_API_KEY: randomBytes(24).toString('hex'),
       PRONUNCIATION_SERVICE_URL: 'https://transcriber.example.invalid',
       PROVIDER_CHAT_TIMEOUT_MS: 500,
@@ -199,27 +200,29 @@ describe('8D provider deadlines, cancellation and bounded retry (mocked provider
     fetch.mockResolvedValue(ok());
     await expect(call()).resolves.toEqual({ ok: true });
   });
-  test('default retry count is zero; opt-in retries one transport failure within the same deadline', async () => {
-    fetch.mockRejectedValueOnce(new TypeError('synthetic network failure'));
-    await expect(call()).rejects.toMatchObject({
-      code: 'PROVIDER_UNAVAILABLE',
-    });
-    expect(fetch).toHaveBeenCalledTimes(1);
+  test.each([0, 1])(
+    'retry setting %i preserves an unknown transport outcome',
+    async (retries) => {
+      config.set('PROVIDER_MAX_RETRIES', retries);
+      fetch.mockRejectedValueOnce(new TypeError('synthetic network failure'));
+      await expect(call()).rejects.toMatchObject({
+        code: 'PROVIDER_UNAVAILABLE',
+      });
+      expect(fetch).toHaveBeenCalledTimes(1);
+    },
+  );
+  test('retry exhaustion stops after one explicit throttling retry and charges both attempts', async () => {
     config.set('PROVIDER_MAX_RETRIES', 1);
-    fetch.mockRejectedValueOnce(new TypeError('synthetic network failure'));
-    const pending = call();
-    await jest.advanceTimersByTimeAsync(301);
-    await expect(pending).resolves.toEqual({ ok: true });
-    expect(fetch).toHaveBeenCalledTimes(3);
-  });
-  test('retry exhaustion stops at two actual attempts, charging both to 8C budget', async () => {
-    config.set('PROVIDER_MAX_RETRIES', 1);
-    fetch.mockRejectedValue(new TypeError('network failure'));
+    fetch.mockImplementation(() =>
+      Promise.resolve(new Response(null, { status: 429 })),
+    );
     const pending = call().catch((error) => error);
     await jest.advanceTimersByTimeAsync(301);
-    expect(await pending).toMatchObject({ code: 'PROVIDER_UNAVAILABLE' });
+    expect(await pending).toMatchObject({
+      code: 'PROVIDER_RATE_LIMITED',
+      status: 429,
+    });
     expect(fetch).toHaveBeenCalledTimes(2);
-    // Two failed attempts consumed budget; sixteen more succeed, then two remaining.
     fetch.mockResolvedValue(ok());
     for (let n = 0; n < 18; n++) await call();
     await expect(call()).rejects.toBeInstanceOf(RateLimitError);

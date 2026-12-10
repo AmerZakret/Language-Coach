@@ -13,6 +13,13 @@ import 'package:lingua_ai/screens/coach/ai_coach_screen.dart';
 import 'package:lingua_ai/services/auth_service.dart';
 import 'package:lingua_ai/services/progress_service.dart';
 
+MockClient coachClient(Future<http.Response> Function(http.Request) handle) =>
+    MockClient((request) => request.url.path.endsWith('/ai-coach/availability')
+        ? Future.value(http.Response('{"available":true}', 200))
+        : handle(request));
+
+const _fixtureSession1 = 'replacement-token';
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   const a = '507f1f77bcf86cd799439011';
@@ -91,7 +98,7 @@ void main() {
           await changeTimeline();
         } else {
           await login(boundary == 'account' ? b : a,
-              token: 'replacement-token');
+              token: _fixtureSession1);
         }
         await tester.pump();
         expect(requests.length, greaterThan(1));
@@ -109,7 +116,7 @@ void main() {
         expect(tester.takeException(), isNull);
         await tester.pumpWidget(const SizedBox.shrink());
       },
-          () => MockClient((request) {
+          () => coachClient((request) {
                 if (!request.url.path.endsWith('/history')) {
                   return Future.value(progress());
                 }
@@ -129,7 +136,7 @@ void main() {
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
     },
-        () => MockClient((request) async =>
+        () => coachClient((request) async =>
             request.url.path.endsWith('/history')
                 ? history('same-language history')
                 : progress()));
@@ -154,7 +161,7 @@ void main() {
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
     },
-        () => MockClient((request) => !request.url.path.endsWith('/history')
+        () => coachClient((request) => !request.url.path.endsWith('/history')
             ? Future.value(progress())
             : request.url.queryParameters['targetLanguage'] == 'en'
                 ? old.future
@@ -173,7 +180,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
     },
-        () => MockClient((request) => request.url.path.endsWith('/history')
+        () => coachClient((request) => request.url.path.endsWith('/history')
             ? pending.future
             : Future.value(progress())));
   });
@@ -193,7 +200,7 @@ void main() {
       expect(find.text('reply'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
-    }, () => MockClient((request) async {
+    }, () => coachClient((request) async {
       if (request.url.path.endsWith('/history')) {
         return http.Response(jsonEncode(pair), 200);
       }
@@ -222,6 +229,9 @@ void main() {
       await languages.setLanguage('de', syncToBackend: false);
       await languages.setLanguage('en', syncToBackend: false);
       await tester.pumpAndSettle();
+      expect(keys, hasLength(2));
+      await tester.tap(find.text(LanguageService().getString('ai_retry_action')));
+      await tester.pumpAndSettle();
       expect(keys, hasLength(3));
       expect(keys.toSet(), hasLength(1));
       await tester.enterText(find.byType(TextField), 'hello');
@@ -232,7 +242,7 @@ void main() {
       OnlineIntentService.clock = () => DateTime.now().millisecondsSinceEpoch;
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
-    }, () => MockClient((request) async {
+    }, () => coachClient((request) async {
       if (request.url.path.endsWith('/history')) {
         return http.Response('[]', 200);
       }
@@ -270,7 +280,7 @@ void main() {
           expect(find.text('stale reply'), findsNothing); expect(find.text('current history'), findsOneWidget);
           expect(find.byType(CircularProgressIndicator), findsNothing);
           expect(tester.takeException(), isNull); await tester.pumpWidget(const SizedBox.shrink());
-        }, () => MockClient((request) async {
+        }, () => coachClient((request) async {
           if (request.url.path.endsWith('/chat') || request.url.path.endsWith('/clear')) { return pending.future; }
           return request.url.path.endsWith('/history') ? history('current history') : progress();
         }));
@@ -300,7 +310,7 @@ void main() {
       expect(clears, 1);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
-    }, () => MockClient((request) async {
+    }, () => coachClient((request) async {
       if (request.url.path.endsWith('/clear')) {
         clears++;
         expect(request.headers['X-Data-Timeline'], '22222222-2222-4222-8222-222222222222');

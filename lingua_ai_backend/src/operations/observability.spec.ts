@@ -431,7 +431,7 @@ describe('8D structured operational diagnostics', () => {
     test.each([
       ['timeout', 'PROVIDER_TIMEOUT', 503],
       ['config', 'PROVIDER_CONFIGURATION', 503],
-      ['rate', 'PROVIDER_RATE_LIMITED', 503],
+      ['rate', 'PROVIDER_RATE_LIMITED', 429],
     ])('safe provider %s contract', async (route, code, status) => {
       const response = await request(app.getHttpServer())
         .get(`/observed/${route}`)
