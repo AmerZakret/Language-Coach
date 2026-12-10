@@ -55,12 +55,18 @@ describe('Queued flashcard idempotency', () => {
     targetLanguage: 'English',
     note: 'original',
   };
-  const review = (card = cardA, key = 'review-1', owner = a, score = 4) =>
+  const review = (
+    card = cardA,
+    key = 'review-1',
+    owner = a,
+    score = 4,
+    expectedRevision?: number,
+  ) =>
     request(app.getHttpServer() as import('node:http').Server)
       .put(`/flashcards/${card._id.toString()}/review`)
       .auth(owner._id.toString(), { type: 'bearer' })
       .set('X-Idempotency-Key', key)
-      .send({ score });
+      .send({ score, expectedRevision });
   const create = (key = 'create-1', payload = body) =>
     request(app.getHttpServer() as import('node:http').Server)
       .post('/flashcards')
@@ -223,6 +229,41 @@ describe('Queued flashcard idempotency', () => {
     expect(saved?.reviewCount).toBe(2);
     expect(saved?.history).toHaveLength(2);
     expect(saved?.interval).toBe(6);
+  });
+
+  it('accepts one versioned due rating, replays its receipt and quarantines a stale concurrent rating', async () => {
+    const requests = [
+      review(cardA, 'versioned-review-a', a, 4, 0),
+      review(cardA, 'versioned-review-b', a, 5, 0),
+    ];
+    const results = await Promise.all(requests);
+    expect(results.map(({ status }) => status).sort()).toEqual([200, 409]);
+    const winner = results[0].status === 200;
+    await review(
+      cardA,
+      winner ? 'versioned-review-a' : 'versioned-review-b',
+      a,
+      winner ? 4 : 5,
+      0,
+    ).expect(200);
+    await review(cardA, 'not-due', a, 4, 1).expect(409);
+    await review(cardA, 'cross-owner-version', b, 4, 0).expect(403);
+    const saved = await cards.findById(cardA._id);
+    expect(saved?.reviewRevision).toBe(1);
+    expect(saved?.history).toHaveLength(1);
+  });
+
+  it('rejects a queued rating after edit or deletion', async () => {
+    await request(app.getHttpServer() as import('node:http').Server)
+      .put(`/flashcards/${cardA._id.toString()}`)
+      .auth(a._id.toString(), { type: 'bearer' })
+      .set('X-Idempotency-Key', 'versioned-edit')
+      .send({ note: 'updated' })
+      .expect(200);
+    await review(cardA, 'stale-after-edit', a, 4, 0).expect(409);
+    expect((await cards.findById(cardA._id))?.history).toHaveLength(0);
+    await remove().expect(200);
+    await review(cardA, 'stale-after-delete', a, 4, 1).expect(404);
   });
 
   it('rolls back the review when its durable receipt cannot be saved', async () => {

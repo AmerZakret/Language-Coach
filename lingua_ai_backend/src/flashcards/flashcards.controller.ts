@@ -7,6 +7,7 @@ import { ReviewFlashcardDto } from './dto/review-flashcard.dto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { FlashcardIdempotencyService } from './flashcard-idempotency.service';
 import { AbusePolicy } from '../security/abuse-policy';
+import type { User } from '../users/schemas/user.schema';
 
 @Controller('flashcards')
 @UseGuards(JwtAuthGuard)
@@ -89,12 +90,30 @@ export class FlashcardsController {
   async review(
     @Param('id') id: string,
     @Body() reviewDto: ReviewFlashcardDto,
-    @Req() req: any,
+    @Req() req: { user: User },
     @Headers('x-idempotency-key') operationId?: string,
   ) {
-    const { score } = reviewDto;
+    const { score, expectedRevision } = reviewDto;
     const userId = req.user._id.toString();
-    return languageResponse(await this.idempotency.execute(userId, operationId, 'review-flashcard', { id, score },
-      session => this.flashcardsService.review(id, score, userId, session)));
+    return languageResponse(
+      await this.idempotency.execute(
+        userId,
+        operationId,
+        'review-flashcard',
+        {
+          id,
+          score,
+          ...(expectedRevision === undefined ? {} : { expectedRevision }),
+        },
+        (session) =>
+          this.flashcardsService.review(
+            id,
+            score,
+            userId,
+            session,
+            expectedRevision,
+          ),
+      ),
+    );
   }
 }

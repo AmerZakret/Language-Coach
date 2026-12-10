@@ -61,24 +61,6 @@ class _HomeScreenState extends State<HomeScreen> {
     super.dispose();
   }
 
-  bool _locked(Lesson lesson, List<Lesson> all, Set<String> completed) {
-    const levels = [
-      'Beginner',
-      'Elementary',
-      'Pre-Intermediate',
-      'Intermediate',
-      'Upper-Intermediate',
-      'Advanced',
-    ];
-    final index = levels.indexOf(lesson.curriculumLevel);
-    if (index <= 0) return false;
-    return levels.take(index).any((level) {
-      final requiredLessons = all.where((item) => item.curriculumLevel == level);
-      return requiredLessons.isEmpty ||
-          requiredLessons.any((item) => !completed.contains(item.id));
-    });
-  }
-
   Future<void> _openLesson(Lesson lesson) async {
     await Navigator.pushNamed(context, AppRoutes.lesson, arguments: lesson);
     if (mounted) setState(() {});
@@ -141,7 +123,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 final eligible = lessons.where(
                   (lesson) =>
                       !completed.contains(lesson.id) &&
-                      !_locked(lesson, lessons, completed),
+                      !isLessonLocked(lesson, lessons, completed),
                 );
                 Lesson? resume;
                 var mostRecent = 0;
@@ -484,7 +466,7 @@ class _HomeScreenState extends State<HomeScreen> {
               context,
               lang,
               lesson,
-              locked: _locked(lesson, all, completed),
+              locked: isLessonLocked(lesson, all, completed),
               complete: completed.contains(lesson.id),
               resumable: (store?.updatedAt(lesson) ?? 0) > 0,
               current: current?.id == lesson.id,

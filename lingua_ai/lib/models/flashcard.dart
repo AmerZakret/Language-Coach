@@ -61,6 +61,7 @@ class Flashcard {
   final double easinessFactor;
   final DateTime nextReviewDate;
   final int reviewCount;
+  final int reviewRevision;
   final List<FlashcardHistory> history;
   final FlashcardAiContext aiContext;
 
@@ -78,6 +79,7 @@ class Flashcard {
     required this.easinessFactor,
     required this.nextReviewDate,
     required this.reviewCount,
+    this.reviewRevision = 0,
     required this.history,
     required this.aiContext,
   });
@@ -101,6 +103,7 @@ class Flashcard {
           ? DateTime.parse(json['nextReviewDate'])
           : DateTime.now(),
       reviewCount: json['reviewCount'] ?? 0,
+      reviewRevision: json['reviewRevision'] as int? ?? 0,
       history: (json['history'] as List?)
               ?.map((h) => FlashcardHistory.fromJson(h))
               .toList() ??
@@ -126,6 +129,7 @@ class Flashcard {
       'easinessFactor': easinessFactor,
       'nextReviewDate': nextReviewDate.toIso8601String(),
       'reviewCount': reviewCount,
+      'reviewRevision': reviewRevision,
       'history': history.map((h) => h.toJson()).toList(),
       'aiContext': aiContext.toJson(),
     };
@@ -162,6 +166,7 @@ class Flashcard {
       easinessFactor: easinessFactor ?? this.easinessFactor,
       nextReviewDate: nextReviewDate ?? this.nextReviewDate,
       reviewCount: reviewCount ?? this.reviewCount,
+      reviewRevision: reviewRevision,
       history: history ?? this.history,
       aiContext: aiContext ?? this.aiContext,
     );

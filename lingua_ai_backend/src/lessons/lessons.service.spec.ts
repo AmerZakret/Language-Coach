@@ -2,6 +2,45 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { Model } from 'mongoose';
 import { allLessons } from './data';
+import { LESSON_LEVELS } from './lesson-progression';
+
+test('the approved catalog has playable starts and structurally valid exercises', () => {
+  expect(new Set(allLessons.map(({ id }) => id)).size).toBe(allLessons.length);
+  expect(
+    new Set(allLessons.map(({ targetLanguage }) => targetLanguage)),
+  ).toEqual(new Set(['en', 'de', 'es', 'fr', 'ar']));
+  for (const language of ['en', 'de', 'es', 'fr', 'ar']) {
+    const catalog = allLessons.filter(
+      ({ targetLanguage }) => targetLanguage === language,
+    );
+    expect(catalog.some(({ level }) => level === 'Beginner')).toBe(true);
+    for (const level of new Set(catalog.map((lesson) => lesson.level))) {
+      const orders = catalog
+        .filter((lesson) => lesson.level === level)
+        .map(({ order }) => order);
+      expect(LESSON_LEVELS).toContain(level);
+      expect(new Set(orders).size).toBe(orders.length);
+      expect(
+        orders.every((order) => Number.isInteger(order) && order >= 0),
+      ).toBe(true);
+    }
+    for (const lesson of catalog) {
+      expect(lesson.id).toMatch(/^[a-z0-9_]+$/);
+      expect(lesson.questions.length).toBeGreaterThan(0);
+      expect(new Set(lesson.questions.map(({ id }) => id)).size).toBe(
+        lesson.questions.length,
+      );
+      for (const question of lesson.questions) {
+        expect(question.id).toBeTruthy();
+        expect(question.question.trim()).toBeTruthy();
+        expect(question.options.length).toBeGreaterThanOrEqual(2);
+        expect(new Set(question.options).size).toBe(question.options.length);
+        expect(question.options.every((option) => option.trim())).toBe(true);
+        expect(question.options).toContain(question.correctAnswer);
+      }
+    }
+  }
+});
 import { LessonsService } from './lessons.service';
 import { Lesson } from './schemas/lesson.schema';
 

@@ -14,6 +14,41 @@ import '../../services/api_response.dart';
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key});
 
+  Future<void> _confirmProgressReset(BuildContext context) async {
+    final lang = LanguageService();
+    final session = AuthService().captureSession();
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(lang.getString('reset_learning_progress')),
+        content: Text(lang.getString('reset_learning_confirm')),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: Text(lang.getString('cancel')),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: Text(lang.getString('reset_learning_progress')),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted || !session.isDataCurrent) return;
+    String message;
+    try {
+      final saved = await ProgressService().resetProgress();
+      message = saved ? 'reset_learning_saved' : 'reset_learning_pending';
+    } catch (_) {
+      message = 'reset_learning_failed';
+    }
+    if (context.mounted && session.isDataCurrent) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(lang.getString(message))),
+      );
+    }
+  }
+
   void _showEditNameDialog(
     BuildContext context,
     AuthService auth,
@@ -154,12 +189,17 @@ class ProfileScreen extends StatelessWidget {
                     runSpacing: 9,
                     children: [
                       _stat(lang.getString('xp'), progress.totalXp),
-                      _stat(lang.getString('streak'), progress.streak),
+                      if (auth.token.isNotEmpty && progress.hasAcknowledgedProgress)
+                        _stat(lang.getString('streak'), progress.streak),
                       _stat(
                         lang.getString('completed'),
                         progress.completedLessonsCount,
                       ),
                     ],
+                  ),
+                  TextButton(
+                    onPressed: () => _confirmProgressReset(context),
+                    child: Text(lang.getString('reset_learning_progress')),
                   ),
                   _section(lang.getString('learning_settings')),
                   ListTile(

@@ -219,13 +219,15 @@ export const isPendingBackendCard = (id: string, owner: string): boolean => {
   return Object.hasOwn(state.tempIds, id)
     || [...state.actions, ...(state.failedActions || [])].some(a => a.type === 'create-flashcard' && a.payload.tempId === id);
 };
-export const pushToOfflineQueue = async (type: OfflineAction['type'], payload: any, ownerNamespace: string, newProgress = false): Promise<void> => {
+export const pushToOfflineQueue = async (
+  type: OfflineAction['type'], payload: Record<string, unknown>, ownerNamespace: string, newProgress = false,
+): Promise<string | undefined> => {
   releaseCompatibility.assertMutationAllowed();
   const session = getOfflineQueueSession();
   const operation = dataTimeline.capture();
   // Preserve intent before waiting: never relabel an old completion to a newer epoch.
   const intent = JSON.parse(JSON.stringify(payload));
-  await mutateOwner(ownerNamespace, session, state => {
+  return mutateOwner(ownerNamespace, session, state => {
     dataTimeline.capture();
     if (dataTimeline.provenance(operation) !== 'CURRENT') throw new TimelineRecoveryRequired();
     payload = intent;
@@ -237,6 +239,12 @@ export const pushToOfflineQueue = async (type: OfflineAction['type'], payload: a
       // in-flight completion is cancelled locally; the barrier runs after HTTP.
     }
     const id = cardId(payload);
+    if (type === 'review-flashcard' && payload.expectedRevision !== undefined) {
+      const pending = state.actions.find(action => action.dataTimelineId === operation.dataTimelineId
+        && action.type === type && cardId(action.payload) === id
+        && action.payload.expectedRevision === payload.expectedRevision);
+      if (pending) return pending.id;
+    }
     if (type === 'delete-flashcard' && state.failedActions?.some(a => a.dataTimelineId === operation.dataTimelineId && a.type === 'create-flashcard' && a.payload.tempId === id)) {
       state.failedActions = state.failedActions.filter(a => a.dataTimelineId !== operation.dataTimelineId || (!(a.type === 'create-flashcard' && a.payload.tempId === id) && !(dependent(a.type) && cardId(a.payload) === id)));
       state.actions = state.actions.filter(a => a.dataTimelineId !== operation.dataTimelineId || !(dependent(a.type) && cardId(a.payload) === id));
@@ -262,10 +270,12 @@ export const pushToOfflineQueue = async (type: OfflineAction['type'], payload: a
         writeState(state); return;
       }
     }
-    state.actions.push({ ...operation, clientProtocolRevision: CLIENT_PROTOCOL_REVISION, id: `action_${Date.now()}_${Math.random().toString(36).slice(2)}`, type,
+    const actionId = `action_${Date.now()}_${Math.random().toString(36).slice(2)}`;
+    state.actions.push({ ...operation, clientProtocolRevision: CLIENT_PROTOCOL_REVISION, id: actionId, type,
       ownerNamespace, payload: resolvePayload(state, type, payload, operation.dataTimelineId), createdAt: new Date().toISOString(), schemaVersion: 2 });
     if (type === 'complete-lesson' || type === 'reset-progress') state.progressRevision = state.actions.at(-1)!.id;
     writeState(state);
+    return actionId;
   });
 };
 export const clearOfflineQueue = async (): Promise<void> => {
@@ -379,7 +389,11 @@ export const processOfflineQueue = async (userId: string, waitForActive = false)
                   ...(payload._mutationContract !== 2 ? { nativeLanguage: undefined, nativeTranslation: undefined } : {}),
                 }, payload._languageContract === 1), config); break;
               case 'delete-flashcard': await apiClient.delete(`/flashcards/${id}`, config); break;
-              case 'review-flashcard': await apiClient.put(`/flashcards/${id}/review`, { score: payload.score }, config); break;
+              case 'review-flashcard':
+                await apiClient.put(`/flashcards/${id}/review`, {
+                  score: payload.score, expectedRevision: payload.expectedRevision,
+                }, config);
+                break;
               default: throw new InvalidQueuedPayload('Unsupported queued action');
             }
           });

@@ -46,10 +46,11 @@ void main() {
   tearDownAll(() => ConnectivityService().dispose());
   setUp(() async {
     await prefs.clear();
+    const bearer = 'test-a';
     await auth.setGuestSession(
         id: '507f1f77bcf86cd799439011',
         email: 'guest-a@guest.lingua.local',
-        token: 'test-a');
+        token: bearer);
     await TargetLanguageService().setLanguage('en', syncToBackend: false);
     await settle();
   });
@@ -120,7 +121,7 @@ void main() {
     final actions = await queue.getQueue();
     expect(
         actions.map((a) => a.type), ['create-flashcard', 'review-flashcard']);
-    expect(actions.last.payload, {'id': original.id, 'score': 4});
+    expect(actions.last.payload, {'id': original.id, 'score': 4, 'expectedRevision': 0});
     final reviewed = cards.allCards.single;
     expect(reviewed.interval, expected.newInterval);
     expect(reviewed.easinessFactor, expected.newEf);

@@ -39,6 +39,9 @@ export class Flashcard extends Document {
   @Prop({ default: 0 })
   reviewCount: number;
 
+  @Prop({ default: 0 })
+  reviewRevision: number;
+
   @Prop({ type: [{ date: Date, score: Number }] })
   history: { date: Date; score: number }[];
 

@@ -10,7 +10,7 @@ import { useTargetLanguage } from "../context/TargetLanguageContext";
 import apiClient from "../api/apiClient";
 import { useSync } from "../context/SyncContext";
 import { useNetwork } from "../context/NetworkContext";
-import { pushToOfflineQueue, isPendingBackendCard, processOfflineQueue, getFailedOfflineActions, subscribeOfflineQueue } from "../utils/offlineQueue";
+import { pushToOfflineQueue, isPendingBackendCard, processOfflineQueue, getFailedOfflineActions, getOfflineQueue, subscribeOfflineQueue } from "../utils/offlineQueue";
 import { getUserProgressKey } from "../utils/userKey";
 import { useSessionGuard } from "../utils/useSessionGuard";
 import { getSessionRequestConfig } from "../utils/queueSession";
@@ -30,6 +30,7 @@ interface CardData {
   easinessFactor: number;
   nextReviewDate: string;
   reviewCount: number;
+  reviewRevision?: number;
   aiContext?: {
     sentences: string[];
     mnemonic: string;
@@ -37,26 +38,13 @@ interface CardData {
 }
 
 function reviewedCard(card: CardData, score: number): CardData {
-  let easinessFactor = card.easinessFactor || 2.5;
-  let interval = card.interval || 0;
-  let reviewCount = card.reviewCount || 0;
-
-  if (score >= 3) {
-    if (reviewCount === 0) {
-      interval = 1;
-    } else if (reviewCount === 1) {
-      interval = 6;
-    } else {
-      interval = Math.round(interval * easinessFactor);
-    }
-    reviewCount += 1;
-  } else {
-    reviewCount = 0;
-    interval = 1;
-  }
-
-  easinessFactor = easinessFactor + (0.1 - (5 - score) * (0.08 + (5 - score) * 0.02));
-  if (easinessFactor < 1.3) easinessFactor = 1.3;
+  const previous = card.interval || 0;
+  const difference = 5 - score;
+  const easinessFactor = Math.max(1.3,
+    (card.easinessFactor || 2.5) + (0.1 - difference * (0.08 + difference * 0.02)));
+  const interval = score < 3 || previous === 0 ? 1
+    : previous === 1 ? 6 : Math.ceil(previous * easinessFactor);
+  const reviewCount = (card.reviewCount || 0) + 1;
 
   const nextReviewDate = new Date(Date.now() + interval * 24 * 60 * 60 * 1000).toISOString();
   return { ...card, easinessFactor, interval, reviewCount, nextReviewDate };
@@ -74,12 +62,20 @@ export function FlashcardsPage() {
   const userId = user?.id || user?.email || (isGuest ? 'guest@lingua.ai' : 'unknown');
   const { isOffline } = useNetwork();
   const reviewInFlight = useRef<symbol | null>(null);
+  const [rated, setRated] = useState<Set<string>>(new Set());
+  const [reviewing, setReviewing] = useState(false);
+  const [pendingRating, setPendingRating] = useState(false);
+  const [pendingCards, setPendingCards] = useState<Set<string>>(new Set());
   const [failedReviewCount, setFailedReviewCount] = useState(0);
   useEffect(() => {
     const isCurrent = captureContext();
     const refresh = () => {
       if (!isCurrent()) return;
-      try { setFailedReviewCount(getFailedOfflineActions().filter(action => action.type === 'review-flashcard').length); }
+      try {
+        setFailedReviewCount(getFailedOfflineActions().filter(action => action.type === 'review-flashcard').length);
+        setPendingCards(new Set(getOfflineQueue().filter(action => action.type === 'review-flashcard'
+          && dataTimeline.provenance(action) === 'CURRENT').map(action => String(action.payload.cardId ?? action.payload.id))));
+      }
       catch { setFailedReviewCount(-1); } // Preserve corrupt storage; submissions still fail closed.
     };
     refresh();
@@ -138,24 +134,34 @@ export function FlashcardsPage() {
   const [starredCards, setStarredCards] = useState<Record<string, boolean>>({});
   const [hintVisible, setHintVisible] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const scope = JSON.stringify([queueOwner, targetLanguage, dataTimeline.context()]);
+  const [visibleScope, setVisibleScope] = useState<string>();
 
   const fetchCards = useCallback(async () => {
     const isCurrent = captureContext();
     if (!isCurrent()) return;
     const requestConfig = getSessionRequestConfig();
+    const loadCachedCards = () => {
+      const readCards = (kind: "all" | "due"): CardData[] | null => {
+        try {
+          const value: unknown = JSON.parse(readTimelineCache(`flashcards_${kind}_${userId}_${targetLanguage}`, localOnly) ?? "null");
+          return Array.isArray(value) ? value as CardData[] : null;
+        } catch {
+          return null;
+        }
+      };
+      const all = readCards("all");
+      if (all) setAllCards(all);
+      const now = Date.now();
+      const due = (all ?? readCards("due") ?? []).filter(card => Date.parse(card?.nextReviewDate) <= now);
+      setDueCards(due);
+      setOriginalDueCards(due);
+    };
     setLoading(true);
     setError(null);
     try {
       if (localOnly) {
-        const cachedAll = readTimelineCache(`flashcards_all_${userId}_${targetLanguage}`, localOnly);
-        const cachedDue = readTimelineCache(`flashcards_due_${userId}_${targetLanguage}`, localOnly);
-        const all = cachedAll ? JSON.parse(cachedAll) as CardData[] : null;
-        if (all) setAllCards(all);
-        if (all || cachedDue) {
-          const cards = all ? all.filter(card => Date.parse(card.nextReviewDate) <= Date.now()) : JSON.parse(cachedDue!);
-          setDueCards(cards);
-          setOriginalDueCards(cards);
-        }
+        loadCachedCards();
         return;
       }
       const allRes = await apiClient.get(`/flashcards/all?targetLanguage=${targetLanguageCode(targetLanguage)}`, requestConfig);
@@ -172,13 +178,7 @@ export function FlashcardsPage() {
     } catch (e) {
       if (!isCurrent()) return;
       console.error("Failed to fetch cards from server, loading cached.", e);
-      const cachedAll = readTimelineCache(`flashcards_all_${userId}_${targetLanguage}`, localOnly);
-      const cachedDue = readTimelineCache(`flashcards_due_${userId}_${targetLanguage}`, localOnly);
-      if (cachedAll) setAllCards(JSON.parse(cachedAll));
-      if (cachedDue) {
-        setDueCards(JSON.parse(cachedDue));
-        setOriginalDueCards(JSON.parse(cachedDue));
-      }
+      loadCachedCards();
       
       setError(t("offline_data"));
       setTimeout(() => { if (isCurrent()) setError(null); }, 5000);
@@ -191,9 +191,10 @@ export function FlashcardsPage() {
     const isCurrent = captureContext();
     if (!isCurrent() || reviewInFlight.current) return;
     const card = dueCards[currentStudyIndex];
-    if (!card) return;
+    if (!card || rated.has(card._id)) return;
     const submission = Symbol('review');
     reviewInFlight.current = submission;
+    setReviewing(true);
     try {
       if (localOnly) {
         const { all } = await mutateLocalGuestCards<CardData>(targetLanguage,
@@ -203,26 +204,32 @@ export function FlashcardsPage() {
       } else {
         // Persist BEFORE the first HTTP attempt, even online. The queue owns the
         // one operation ID, retry policy, receipt replay and matching-ID ack.
-        await pushToOfflineQueue('review-flashcard', { cardId: card._id, score }, queueOwner);
+        const actionId = await pushToOfflineQueue('review-flashcard', {
+          cardId: card._id, score, expectedRevision: card.reviewRevision ?? 0,
+        }, queueOwner);
         if (!isCurrent()) return;
+        if (!isOffline) await processOfflineQueue(userId, true);
+        if (!isCurrent()) return;
+        if (getFailedOfflineActions().some(action => action.id === actionId)) {
+          throw new Error('Flashcard review was rejected');
+        }
+        if (getOfflineQueue().some(action => action.id === actionId)) setPendingRating(true);
         const updatedAll = allCards.map(current => current._id === card._id ? reviewedCard(current, score) : current);
         setAllCards(updatedAll);
         try { writeTimelineCache(`flashcards_all_${userId}_${targetLanguage}`, JSON.stringify(updatedAll), localOnly); }
         catch { setError('Review is pending. The local card preview could not be cached.'); }
-        if (!isOffline) {
-          // A failed/ambiguous attempt remains durable. The application sync
-          // coordinator also resumes this work after reconnect or page disposal.
-          try { await processOfflineQueue(userId, true); }
-          catch { if (isCurrent()) setError('Review is pending and will sync when available.'); }
-        }
       }
       if (!isCurrent()) return;
+      const reviewed = new Set(rated).add(card._id);
+      setRated(reviewed);
       setStudyResults(previous => [...previous, score]);
-      if (currentStudyIndex + 1 >= dueCards.length) {
+      const next = dueCards.findIndex((candidate, index) => index > currentStudyIndex && !reviewed.has(candidate._id));
+      const remaining = next === -1 ? dueCards.findIndex(candidate => !reviewed.has(candidate._id)) : next;
+      if (remaining === -1) {
         setStudyFinished(true);
         setIsPlaying(false);
       } else {
-        setCurrentStudyIndex(previous => previous + 1);
+        setCurrentStudyIndex(remaining);
         setFlipped(false);
         setHintVisible(false);
       }
@@ -232,9 +239,12 @@ export function FlashcardsPage() {
         setError('Review could not be saved. Refresh your cards before continuing. Pending reviews are retained.');
       }
     } finally {
-      if (reviewInFlight.current === submission) reviewInFlight.current = null;
+      if (reviewInFlight.current === submission) {
+        reviewInFlight.current = null;
+        if (isCurrent()) setReviewing(false);
+      }
     }
-  }, [captureContext, dueCards, currentStudyIndex, localOnly, targetLanguage, queueOwner, allCards, userId, isOffline]);
+  }, [captureContext, dueCards, currentStudyIndex, localOnly, targetLanguage, queueOwner, allCards, userId, isOffline, rated]);
 
   useEffect(() => {
     // Keep the active study snapshot stable when its own queued review drains.
@@ -247,20 +257,29 @@ export function FlashcardsPage() {
   }, [view, isOffline, syncRevision, lastDrainSucceeded, fetchCards]);
 
   useEffect(() => {
-    pendingMutationIds.current.clear();
-    reviewInFlight.current = null;
-    setAllCards([]);
-    setDueCards([]);
-    setOriginalDueCards([]);
-    setModal(null);
-    setSelectedCard(null);
-    setDeleteConfirmId(null);
-    setSuccessMsg(null);
-    setIsPlaying(false);
-    setView('list');
-    setStudyResults([]);
-    fetchCards();
-  }, [user, targetLanguage, captureContext, fetchCards]);
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (!active) return;
+      pendingMutationIds.current.clear();
+      reviewInFlight.current = null;
+      setRated(new Set());
+      setReviewing(false);
+      setPendingRating(false);
+      setAllCards([]);
+      setDueCards([]);
+      setOriginalDueCards([]);
+      setModal(null);
+      setSelectedCard(null);
+      setDeleteConfirmId(null);
+      setSuccessMsg(null);
+      setIsPlaying(false);
+      setView('list');
+      setStudyResults([]);
+      setVisibleScope(scope);
+      return fetchCards();
+    });
+    return () => { active = false; };
+  }, [user, targetLanguage, captureContext, fetchCards, scope]);
 
   useEffect(() => {
     const handleFullscreenChange = () => {
@@ -270,21 +289,18 @@ export function FlashcardsPage() {
     return () => document.removeEventListener("fullscreenchange", handleFullscreenChange);
   }, []);
 
-  // Slideshow automatic player
+  // Slideshow previews answers without submitting a rating.
   useEffect(() => {
     let timer: any;
     if (isPlaying && view === "study" && !studyFinished) {
       timer = setInterval(() => {
         if (!flipped) {
           setFlipped(true);
-        } else {
-          // Record automatic default pass (score 4)
-          void handleStudyScore(4);
-        }
+        } else setIsPlaying(false);
       }, 4000);
     }
     return () => clearInterval(timer);
-  }, [isPlaying, flipped, view, studyFinished, handleStudyScore]);
+  }, [isPlaying, flipped, view, studyFinished]);
 
 
   const handleOpenAdd = () => {
@@ -356,7 +372,7 @@ export function FlashcardsPage() {
         writeTimelineCache(`flashcards_all_${userId}_${targetLanguage}`, JSON.stringify(updatedAll), localOnly);
         writeTimelineCache(`flashcards_due_${userId}_${targetLanguage}`, JSON.stringify(updatedDue), localOnly);
         
-        showSuccess(t("flashcard_created"));
+        showSuccess(t("flashcard_changes_pending"));
       } else if (modal === "edit" && selectedCard) {
         try { await pushToOfflineQueue('update-flashcard', {
           cardId: selectedCard._id, targetLanguage, ...formData
@@ -372,7 +388,7 @@ export function FlashcardsPage() {
         writeTimelineCache(`flashcards_all_${userId}_${targetLanguage}`, JSON.stringify(updatedAll), localOnly);
         writeTimelineCache(`flashcards_due_${userId}_${targetLanguage}`, JSON.stringify(updatedDue), localOnly);
         
-        showSuccess(t("flashcard_updated"));
+        showSuccess(t("flashcard_changes_pending"));
       }
       setModal(null);
       return;
@@ -414,7 +430,8 @@ export function FlashcardsPage() {
       return;
     }
     if (isOffline || isPendingBackendCard(cardId, queueOwner)) {
-      try { await pushToOfflineQueue('delete-flashcard', { cardId }, queueOwner); }
+      let actionId: string | undefined;
+      try { actionId = await pushToOfflineQueue('delete-flashcard', { cardId }, queueOwner); }
       catch (error) { if (isCurrent()) setError((error as Error).message); return; }
       if (!isCurrent()) return;
       const updatedAll = allCards.filter(c => c._id !== cardId);
@@ -426,7 +443,7 @@ export function FlashcardsPage() {
       writeTimelineCache(`flashcards_all_${userId}_${targetLanguage}`, JSON.stringify(updatedAll), localOnly);
       writeTimelineCache(`flashcards_due_${userId}_${targetLanguage}`, JSON.stringify(updatedDue), localOnly);
       
-      showSuccess(t("flashcard_deleted"));
+      showSuccess(t(actionId ? "flashcard_changes_pending" : "flashcard_deleted"));
       setDeleteConfirmId(null);
       return;
     }
@@ -455,14 +472,17 @@ export function FlashcardsPage() {
 
   // Study functions
   const startStudy = () => {
-    if (dueCards.length === 0) return;
+    const eligible = originalDueCards.filter(card => !pendingCards.has(card._id) && !rated.has(card._id));
+    if (!eligible.length) return;
+    setRated(new Set());
     setCurrentStudyIndex(0);
     setFlipped(false);
     setStudyFinished(false);
     setStudyResults([]);
+    setPendingRating(false);
     setIsPlaying(false);
     setIsShuffled(false);
-    setDueCards(originalDueCards);
+    setDueCards(eligible);
     setView("study");
   };
 
@@ -491,15 +511,13 @@ export function FlashcardsPage() {
   };
 
   const toggleShuffle = () => {
-    if (isShuffled) {
-      setDueCards(originalDueCards);
-      setIsShuffled(false);
-    } else {
-      const shuffled = [...dueCards].sort(() => Math.random() - 0.5);
-      setDueCards(shuffled);
-      setIsShuffled(true);
-    }
-    setCurrentStudyIndex(0);
+    if (reviewing) return;
+    const ordered = isShuffled
+      ? originalDueCards.filter(card => dueCards.some(candidate => candidate._id === card._id))
+      : [...dueCards].sort(() => Math.random() - 0.5);
+    setDueCards(ordered);
+    setIsShuffled(!isShuffled);
+    setCurrentStudyIndex(Math.max(0, ordered.findIndex(card => !rated.has(card._id))));
     setFlipped(false);
     setHintVisible(false);
   };
@@ -519,6 +537,7 @@ export function FlashcardsPage() {
   };
 
   const handleNextCard = () => {
+    if (reviewing) return;
     if (currentStudyIndex + 1 < dueCards.length) {
       setCurrentStudyIndex((prev) => prev + 1);
       setFlipped(false);
@@ -527,6 +546,7 @@ export function FlashcardsPage() {
   };
 
   const handlePrevCard = () => {
+    if (reviewing) return;
     if (currentStudyIndex > 0) {
       setCurrentStudyIndex((prev) => prev - 1);
       setFlipped(false);
@@ -543,11 +563,12 @@ export function FlashcardsPage() {
   };
 
   const finishStudy = () => {
+    if (reviewing) return;
     setView("list");
     fetchCards();
   };
 
-  if (loading && allCards.length === 0) {
+  if (visibleScope !== scope || (loading && allCards.length === 0)) {
     return (
       <div className="min-h-screen flex items-center justify-center flex-col" style={{ background: "var(--l-bg)", color: "var(--l-text)" }}>
         <div className="w-10 h-10 border-4 border-indigo-500 border-t-transparent rounded-full animate-spin mb-4"></div>
@@ -557,7 +578,8 @@ export function FlashcardsPage() {
   }
 
   // Calculate study progress percent
-  const progressPercent = dueCards.length > 0 ? ((currentStudyIndex) / dueCards.length) * 100 : 0;
+  const dueCount = dueCards.filter(card => !rated.has(card._id) && !pendingCards.has(card._id)).length;
+  const progressPercent = dueCards.length > 0 ? (rated.size / dueCards.length) * 100 : 0;
 
   return (
     <div className="min-h-screen p-6 max-w-6xl mx-auto animate-fade-in" style={{ color: "var(--l-text)" }}>
@@ -607,13 +629,13 @@ export function FlashcardsPage() {
               >
                 <Plus size={16} /> {t("add_new_card")}
               </button>
-              {dueCards.length > 0 && (
+              {dueCount > 0 && (
                 <button
                   onClick={startStudy}
                   className="flex items-center gap-2 px-5 py-2.5 rounded-xl transition-all duration-200"
                   style={{ background: "rgba(16,185,129,0.12)", border: "1px solid rgba(16,185,129,0.25)", color: "var(--l-success)", fontSize: "13px", fontWeight: 700 }}
                 >
-                  <GraduationCap size={16} /> {t("study_due")} ({dueCards.length})
+                  <GraduationCap size={16} /> {t("study_due")} ({dueCount})
                 </button>
               )}
             </div>
@@ -639,7 +661,8 @@ export function FlashcardsPage() {
           ) : (
             <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
               {allCards.map((card) => {
-                const isDue = dueCards.some((d) => d._id === card._id);
+                const isDue = !pendingCards.has(card._id) && !rated.has(card._id)
+                  && dueCards.some((d) => d._id === card._id);
                 const isFlipped = !!flippedListCards[card._id];
                 return (
                   <div
@@ -670,10 +693,10 @@ export function FlashcardsPage() {
                             {isDue ? t("due_now") : t("learning_badge")}
                           </span>
                           <div className="flex gap-2">
-                            <button onClick={(e) => { e.stopPropagation(); handleOpenEdit(card); }} className="p-1.5 rounded-lg hover:bg-[var(--l-card-hover)] transition-colors" style={{ color: "var(--l-muted)" }}>
+                            <button aria-label={t("edit")} onClick={(e) => { e.stopPropagation(); handleOpenEdit(card); }} className="p-1.5 rounded-lg hover:bg-[var(--l-card-hover)] transition-colors" style={{ color: "var(--l-muted)" }}>
                               <Edit2 size={14} />
                             </button>
-                            <button onClick={(e) => { e.stopPropagation(); setDeleteConfirmId(card._id); }} className="p-1.5 rounded-lg hover:bg-red-50 transition-colors" style={{ color: "#F87171" }}>
+                            <button aria-label={t("delete")} onClick={(e) => { e.stopPropagation(); setDeleteConfirmId(card._id); }} className="p-1.5 rounded-lg hover:bg-red-50 transition-colors" style={{ color: "#F87171" }}>
                               <Trash2 size={14} />
                             </button>
                           </div>
@@ -748,14 +771,16 @@ export function FlashcardsPage() {
               <div className="w-16 h-16 rounded-full flex items-center justify-center mb-6" style={{ background: "linear-gradient(135deg, #10B981, #06B6D4)", boxShadow: "0 0 40px rgba(16,185,129,0.3)" }}>
                 <GraduationCap size={28} color="white" />
               </div>
-              <h2 style={{ fontSize: "24px", fontWeight: 800, marginBottom: "8px" }}>{t("great_job")}</h2>
+              <h2 style={{ fontSize: "24px", fontWeight: 800, marginBottom: "8px" }}>{t("review_session_finished")}</h2>
               <p style={{ fontSize: "14px", color: "var(--l-muted)", marginBottom: "24px" }}>
-                {t("finished_reviewing")} {dueCards.length} {t("cards_today")}
+                {t("study_remaining")} {dueCards.length - studyResults.length}
               </p>
+              {pendingRating && [...rated].some(id => pendingCards.has(id)) &&
+                <p role="status">{t("review_pending")}</p>}
               
               <div className="px-6 py-4 rounded-xl mb-8" style={{ background: "rgba(16,185,129,0.1)", border: "1px solid rgba(16,185,129,0.2)" }}>
                 <div style={{ fontSize: "30px", fontWeight: 800, color: "var(--l-success)" }}>
-                  {studyResults.length > 0 ? (studyResults.reduce((a, b) => a + b, 0) / studyResults.length).toFixed(1) : "5.0"}/5
+                  {(studyResults.reduce((a, b) => a + b, 0) / studyResults.length).toFixed(1)}/5
                 </div>
                 <div style={{ fontSize: "12px", color: "var(--l-muted)" }}>{t("average_score")}</div>
               </div>
@@ -823,12 +848,13 @@ export function FlashcardsPage() {
                     </button>
                   </section>
 
-                  {flipped && (
+                  {flipped && !rated.has(dueCards[currentStudyIndex]._id) && (
                     <div className="lugani-study-review">
                       <h3>{t("how_well_knew_sm2")}</h3>
                       <div className="lugani-study-ratings">
                         {SCORE_KEYS.map((key, i) => (
-                          <button type="button" key={i} className="btn-secondary" onClick={() => void handleStudyScore(i)}>
+                          <button type="button" key={i} className="btn-secondary" disabled={reviewing}
+                            onClick={() => void handleStudyScore(i)}>
                             <strong>{i}</strong><span>{t(key)}</span>
                           </button>
                         ))}
@@ -868,7 +894,7 @@ export function FlashcardsPage() {
                       </button>
                       
                       <span className="text-sm font-semibold tracking-wide text-[var(--l-text2)]">
-                        {currentStudyIndex + 1} / {dueCards.length}
+                        {t("study_remaining")} {dueCards.length - studyResults.length}
                       </span>
 
                       <button
@@ -917,8 +943,9 @@ export function FlashcardsPage() {
 
             <form onSubmit={handleSaveCard} className="space-y-4">
               <div>
-                <label className="block text-xs font-bold mb-1.5" style={{ color: "var(--l-muted)" }}>{t("english_word_label")}</label>
+                <label htmlFor="card-word" className="block text-xs font-bold mb-1.5" style={{ color: "var(--l-muted)" }}>{t("target_word")}</label>
                 <input
+                  id="card-word"
                   type="text"
                   required
                   placeholder={t("placeholder_target_word")}
@@ -929,8 +956,9 @@ export function FlashcardsPage() {
               </div>
 
               <div>
-                <label className="block text-xs font-bold mb-1.5" style={{ color: "var(--l-muted)" }}>{t("turkish_translation_label")}</label>
+                <label htmlFor="card-translation" className="block text-xs font-bold mb-1.5" style={{ color: "var(--l-muted)" }}>{t("turkish_translation_label")}</label>
                 <input
+                  id="card-translation"
                   type="text"
                   required
                   placeholder={t("placeholder_translation")}
@@ -941,8 +969,9 @@ export function FlashcardsPage() {
               </div>
 
               <div>
-                <label className="block text-xs font-bold mb-1.5" style={{ color: "var(--l-muted)" }}>{t("example_sentence_optional")}</label>
+                <label htmlFor="card-example" className="block text-xs font-bold mb-1.5" style={{ color: "var(--l-muted)" }}>{t("example_sentence_optional")}</label>
                 <textarea
+                  id="card-example"
                   placeholder={t("placeholder_example")}
                   value={formData.exampleSentence}
                   onChange={(e) => setFormData({ ...formData, exampleSentence: e.target.value })}
@@ -952,8 +981,9 @@ export function FlashcardsPage() {
               </div>
 
               <div>
-                <label className="block text-xs font-bold mb-1.5" style={{ color: "var(--l-muted)" }}>{t("note_optional")}</label>
+                <label htmlFor="card-note" className="block text-xs font-bold mb-1.5" style={{ color: "var(--l-muted)" }}>{t("note_optional")}</label>
                 <input
+                  id="card-note"
                   type="text"
                   placeholder={t("placeholder_note")}
                   value={formData.note}

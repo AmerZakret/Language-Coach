@@ -106,7 +106,7 @@ function harness(initial = {}) {
     cards: 'pages/FlashcardsPage.tsx', queue: 'utils/offlineQueue.ts', authPage: 'components/auth/AuthPage.tsx', communityImage: 'components/CommunityImage.tsx',
     profile: 'pages/ProfilePage.tsx', writing: 'pages/WritingPracticePage.tsx', pronunciation: 'pages/PronunciationPracticePage.tsx', language: 'utils/targetLanguage.ts', mutation: 'utils/flashcardMutation.ts', communityCache: 'utils/communityFeedCache.ts', community: 'pages/CommunityPage.tsx', coach: 'pages/AiCoachPage.tsx' };
   const exposed = {
-    cards: 'fetchCards, handleSaveCard, handleDeleteCard, handleStudyScore, handleOpenAdd, handleOpenEdit, setFormData, allCards, dueCards, loading, error, successMsg, modal, studyResults, startStudy, studyFinished, currentStudyIndex',
+    cards: 'fetchCards, handleSaveCard, handleDeleteCard, handleStudyScore, handleNextCard, handleOpenAdd, handleOpenEdit, setFormData, allCards, dueCards, loading, error, successMsg, modal, studyResults, startStudy, studyFinished, currentStudyIndex',
     authPage: 'handleSubmit, setEmail, setPassword, loading, error',
     profile: 'handleSave, setName, saved, resetConfirm, setResetConfirm',
     writing: 'handleSubmit, setTopic, setText, feedback, error, loading',
@@ -1571,7 +1571,8 @@ test('9B offline review queues without HTTP; reconnect sends the original operat
   await h.child.exposed.handleStudyScore(2); await h.settle();
   const pending = h.queue.getOfflineQueue()[0];
   assert.equal(h.mutations.length, 0); assert.equal(pending.payload.score, 2);
-  assert.equal(h.child.exposed.allCards[0].reviewCount, 0); assert.equal(h.child.exposed.allCards[0].interval, 1);
+  assert.equal(h.child.exposed.allCards[0].reviewCount, 1); assert.equal(h.child.exposed.allCards[0].interval, 1);
+  assert.equal(pending.payload.expectedRevision, 0);
   assert.equal(await h.queue.processOfflineQueue(A), true);
   assert.equal(h.mutations[0].config.headers['X-Idempotency-Key'], pending.id);
 });
@@ -1603,6 +1604,7 @@ for (const status of [400, 409]) test(`9B permanent review ${status} is retained
   assert.equal(h.queue.getOfflineQueue().length, 0);
   assert.equal(h.queue.getFailedOfflineActions().length, 1);
   assert.equal(h.queue.getFailedOfflineActions()[0].payload.score, 4);
+  assert.equal(h.child.exposed.studyResults.length, 0);
   const rendered = JSON.stringify(h.child.result);
   assert.match(rendered, /retained for inspection/);
   assert.match(rendered, /will not retry automatically/);
@@ -1648,6 +1650,20 @@ test('9B a review sync notification cannot replace the active deck or skip its n
   assert.deepEqual(copy(h.child.exposed.studyResults), [4, 5]);
   assert.equal(h.child.exposed.studyFinished, true);
   assert.equal(h.mutations[1].url, '/flashcards/second-card/review');
+});
+
+test('rating the last card first leaves skipped cards in the session', async () => {
+  const h = await reviewHarness(true);
+  h.transport = async () => ({ data: [card(A), { ...card(A), _id: 'second-card' }] });
+  await h.child.exposed.fetchCards(); await h.settle();
+  h.child.exposed.startStudy(); h.child.render();
+  h.child.exposed.handleNextCard(); h.child.render();
+  await h.child.exposed.handleStudyScore(4); await h.settle();
+  assert.equal(h.child.exposed.studyFinished, false);
+  assert.equal(h.child.exposed.currentStudyIndex, 0);
+  await h.child.exposed.handleStudyScore(3); await h.settle();
+  assert.equal(h.child.exposed.studyFinished, true);
+  assert.deepEqual(copy(h.child.exposed.studyResults), [4, 3]);
 });
 
 test('9B corrupt review storage is preserved, surfaced, and cannot advance study or dispatch', async () => {

@@ -5,28 +5,17 @@ export function lessonLevel(lesson: Lesson): string {
 }
 
 export function isLessonLocked(lesson: Lesson, allLessons: Lesson[], completedLessonIds: string[]): boolean {
-  const level = lessonLevel(lesson);
-  if (level === "Beginner") return false;
-
-  const getLessonsAtLevel = (lvl: string) => allLessons.filter(
-    (l) => l.targetLanguage === lesson.targetLanguage && lessonLevel(l) === lvl,
-  );
-  
-  const isLevelCompleted = (lvl: string) => {
-    const lvlLessons = getLessonsAtLevel(lvl);
-    if (lvlLessons.length === 0) return false;
-    return lvlLessons.every((l) => completedLessonIds.includes(l.id));
-  };
-
-  if (level === "Elementary") {
-    return !isLevelCompleted("Beginner");
-  }
-  if (level === "Pre-Intermediate") {
-    return !isLevelCompleted("Beginner") || !isLevelCompleted("Elementary");
-  }
-  if (level === "Advanced") {
-    return !isLevelCompleted("Beginner") || !isLevelCompleted("Elementary") || !isLevelCompleted("Pre-Intermediate");
-  }
-  
-  return false;
+  if (completedLessonIds.includes(lesson.id)) return false;
+  const levels = [
+    "Beginner", "Elementary", "Pre-Intermediate",
+    "Intermediate", "Upper-Intermediate", "Advanced",
+  ];
+  const index = levels.indexOf(lessonLevel(lesson));
+  if (index <= 0) return false;
+  const completed = new Set(completedLessonIds);
+  return levels.slice(0, index).some(level => {
+    const required = allLessons.filter(candidate =>
+      candidate.targetLanguage === lesson.targetLanguage && lessonLevel(candidate) === level);
+    return !required.length || required.some(candidate => !completed.has(candidate.id));
+  });
 }

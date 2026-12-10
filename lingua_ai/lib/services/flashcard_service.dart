@@ -20,6 +20,7 @@ class FlashcardService extends ChangeNotifier {
   final FlashcardApiService _apiService = FlashcardApiService();
 
   List<Flashcard> _cards = [];
+  Set<String> _pendingReviewIds = {};
 
   bool Function() _captureContext() {
     final session = AuthService().captureSession();
@@ -43,20 +44,19 @@ class FlashcardService extends ChangeNotifier {
 
   List<Flashcard> get dueCards {
     final now = DateTime.now();
-    final currentLang = TargetLanguageService().currentLanguage;
-    final fullName = TargetLanguageService.toFullName(currentLang).toLowerCase();
-    final shortName = currentLang.toLowerCase();
+    return allCards.where((card) =>
+        !_pendingReviewIds.contains(card.id) &&
+        !card.nextReviewDate.isAfter(now)).toList();
+  }
 
-    return _cards.where((card) {
-      final cardLang = card.targetLanguage.toLowerCase();
-      if (cardLang != shortName && cardLang != fullName) {
-        return false;
-      }
-      return card.nextReviewDate.isBefore(now) || 
-             card.nextReviewDate.year == now.year &&
-             card.nextReviewDate.month == now.month &&
-             card.nextReviewDate.day == now.day;
-    }).toList();
+  void _setPendingReviews(Iterable<OfflineQueueAction> actions) {
+    _pendingReviewIds = {
+        for (final action in actions)
+          if (action.type == 'review-flashcard' &&
+              DataTimeline().matchesCache(action.dataTimelineId) &&
+              action.payload['id'] is String)
+            action.payload['id'] as String,
+    };
   }
 
   String _getScopedKey(String suffix) {
@@ -117,6 +117,7 @@ class FlashcardService extends ChangeNotifier {
     final isCurrent = _captureContext();
     final key = _getScopedKey('list');
     _cards = [];
+    _pendingReviewIds = {};
     final legacyUserPart = AuthService().legacyRegisteredStorageNamespace;
     if (legacyUserPart != null && AuthService().localStorageNamespace == 'local_guest') {
       final lang = TargetLanguageService().currentLanguage;
@@ -138,12 +139,20 @@ class FlashcardService extends ChangeNotifier {
         debugPrint('Error decoding cached flashcards: $e');
       }
     }
-
     final auth = AuthService();
     if (auth.localStorageNamespace != 'local_guest' && auth.token.isNotEmpty &&
         ConnectivityService().isOnline) {
       syncWithBackend();
     } else {
+      if (auth.localStorageNamespace != 'local_guest' && auth.token.isNotEmpty) {
+        try {
+          final actions = await OfflineQueueService().getQueue();
+          if (!isCurrent()) return;
+          _setPendingReviews(actions);
+        } catch (_) {
+          // The durable queue continues to own recovery for unreadable work.
+        }
+      }
       notifyListeners();
     }
   }
@@ -152,7 +161,9 @@ class FlashcardService extends ChangeNotifier {
     final isCurrent = _captureContext();
     final key = _getScopedKey('list');
     final serialized = json.encode(_cards.map((c) => c.toJson()).toList());
-    await _prefs.setString(key, serialized);
+    if (!await _prefs.setString(key, serialized)) {
+      throw StateError('Flashcard cache could not be saved');
+    }
     if (isCurrent()) notifyListeners();
   }
 
@@ -167,9 +178,13 @@ class FlashcardService extends ChangeNotifier {
     // 1. Drain the offline queue first
     final drained = await OfflineQueueService().processQueue(userId);
     if (!isCurrent()) return;
-    if (!drained && (await OfflineQueueService().getQueue()).any((a) =>
-        DataTimeline().matchesCache(a.dataTimelineId))) {
-      return;
+    if (!drained) {
+      final actions = await OfflineQueueService().getQueue();
+      if (!isCurrent()) return;
+      _setPendingReviews(actions);
+      if (actions.any((a) => DataTimeline().matchesCache(a.dataTimelineId))) return;
+    } else {
+      _pendingReviewIds = {};
     }
     if (!isCurrent()) return;
 
@@ -214,16 +229,16 @@ class FlashcardService extends ChangeNotifier {
         'exampleSentence': exampleSentence, 'note': note,
       }, ownerNamespace: ownerNamespace, operationId: operationId);
       if (!isCurrent()) return;
-      _createLocalCard(userId, targetWord, turkishTranslation, targetLang,
+      await _createLocalCard(userId, targetWord, turkishTranslation, targetLang,
           exampleSentence, note, localId: localId);
       if (ConnectivityService().isOnline) await syncWithBackend();
     } else {
-      _createLocalCard(userId, targetWord, turkishTranslation, targetLang,
+      await _createLocalCard(userId, targetWord, turkishTranslation, targetLang,
           exampleSentence, note, localId: localId);
     }
   }
 
-  void _createLocalCard(
+  Future<void> _createLocalCard(
     String userId,
     String targetWord,
     String turkishTranslation,
@@ -231,7 +246,7 @@ class FlashcardService extends ChangeNotifier {
     String? exampleSentence,
     String? note, {
     String? localId,
-  }) {
+  }) async {
     final finalId = localId ?? 'local_${DateTime.now().microsecondsSinceEpoch}';
     final newCard = Flashcard(
       id: finalId,
@@ -252,7 +267,7 @@ class FlashcardService extends ChangeNotifier {
       ),
     );
     _cards.add(newCard);
-    _saveLocal();
+    await _saveLocal();
   }
 
   Future<void> updateFlashcard(
@@ -281,7 +296,7 @@ class FlashcardService extends ChangeNotifier {
           ownerNamespace: ownerNamespace);
       if (!isCurrent()) return;
       if (pending) {
-        _updateLocalCard(cardId, targetWord, turkishTranslation, targetLang, exampleSentence, note);
+        await _updateLocalCard(cardId, targetWord, turkishTranslation, targetLang, exampleSentence, note);
         return;
       }
     }
@@ -290,16 +305,16 @@ class FlashcardService extends ChangeNotifier {
       await OfflineQueueService().pushAction('update-flashcard', payload,
           ownerNamespace: ownerNamespace, operationId: operationId);
       if (!isCurrent()) return;
-      _updateLocalCard(cardId, targetWord, turkishTranslation, targetLang, exampleSentence, note);
+      await _updateLocalCard(cardId, targetWord, turkishTranslation, targetLang, exampleSentence, note);
       if (ConnectivityService().isOnline) await syncWithBackend();
       return;
     }
 
     // Local update
-    _updateLocalCard(cardId, targetWord, turkishTranslation, targetLang, exampleSentence, note);
+    await _updateLocalCard(cardId, targetWord, turkishTranslation, targetLang, exampleSentence, note);
   }
 
-  void _updateLocalCard(
+  Future<void> _updateLocalCard(
     String cardId,
     String targetWord,
     String turkishTranslation,
@@ -333,56 +348,72 @@ class FlashcardService extends ChangeNotifier {
       final pending = await OfflineQueueService().mutatePendingCard('delete-flashcard',
         {'id': cardId}, ownerNamespace: ownerNamespace);
       if (!isCurrent()) return;
-      if (pending) { _deleteLocalCard(cardId); return; }
+      if (pending) { await _deleteLocalCard(cardId); return; }
     }
 
     if (!isLocal) {
       await OfflineQueueService().pushAction('delete-flashcard', {'id': cardId},
           ownerNamespace: ownerNamespace, operationId: operationId);
       if (!isCurrent()) return;
-      _deleteLocalCard(cardId);
+      await _deleteLocalCard(cardId);
       if (ConnectivityService().isOnline) await syncWithBackend();
       return;
     }
 
     // Local delete
-    _deleteLocalCard(cardId);
+    await _deleteLocalCard(cardId);
   }
 
-  void _deleteLocalCard(String cardId) async {
+  Future<void> _deleteLocalCard(String cardId) async {
     _cards.removeWhere((c) => c.id == cardId);
     await _saveLocal();
   }
 
-  Future<void> reviewCard(Flashcard card, int score) async {
+  Future<bool> reviewCard(Flashcard card, int score) async {
     final auth = AuthService();
     if (auth.localStorageNamespace != 'local_guest') ClientCompatibility().ensureMutationAllowed();
     final isCurrent = _captureContext();
     final operationId = OfflineQueueService().createOperationId();
     final ownerNamespace = auth.localStorageNamespace;
     final isLocal = card.id.startsWith('local_') || ownerNamespace == 'local_guest' || auth.token.isEmpty;
+    final payload = {
+      'id': card.id,
+      'score': score,
+      'expectedRevision': card.reviewRevision,
+    };
 
     if (card.id.startsWith('local_')) {
       final pending = await OfflineQueueService().mutatePendingCard('review-flashcard',
-        {'id': card.id, 'score': score}, ownerNamespace: ownerNamespace);
-      if (!isCurrent()) return;
-      if (pending) { _reviewLocalCard(card, score); return; }
+        payload, ownerNamespace: ownerNamespace);
+      if (!isCurrent()) return false;
+      if (pending) {
+        _pendingReviewIds.add(card.id);
+        await _reviewLocalCard(card, score);
+        return false;
+      }
     }
 
     if (!isLocal) {
-      await OfflineQueueService().pushAction('review-flashcard', {'id': card.id, 'score': score, 'schedulingState': card.toJson()},
+      final queue = OfflineQueueService();
+      await queue.pushAction('review-flashcard', {...payload, 'schedulingState': card.toJson()},
           ownerNamespace: ownerNamespace, operationId: operationId);
-      if (!isCurrent()) return;
-      _reviewLocalCard(card, score);
+      if (!isCurrent()) return false;
+      _pendingReviewIds.add(card.id);
+      await _reviewLocalCard(card, score);
       if (ConnectivityService().isOnline) await syncWithBackend();
-      return;
+      if (!isCurrent()) return false;
+      if ((await queue.getFailedActions()).any((action) => action.id == operationId)) {
+        throw StateError('Flashcard review was rejected');
+      }
+      return !(await queue.getQueue()).any((action) => action.id == operationId);
     }
 
     // Local review calculation
-    _reviewLocalCard(card, score);
+    await _reviewLocalCard(card, score);
+    return true;
   }
 
-  void _reviewLocalCard(Flashcard card, int score) async {
+  Future<void> _reviewLocalCard(Flashcard card, int score) async {
     final srsResult = SrsCalculator.calculate(card.easinessFactor, card.interval, score);
     final historyItem = FlashcardHistory(date: DateTime.now(), score: score);
     final updatedCard = card.copyWith(

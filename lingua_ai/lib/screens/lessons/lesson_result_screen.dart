@@ -52,7 +52,9 @@ class LessonResultScreen extends StatelessWidget {
                   ),
                 ],
                 const SizedBox(height: 8),
-                Text('${lang.getString('you_scored')} $score/$total'),
+                Text('${lang.getString('practice_score')} $score/$total'),
+                if (data['pending'] == true)
+                  Semantics(liveRegion: true, child: Text(lang.getString('completion_pending'))),
                 const SizedBox(height: 20),
                 FilledButton(
                   onPressed: () => Navigator.pushNamedAndRemoveUntil(

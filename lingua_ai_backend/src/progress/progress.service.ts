@@ -11,6 +11,8 @@ import { Lesson } from '../lessons/schemas/lesson.schema';
 import { ProgressReset } from './schemas/progress-reset.schema';
 import { deriveLevel, validXp } from '../common/xp-level';
 import { initializeDevelopmentIndexes } from '../operations/schema-startup';
+import { prerequisiteLevels } from '../lessons/lesson-progression';
+import { learningStreak } from './learning-streak';
 
 @Injectable()
 export class ProgressService implements OnModuleInit {
@@ -79,7 +81,9 @@ export class ProgressService implements OnModuleInit {
   private async getProgressSnapshot(userId: string, targetLanguage: string | undefined, session: ClientSession) {
     const user = await this.findUser(userId, session);
 
-    const filter: Record<string, any> = { userId: user._id.toString() };
+    const owner = { userId: user._id.toString() };
+    const completed = { status: { $in: ['completed', null] } };
+    const filter: Record<string, unknown> = { ...owner };
     if (targetLanguage !== undefined) {
       const language = targetLanguageQuery(targetLanguage);
       const legacyLessons = await this.lessonModel.find({ targetLanguage: language }).session(session).select('id').lean();
@@ -97,8 +101,20 @@ export class ProgressService implements OnModuleInit {
       score: p.score,
       ...(p.awardedXp !== undefined ? { awardedXp: p.awardedXp } : {}),
       ...(p.progressEpoch !== undefined ? { progressEpoch: p.progressEpoch } : {}),
-      completedAt: (p as any).createdAt || new Date().toISOString(),
+      ...(p.createdAt instanceof Date ? { completedAt: p.createdAt } : {}),
     }));
+    // Streak measures account activity across languages. XP and completion
+    // lists still follow the requested language. A missing date earns no day.
+    const activity: ReadonlyArray<{ createdAt?: Date }> =
+      targetLanguage === undefined
+        ? completedProgressList.filter(
+            ({ status }) => status === 'completed' || status == null,
+          )
+        : await this.progressModel
+            .find({ ...owner, ...completed })
+            .select({ createdAt: 1, _id: 0 })
+            .session(session)
+            .lean();
 
     // Preserve the existing language-scoped response fields. Unfiltered stats
     // are global; filtered stats/level describe that language. Reads never repair.
@@ -113,7 +129,10 @@ export class ProgressService implements OnModuleInit {
       progressEpoch: user.progressEpoch ?? 0,
       stats: {
         totalXp,
-        streak: user.streak,
+        streak: learningStreak(
+          activity.map(({ createdAt }) => createdAt),
+          new Date(),
+        ),
         completedLessonsCount: completedLessons.length,
       },
       completedLessons,
@@ -135,6 +154,15 @@ export class ProgressService implements OnModuleInit {
     progressEpoch: number,
     selectedLanguage?: string,
   ) {
+    if (
+      typeof lessonId !== 'string' ||
+      !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(lessonId)
+    ) {
+      throw new BadRequestException('Invalid lesson identifier');
+    }
+    if (!Number.isInteger(score) || score < 0 || score > 100) {
+      throw new BadRequestException('Invalid practice score');
+    }
     // The completion's unique key and the XP award commit together. MongoDB
     // retries write conflicts, including simultaneous different lessons.
     const scope = await this.timeline.admission();
@@ -148,8 +176,7 @@ export class ProgressService implements OnModuleInit {
             .findOne({ id: lessonId })
             .session(session)
             .lean();
-          if (!lesson)
-            throw new NotFoundException(`Lesson with ID ${lessonId} not found`);
+          if (!lesson) throw new NotFoundException('Lesson not found');
           const lang = targetLanguageCode(lesson.targetLanguage);
           if (
             selectedLanguage !== undefined &&
@@ -165,6 +192,15 @@ export class ProgressService implements OnModuleInit {
             .session(session);
           let xpEarned = 0;
           if (!existing) {
+            const required = prerequisiteLevels(lesson.level);
+            if (required.length) {
+              await this.assertPrerequisites(
+                user._id.toString(),
+                lang,
+                required,
+                session,
+              );
+            }
             xpEarned = validXp(lesson.xpReward);
             // Check existing authoritative totals and overflow before any award.
             validXp(validXp(user.totalXp) + xpEarned);
@@ -252,6 +288,43 @@ export class ProgressService implements OnModuleInit {
       // winner in a fresh transaction; this path never awards its XP again.
       if (error?.code !== 11000) throw error;
       return await run();
+    }
+  }
+
+  private async assertPrerequisites(
+    userId: string,
+    language: string,
+    levels: readonly string[],
+    session: ClientSession,
+  ) {
+    const lessons = await this.lessonModel
+      .find({
+        targetLanguage: targetLanguageQuery(language),
+        level: { $in: levels },
+      })
+      .select({ id: 1, level: 1, _id: 0 })
+      .session(session)
+      .lean();
+    const progress = await this.progressModel
+      .find({
+        userId,
+        status: { $in: ['completed', null] },
+        lessonId: { $in: lessons.map(({ id }) => id) },
+      })
+      .select({ lessonId: 1, _id: 0 })
+      .session(session)
+      .lean();
+    const completed = new Set(progress.map(({ lessonId }) => lessonId));
+    if (
+      levels.some(
+        (level) => !lessons.some((lesson) => lesson.level === level),
+      ) ||
+      lessons.some(({ id }) => !completed.has(id))
+    ) {
+      throw new ConflictException({
+        code: 'LESSON_PREREQUISITES_REQUIRED',
+        message: 'Complete the preceding levels in this language first.',
+      });
     }
   }
 

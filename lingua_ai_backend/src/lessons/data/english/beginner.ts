@@ -83,8 +83,8 @@ export const beginnerLessons = [
         options: [
           'Ben yirmi yaşındayım.',
           'Ben yirmi beş yaşındayım.',
-          'Ben yirmi yaşındayım.',
-          'Ben yirmi yaşındayım.',
+          'Ben otuz beş yaşındayım.',
+          'Ben on beş yaşındayım.',
         ],
         correctAnswer: 'Ben yirmi beş yaşındayım.',
         type: 'translation_target_to_tr',

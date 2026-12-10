@@ -31,12 +31,14 @@ class _FlashcardReviewScreenState extends State<FlashcardReviewScreen> {
   }
   bool _reviewing = false;
   bool _reviewFailed = false;
+  bool _pendingRating = false;
   
   int _currentIndex = 0;
   bool _isFlipped = false;
   bool _isDone = false;
   
   final List<int> _results = [];
+  final Set<String> _ratedIds = {};
   List<Flashcard> _dueCards = [];
   List<Flashcard> _originalCards = [];
 
@@ -85,22 +87,29 @@ class _FlashcardReviewScreenState extends State<FlashcardReviewScreen> {
   }
 
   Future<void> _handleScore(int score) async {
-    if (!_contextCurrent || !mounted || _reviewing || _isDone) return;
+    if (!_contextCurrent || !mounted || _reviewing || _isDone || !_isFlipped) return;
     final currentCard = _dueCards[_currentIndex];
+    if (_ratedIds.contains(currentCard.id)) return;
     setState(() {
       _reviewing = true;
       _reviewFailed = false;
     });
     try {
-      await FlashcardService().reviewCard(currentCard, score);
+      final saved = await FlashcardService().reviewCard(currentCard, score);
       if (!_contextCurrent || !mounted) return;
+      _pendingRating |= !saved;
       _results.add(score);
-      if (_currentIndex + 1 >= _dueCards.length) {
+      _ratedIds.add(currentCard.id);
+      final next = _dueCards.indexWhere((card) => !_ratedIds.contains(card.id), _currentIndex + 1);
+      final remaining = next == -1
+          ? _dueCards.indexWhere((card) => !_ratedIds.contains(card.id))
+          : next;
+      if (remaining == -1) {
         _stopSlideshow();
         setState(() => _isDone = true);
       } else {
         setState(() {
-          _currentIndex++;
+          _currentIndex = remaining;
           _isFlipped = false;
           _hintVisible = false;
         });
@@ -122,8 +131,7 @@ class _FlashcardReviewScreenState extends State<FlashcardReviewScreen> {
       if (!_isFlipped) {
         _toggleCard();
       } else {
-        // Auto pass with score 4
-        _handleScore(4);
+        _stopSlideshow();
       }
     });
   }
@@ -144,7 +152,8 @@ class _FlashcardReviewScreenState extends State<FlashcardReviewScreen> {
         _dueCards.shuffle();
         _isShuffled = true;
       }
-      _currentIndex = 0;
+      final next = _dueCards.indexWhere((card) => !_ratedIds.contains(card.id));
+      _currentIndex = next < 0 ? 0 : next;
       _isFlipped = false;
       _hintVisible = false;
     });
@@ -364,14 +373,16 @@ class _FlashcardReviewScreenState extends State<FlashcardReviewScreen> {
                     ),
                     const SizedBox(height: 32),
                     Text(
-                      'Great Job!',
+                      lang.getString('review_session_finished'),
                       style: TextStyle(fontSize: 28, fontWeight: FontWeight.w900, color: AppTheme.textPrimary),
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      "You've reviewed all ${_dueCards.length} cards for today.",
+                      "${lang.getString('study_remaining')} ${_dueCards.length - _ratedIds.length}",
                       style: TextStyle(fontSize: 15, color: AppTheme.textSecondary, fontWeight: FontWeight.w600),
                     ),
+                    if (_pendingRating)
+                      Semantics(liveRegion: true, child: Text(lang.getString('review_pending'))),
                     const SizedBox(height: 32),
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 24),
@@ -388,7 +399,7 @@ class _FlashcardReviewScreenState extends State<FlashcardReviewScreen> {
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            'Average Score',
+                            lang.getString('review_session_average'),
                             style: TextStyle(fontSize: 12, color: AppTheme.textSecondary, fontWeight: FontWeight.w700),
                           ),
                         ],
@@ -414,7 +425,7 @@ class _FlashcardReviewScreenState extends State<FlashcardReviewScreen> {
         }
 
         final card = _dueCards[_currentIndex];
-        final progressVal = _dueCards.isNotEmpty ? _currentIndex / _dueCards.length : 0.0;
+        final progressVal = _ratedIds.length / _dueCards.length;
 
         return Scaffold(
           appBar: AppBar(
@@ -425,7 +436,7 @@ class _FlashcardReviewScreenState extends State<FlashcardReviewScreen> {
                   style: TextStyle(fontWeight: FontWeight.w900, fontSize: 20, color: AppTheme.textPrimary),
                 ),
                 Text(
-                  '${_dueCards.length} due today',
+                  "${lang.getString('study_remaining')} ${_dueCards.length - _ratedIds.length}",
                   style: TextStyle(fontSize: 11, color: AppTheme.textSecondary, fontWeight: FontWeight.w600),
                 ),
               ],
@@ -444,7 +455,7 @@ class _FlashcardReviewScreenState extends State<FlashcardReviewScreen> {
                     LinearProgressIndicator(value: progressVal),
                     const SizedBox(height: 13),
                     _studyCard(card, targetLang.currentLanguage, lang),
-                    if (_isFlipped) _buildRatingPanel(lang),
+                    if (_isFlipped && !_ratedIds.contains(card.id)) _buildRatingPanel(lang),
                     if (_reviewFailed)
                       Semantics(liveRegion: true, child: Text(lang.getString('review_failed'),
                         style: TextStyle(color: AppTheme.error))),

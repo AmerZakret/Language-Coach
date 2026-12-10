@@ -218,7 +218,7 @@ class ProgressService extends ChangeNotifier {
     await _refreshDisplay(isCurrent);
   }
 
-  Future<void> completeLesson(String lessonId, int xpReward,
+  Future<bool> completeLesson(String lessonId, int xpReward,
       {required String lessonLanguage, int score = 100}) async {
     final auth = AuthService();
     final session = auth.captureSession();
@@ -242,11 +242,13 @@ class ProgressService extends ChangeNotifier {
         base.available &&
         knownScore != null &&
         score <= knownScore) {
-      return;
+      return true;
     }
+    String? operationId;
     if (auth.token.isNotEmpty) {
       final epoch = await queue.epochForNewProgress(owner);
-      if (!isCurrent() || !lessonContext()) return;
+      if (!isCurrent() || !lessonContext()) return false;
+      operationId = queue.createOperationId();
       // Persist the score, reward and language before the first request. The
       // queue supplies the same operation ID on every ambiguous retry.
       await queue.pushAction(
@@ -259,7 +261,7 @@ class ProgressService extends ChangeNotifier {
             'targetLanguage': language,
             '_lessonLanguageBound': true,
           },
-          ownerNamespace: owner);
+          ownerNamespace: owner, operationId: operationId);
     } else {
       await queue.modifyLocalProgress(
           owner,
@@ -268,36 +270,45 @@ class ProgressService extends ChangeNotifier {
                 {'lessonId': lessonId, 'xpReward': xpReward, 'score': score}
               ], local: true));
     }
-    if (!isCurrent()) return;
+    if (!isCurrent()) return false;
     await _refreshDisplay(_captureContext());
     if (isCurrent() &&
         auth.token.isNotEmpty &&
         ConnectivityService().isOnline) {
       await syncWithBackend();
     }
+    if (!isCurrent()) return false;
+    if (operationId != null &&
+        (await queue.getFailedActions()).any((action) => action.id == operationId)) {
+      throw StateError('Lesson completion was rejected');
+    }
+    return operationId == null ||
+        !(await queue.getQueue()).any((action) => action.id == operationId);
   }
 
   bool isLessonCompleted(String lessonId) {
     return _completedLessonIds.contains(lessonId);
   }
 
-  Future<void> resetProgress() async {
+  Future<bool> resetProgress() async {
     ++_resetRevision;
     ++_requestRevision;
     final isCurrent = _captureContext();
     final auth = AuthService();
     final owner = auth.localStorageNamespace;
+    final queue = OfflineQueueService();
+    String? operationId;
     if (auth.token.isNotEmpty) {
-      final epoch = await OfflineQueueService()
-          .epochForNewProgress(owner, forReset: true);
-      if (!isCurrent()) return;
-      await OfflineQueueService().pushAction(
+      final epoch = await queue.epochForNewProgress(owner, forReset: true);
+      if (!isCurrent()) return false;
+      operationId = queue.createOperationId();
+      await queue.pushAction(
           'reset-progress',
           {
             'expectedEpoch': epoch,
             'legacyOwnerNamespace': auth.legacyRegisteredStorageNamespace,
           },
-          ownerNamespace: owner);
+          ownerNamespace: owner, operationId: operationId);
     } else {
       await ProgressSnapshot.resetOwner(_prefs, owner);
       final legacyOwner = auth.legacyRegisteredStorageNamespace;
@@ -305,12 +316,19 @@ class ProgressService extends ChangeNotifier {
         await ProgressSnapshot.resetOwner(_prefs, legacyOwner);
       }
     }
-    if (!isCurrent()) return;
+    if (!isCurrent()) return false;
     await _refreshDisplay(isCurrent);
     if (isCurrent() &&
         auth.token.isNotEmpty &&
         ConnectivityService().isOnline) {
       await syncWithBackend();
     }
+    if (!isCurrent()) return false;
+    if (operationId != null &&
+        (await queue.getFailedActions()).any((action) => action.id == operationId)) {
+      throw StateError('Progress reset was rejected');
+    }
+    return operationId == null ||
+        !(await queue.getQueue()).any((action) => action.id == operationId);
   }
 }

@@ -72,6 +72,59 @@ describe('Completion and XP consistency (real disposable transactions)', () => {
   const complete = (lesson = 'one', score = 73) =>
     service.completeLesson(user._id.toString(), lesson, score, 0);
 
+  it('enforces live same-language prerequisites before first XP and keeps earned lessons playable', async () => {
+    await lessons.updateOne({ id: 'two' }, { $set: { level: 'Elementary' } });
+    await expect(complete('two', 100)).rejects.toMatchObject({
+      response: { code: 'LESSON_PREREQUISITES_REQUIRED' },
+    });
+    await complete('german', 100);
+    await expect(complete('two', 100)).rejects.toMatchObject({ status: 409 });
+    await expect(complete('../one', 100)).rejects.toMatchObject({
+      status: 400,
+    });
+    await expect(complete('one', 101)).rejects.toMatchObject({ status: 400 });
+    expect((await users.findById(user._id))?.totalXp).toBe(50);
+    expect((await complete('one', 1)).data.xpEarned).toBe(50);
+    expect((await complete('two', 0)).data.xpEarned).toBe(80);
+    const beginner = (await lessons.findOne({ id: 'one' }))!.toObject();
+    delete (beginner as Partial<typeof beginner>)._id;
+    await lessons.create({ ...beginner, id: 'new-prerequisite' });
+    expect((await complete('two', 100)).data.xpEarned).toBe(0);
+  });
+
+  it('derives an account streak from persisted first completions and clears it on reset', async () => {
+    const id = user._id.toString();
+    await Promise.all([complete('one'), complete('two'), complete('one')]);
+    expect((await service.getUserProgress(id, 'en')).stats.streak).toBe(1);
+    const yesterday = new Date(Date.now() - 86_400_000);
+    await progress.collection.updateMany(
+      {},
+      { $set: { createdAt: yesterday } },
+    );
+    await complete('german');
+    expect((await service.getUserProgress(id, 'de')).stats).toMatchObject({
+      streak: 2,
+      totalXp: 50,
+    });
+    expect((await service.getUserProgress(id, 'en')).stats).toMatchObject({
+      streak: 2,
+      totalXp: 130,
+    });
+    const foreign = await users.create({
+      name: 'Other',
+      email: 'streak-other@example.test',
+      passwordHash: randomBytes(24).toString('hex'),
+    });
+    expect(
+      (await service.getUserProgress(foreign._id.toString())).stats.streak,
+    ).toBe(0);
+    await complete('one', 99);
+    expect((await service.getUserProgress(id)).stats.streak).toBe(2);
+    await service.resetProgress(id, 0, 'streak-reset');
+    await expect(complete('one')).rejects.toMatchObject({ status: 409 });
+    expect((await service.getUserProgress(id)).stats.streak).toBe(0);
+  });
+
   it('preserves 73, awards first completion once, and safely retries a lost response', async () => {
     expect((await complete())?.data.xpEarned).toBe(50);
     expect((await complete())?.data.xpEarned).toBe(0);

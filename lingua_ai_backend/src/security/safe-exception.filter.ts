@@ -28,6 +28,14 @@ const known: Record<string, [number, string]> = {
   MISSING_PROGRESS_EPOCH: [400, 'Progress epoch is required.'],
   INVALID_PROGRESS_EPOCH: [400, 'A valid progress epoch is required.'],
   STALE_PROGRESS_EPOCH: [409, 'Progress was reset; this work is obsolete.'],
+  LESSON_PREREQUISITES_REQUIRED: [
+    409,
+    'Complete the preceding levels in this language first.',
+  ],
+  FLASHCARD_REVIEW_STALE: [
+    409,
+    'This card changed or is no longer due. Refresh your cards.',
+  ],
   FUTURE_PROGRESS_EPOCH: [409, 'Progress epoch is ahead of the server.'],
   STALE_RESET_EPOCH: [409, 'Progress was reset; this reset is obsolete.'],
   FUTURE_RESET_EPOCH: [409, 'Reset epoch is ahead of the server.'],

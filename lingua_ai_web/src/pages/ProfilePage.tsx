@@ -32,6 +32,8 @@ export function ProfilePage() {
   const [saved, setSaved] = useState(false);
   const [resetConfirm, setResetConfirm] = useState(false);
   const [resetError, setResetError] = useState(false);
+  const [pendingResetEpoch, setPendingResetEpoch] = useState<number | null>(null);
+  const [resetSaving, setResetSaving] = useState(false);
   const [saveError, setSaveError] = useState(false);
 
   useEffect(() => {
@@ -110,25 +112,37 @@ export function ProfilePage() {
         <dl className="lugani-profile-progress">
           <div><dt>{t("level")}</dt><dd>{t(currentLevel.toLowerCase().replace("-", "_"))}</dd></div>
           <div><dt>{t("xp_earned")}</dt><dd>{progress.totalXp}</dd></div>
-          <div><dt>{t("day_streak")}</dt><dd>{progress.streak}</dd></div>
+          {token && progress.available &&
+            <div><dt>{t("day_streak")}</dt><dd>{progress.streak}</dd></div>}
           <div><dt>{t("lessons_done")}</dt><dd>{progress.completedLessonIds.length}</dd></div>
         </dl>
+        {pendingResetEpoch !== null && (progress.progressEpoch ?? pendingResetEpoch) === pendingResetEpoch &&
+          <p role="status">{t("reset_pending")}</p>}
         {!resetConfirm ? (
           <button type="button" onClick={() => { setResetError(false); setResetConfirm(true); }} className="btn-secondary">{t("reset_progress_btn")}</button>
         ) : (
           <div className="lugani-reset-confirm">
-            <p>{t("reset_confirm_msg").replace("{lang}", t("lang_" + targetLanguage.toLowerCase()))}</p>
+            <p>{t("reset_confirm_msg")}</p>
             {resetError && <p role="alert">{t("profile_save_failed")}</p>}
             <div className="flex flex-wrap gap-2 mt-3">
               <button type="button" onClick={() => setResetConfirm(false)} className="btn-secondary">{t("cancel")}</button>
-              <button type="button" onClick={async () => {
+              <button type="button" disabled={resetSaving} onClick={async () => {
                 const isCurrent = captureSession();
                 if (!isCurrent()) return;
+                setResetSaving(true);
+                setResetError(false);
                 try {
-                  await resetProgress();
-                  if (isCurrent()) setResetConfirm(previous => isCurrent() ? false : previous);
+                  const status = await resetProgress();
+                  if (isCurrent() && status !== 'cancelled') {
+                    setResetConfirm(previous => isCurrent() ? false : previous);
+                    setPendingResetEpoch(previous => isCurrent()
+                      ? status === 'pending' ? (progress.progressEpoch ?? 0) : null
+                      : previous);
+                  }
                 } catch {
-                  if (isCurrent()) setResetError(true);
+                  if (isCurrent()) setResetError(previous => isCurrent() ? true : previous);
+                } finally {
+                  if (isCurrent()) setResetSaving(previous => isCurrent() ? false : previous);
                 }
               }} className="btn-danger">{t("yes_reset_all")}</button>
             </div>

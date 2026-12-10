@@ -1,3 +1,19 @@
+bool isLessonLocked(Lesson lesson, List<Lesson> catalog, Set<String> completed) {
+  if (completed.contains(lesson.id)) return false;
+  const levels = [
+    'Beginner', 'Elementary', 'Pre-Intermediate',
+    'Intermediate', 'Upper-Intermediate', 'Advanced',
+  ];
+  final index = levels.indexOf(lesson.curriculumLevel);
+  if (index <= 0) return false;
+  return levels.take(index).any((level) {
+    final required = catalog.where((item) =>
+        item.targetLanguage == lesson.targetLanguage &&
+        item.curriculumLevel == level);
+    return required.isEmpty || required.any((item) => !completed.contains(item.id));
+  });
+}
+
 class Question {
   final String id;
   final String question;

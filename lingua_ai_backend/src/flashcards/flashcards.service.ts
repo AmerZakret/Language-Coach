@@ -1,6 +1,17 @@
 import { MutationTimeline } from '../operations/mutation-timeline';
-import { targetLanguageCode, targetLanguageQuery, tryTargetLanguage, languageResponse } from '../common/target-language';
-import { Injectable, NotFoundException, ForbiddenException, OnModuleInit } from '@nestjs/common';
+import {
+  targetLanguageCode,
+  targetLanguageQuery,
+  tryTargetLanguage,
+  languageResponse,
+} from '../common/target-language';
+import {
+  ConflictException,
+  Injectable,
+  NotFoundException,
+  ForbiddenException,
+  OnModuleInit,
+} from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import type { ClientSession } from 'mongoose';
@@ -110,6 +121,7 @@ export class FlashcardsService implements OnModuleInit {
         existing.exampleSentence = exampleSentence;
       if (note !== undefined) existing.note = note;
       existing.nextReviewDate = new Date();
+      existing.reviewRevision = (existing.reviewRevision ?? 0) + 1;
       existing.aiContext = await this.aiContext.generateContext(targetWord, finalTurkishTranslation, mappedTargetLanguage);
       return existing.save({ session });
     }
@@ -198,6 +210,7 @@ export class FlashcardsService implements OnModuleInit {
 
     const language = card.targetLanguage ?? (await this.findUser(card.userId.toString(), session)).targetLanguage ?? 'en';
     card.aiContext = await this.aiContext.generateContext(card.targetWord, card.turkishTranslation, targetLanguageCode(language));
+    card.reviewRevision = (card.reviewRevision ?? 0) + 1;
 
     return card.save({ session });
   }
@@ -265,10 +278,20 @@ export class FlashcardsService implements OnModuleInit {
     score: number,
     authenticatedUserId: string,
     session?: ClientSession,
+    expectedRevision?: number,
   ): Promise<Flashcard> {
+    if (!Types.ObjectId.isValid(cardId)) {
+      throw new NotFoundException('Flashcard not found');
+    }
     if (!session)
       return this.timeline.transaction('flashcard-review', (current) =>
-        this.review(cardId, score, authenticatedUserId, current),
+        this.review(
+          cardId,
+          score,
+          authenticatedUserId,
+          current,
+          expectedRevision,
+        ),
       );
     this.timeline.assertTransaction(session);
     const query = this.flashcardModel.findById(cardId);
@@ -280,6 +303,17 @@ export class FlashcardsService implements OnModuleInit {
       throw new ForbiddenException(
         "Access denied: Cannot review another user's flashcards",
       );
+    }
+    const revision = card.reviewRevision ?? 0;
+    if (
+      expectedRevision !== undefined &&
+      (expectedRevision !== revision ||
+        card.nextReviewDate.getTime() > Date.now())
+    ) {
+      throw new ConflictException({
+        code: 'FLASHCARD_REVIEW_STALE',
+        message: 'This card changed or is no longer due. Refresh your cards.',
+      });
     }
 
     // Call local SM-2 calculation algorithm
@@ -293,6 +327,7 @@ export class FlashcardsService implements OnModuleInit {
     card.interval = newInterval;
     card.nextReviewDate = nextReviewDate;
     card.reviewCount = (card.reviewCount || 0) + 1;
+    card.reviewRevision = revision + 1;
     card.history.push({ date: new Date(), score });
 
     return card.save({ session });

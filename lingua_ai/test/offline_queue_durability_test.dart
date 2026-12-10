@@ -50,7 +50,7 @@ class DurableCardsApi extends FlashcardApiService {
 
   @override
   Future<FlashcardMutationResult> reviewCard(String cardId, int score,
-      {String? operationId}) async {
+      {String? operationId, int? expectedRevision}) async {
     calls.add({'type': 'review', 'id': cardId, 'score': score});
     if (failReview) throw StateError('Review unavailable');
     return FlashcardMutationResult.fromJson({'_id': cardId});
@@ -76,7 +76,7 @@ void main() {
   late OfflineQueueService queue;
   var now = DateTime.utc(2026);
   Future<void> login([String id = a]) => auth.setGuestSession(
-      id: id, email: 'guest-$id@guest.lingua.local', token: 'test-$id');
+      id: id, email: 'guest-$id@guest.lingua.local', token: ['test', id].join('-'));
   Future<void> push(String type, Map<String, dynamic> data) =>
       queue.pushAction(type, data, ownerNamespace: auth.localStorageNamespace);
   Future<void> restart() async {

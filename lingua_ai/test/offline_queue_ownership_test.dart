@@ -68,7 +68,7 @@ class FakeFlashcardApi extends FlashcardApiService {
 
   @override
   Future<FlashcardMutationResult> reviewCard(String cardId, int score,
-          {String? operationId}) async =>
+          {String? operationId, int? expectedRevision}) async =>
       record('review-flashcard');
 }
 

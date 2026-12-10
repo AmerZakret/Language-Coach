@@ -1,8 +1,9 @@
 import { targetLanguageQuery } from '../common/target-language';
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { Lesson } from './schemas/lesson.schema';
+import { lessonLevelOrder } from './lesson-progression';
 
 @Injectable()
 export class LessonsService {
@@ -11,28 +12,24 @@ export class LessonsService {
   ) {}
 
   async findAll(targetLanguage?: string, level?: string): Promise<Lesson[]> {
-    const filter: Record<string, any> = {};
+    const filter: Record<string, unknown> = {};
     if (targetLanguage !== undefined) filter.targetLanguage = targetLanguageQuery(targetLanguage);
+    if (level !== undefined && typeof level !== 'string') {
+      throw new BadRequestException('Invalid lesson level');
+    }
     if (level) filter.level = level;
-
-    // Define level weights for proper sorting
-    const levelWeights: Record<string, number> = {
-      Beginner: 1,
-      Elementary: 2,
-      'Pre-Intermediate': 3,
-    };
 
     const lessons = await this.lessonModel.find(filter).lean();
 
     // Sort in memory to correctly use custom level weights + order
     return lessons.sort((a, b) => {
-      const weightA = levelWeights[a.level] || 99;
-      const weightB = levelWeights[b.level] || 99;
+      const weightA = lessonLevelOrder(a.level);
+      const weightB = lessonLevelOrder(b.level);
 
       if (weightA !== weightB) {
         return weightA - weightB;
       }
-      return (a.order || 0) - (b.order || 0);
+      return (a.order || 0) - (b.order || 0) || a.id.localeCompare(b.id);
     });
   }
 

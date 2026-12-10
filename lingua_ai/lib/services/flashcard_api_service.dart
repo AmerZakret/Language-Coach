@@ -239,7 +239,7 @@ class FlashcardApiService {
   }
 
   Future<FlashcardMutationResult> reviewCard(String cardId, int score,
-      {required String operationId}) async {
+      {required String operationId, int? expectedRevision}) async {
     try {
       final session = AuthService().captureSession();
       final headers = <String, String>{
@@ -259,6 +259,7 @@ class FlashcardApiService {
                 headers: headers,
                 body: json.encode({
                   'score': score,
+                  if (expectedRevision != null) 'expectedRevision': expectedRevision,
                 }),
               )
               .timeout(replayTimeout),

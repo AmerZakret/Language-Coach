@@ -1243,6 +1243,7 @@ class OfflineQueueService {
                         cardId!,
                         payload['score'] as int? ?? 4,
                         operationId: action.id,
+                        expectedRevision: payload['expectedRevision'] as int?,
                       );
                       break;
                     default:

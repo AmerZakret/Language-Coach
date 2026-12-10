@@ -15,9 +15,13 @@ import { lessonLanguageCode } from "../utils/lessonLanguage";
 import { restoreCheckpoint, saveCheckpoint } from "../utils/lessonCheckpoint";
 import type { LessonCheckpoint } from "../utils/lessonCheckpoint";
 import { getUserProgressKey } from "../utils/userKey";
+import { getOwnerProgressEpoch } from "../utils/progressStorage";
+import { dataTimeline } from "../utils/dataTimeline";
 
 export function LessonQuizPage() {
   const { id } = useParams();
+  const { user, isGuest, token } = useAuth();
+  const owner = getUserProgressKey(user, isGuest, token);
   const { targetLanguage } = useTargetLanguage();
   const { progress } = useProgress();
   const { t } = useLanguage();
@@ -54,7 +58,8 @@ export function LessonQuizPage() {
   const { lesson, all, wrongLanguage } = catalog;
   const locked = lesson && isLessonLocked(lesson, all, progress.completedLessonIds);
   if (lesson?.questions?.length && !locked) {
-    return <Exercise key={key} lesson={lesson} questions={lesson.questions} />;
+    return <Exercise key={JSON.stringify([key, owner, dataTimeline.context(), getOwnerProgressEpoch(owner)])}
+      lesson={lesson} questions={lesson.questions} />;
   }
   return (
     <section className="lugani-reading">
@@ -72,7 +77,8 @@ function Exercise({ lesson, questions }: { lesson: Lesson; questions: Question[]
   const owner = getUserProgressKey(user, isGuest, token);
   const [checkpoint, setCheckpoint] = useState<LessonCheckpoint>(() =>
     restoreCheckpoint(owner, lesson) ?? { index: 0, selected: null, submitted: false, score: 0 });
-  const [done, setDone] = useState(false);
+  const [done, setDone] = useState<"saved" | "pending">();
+  const epoch = useRef(getOwnerProgressEpoch(owner));
   const [saving, setSaving] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
   const submittingCompletion = useRef(false);
@@ -96,12 +102,17 @@ function Exercise({ lesson, questions }: { lesson: Lesson; questions: Question[]
   }, [done, index, submitted]);
 
   function update(next: LessonCheckpoint) {
+    if (epoch.current !== getOwnerProgressEpoch(owner)) return;
     setCheckpoint(next);
     saveCheckpoint(owner, lesson, next);
   }
 
   async function advance() {
     if (!submitted || submittingCompletion.current) return;
+    if (epoch.current !== getOwnerProgressEpoch(owner)) {
+      setSaveFailed(true);
+      return;
+    }
     if (!last) {
       moveFocus.current = true;
       update({ index: index + 1, score, selected: null, submitted: false });
@@ -111,10 +122,14 @@ function Exercise({ lesson, questions }: { lesson: Lesson; questions: Question[]
     setSaving(true);
     setSaveFailed(false);
     try {
-      await completeLesson(lesson.id, lesson.xpReward, Math.round(score / questions.length * 100), lesson.targetLanguage);
-      saveCheckpoint(owner, lesson, null);
+      const status = await completeLesson(lesson.id, lesson.xpReward, Math.round(score / questions.length * 100), lesson.targetLanguage);
+      if (status === "cancelled") {
+        setSaveFailed(true);
+        return;
+      }
+      if (epoch.current === getOwnerProgressEpoch(owner)) saveCheckpoint(owner, lesson, null);
       moveFocus.current = true;
-      setDone(true);
+      setDone(status);
     } catch {
       setSaveFailed(true);
     } finally {
@@ -129,7 +144,8 @@ function Exercise({ lesson, questions }: { lesson: Lesson; questions: Question[]
         <CheckCircle2 size={32} aria-hidden="true" />
         <h1 ref={result} tabIndex={-1}>{t("lesson_complete")}</h1>
         <p dir="auto">{lesson.title}</p>
-        <p>{t("score")} {score}/{questions.length}</p>
+        <p>{t("practice_score")} {score}/{questions.length}</p>
+        {done === "pending" && <p role="status">{t("completion_pending")}</p>}
         <Link className="btn-primary" to="/">{t("continue")}</Link>
       </section>
     );

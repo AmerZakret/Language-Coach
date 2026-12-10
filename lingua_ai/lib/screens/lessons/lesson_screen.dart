@@ -10,6 +10,7 @@ import '../../services/auth_service.dart';
 import '../../services/data_timeline.dart';
 import '../../services/lesson_api_service.dart';
 import '../../services/lesson_checkpoint.dart';
+import '../../services/progress_epoch.dart';
 import '../../services/progress_service.dart';
 import '../../services/sound_service.dart';
 import '../../widgets/lesson_text.dart';
@@ -30,16 +31,20 @@ class _LessonScreenState extends State<LessonScreen> {
   Lesson? _summary;
   Lesson? _lesson;
   LessonCheckpointStore? _store;
+  SharedPreferences? _prefs;
+  int? _epoch;
   LessonCheckpoint _checkpoint = const LessonCheckpoint();
   bool _loading = true;
   bool _loadFailed = false;
   bool _wrongLanguage = false;
+  bool _locked = false;
   bool _saving = false;
   bool _saveFailed = false;
 
   bool get _current =>
       _session.isDataCurrent &&
-      _languageVersion == TargetLanguageService().languageVersion;
+      _languageVersion == TargetLanguageService().languageVersion &&
+      (_prefs == null || _epoch == ProgressEpoch.read(_prefs!, _session.ownerNamespace));
 
   @override
   void initState() {
@@ -100,8 +105,22 @@ class _LessonScreenState extends State<LessonScreen> {
           ? summary
           : await LessonApiService().fetchLessonById(
               summary.id, targetLanguage: _language);
+      final completed = ProgressService().completedLessonIds;
+      if (isLessonLocked(full, const [], completed)) {
+        final catalog = await LessonApiService().fetchLessons(_language);
+        if (!mounted || !_current) return;
+        if (isLessonLocked(full, catalog, completed)) {
+          setState(() {
+            _locked = true;
+            _loading = false;
+          });
+          return;
+        }
+      }
       try {
         final prefs = await SharedPreferences.getInstance();
+        _epoch = ProgressEpoch.read(prefs, _session.ownerNamespace);
+        _prefs = prefs;
         _store = LessonCheckpointStore(prefs, _session.ownerNamespace);
       } catch (_) {
         // Local storage may be unavailable on this device.
@@ -165,7 +184,7 @@ class _LessonScreenState extends State<LessonScreen> {
       _saveFailed = false;
     });
     try {
-      await ProgressService().completeLesson(
+      final saved = await ProgressService().completeLesson(
         lesson.id,
         lesson.xpReward,
         lessonLanguage: lesson.targetLanguage,
@@ -182,6 +201,7 @@ class _LessonScreenState extends State<LessonScreen> {
             'score': state.score,
             'total': lesson.questions.length,
             'lesson': lesson,
+            'pending': !saved,
           },
         ),
       );
@@ -199,7 +219,7 @@ class _LessonScreenState extends State<LessonScreen> {
   Widget build(BuildContext context) {
     final lang = LanguageService();
     final lesson = _lesson;
-    if (!_current || _wrongLanguage) {
+    if (!_current || _wrongLanguage || _locked) {
       return Scaffold(
         appBar: AppBar(title: Text(lang.getString('refresh_required'))),
         body: SafeArea(
@@ -210,7 +230,8 @@ class _LessonScreenState extends State<LessonScreen> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(lang.getString(_wrongLanguage
-                      ? 'lesson_wrong_language' : 'lesson_context_changed')),
+                      ? 'lesson_wrong_language'
+                      : _locked ? 'lesson_prerequisites_required' : 'lesson_context_changed')),
                   TextButton(
                     onPressed: () => Navigator.pushNamedAndRemoveUntil(
                       context, AppRoutes.lessons, (_) => false),
