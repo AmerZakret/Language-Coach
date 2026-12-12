@@ -1,5 +1,10 @@
 import { serializeUser } from '../users/user-response';
-import { Injectable, UnauthorizedException, ConflictException, BadRequestException } from '@nestjs/common';
+import {
+  Injectable,
+  UnauthorizedException,
+  ConflictException,
+  BadRequestException,
+} from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { randomUUID } from 'node:crypto';
 import { UsersService } from '../users/users.service';
@@ -10,8 +15,8 @@ const GUEST_EMAIL_SUFFIX = '@guest.lingua.local';
 @Injectable()
 export class AuthService {
   constructor(
-    private readonly usersService: UsersService,  // User service for DB operations
-    private readonly jwtService: JwtService,      // JWT service for token generation
+    private readonly usersService: UsersService, // User service for DB operations
+    private readonly jwtService: JwtService, // JWT service for token generation
   ) {}
 
   private isGuestEmail(email: string): boolean {
@@ -26,8 +31,13 @@ export class AuthService {
    * 4. Signs a JWT token containing email and userId (sub) and returns access token + profile.
    */
   async register(name: string, email: string, password: string) {
-    if (this.isGuestEmail(email)) {
-      throw new BadRequestException('This email domain is reserved for guest sessions');
+    if (
+      this.isGuestEmail(email) ||
+      email.trim().toLowerCase().endsWith('@deleted.invalid')
+    ) {
+      throw new BadRequestException(
+        'This email domain is reserved for guest sessions',
+      );
     }
     const existingUser = await this.usersService.findByEmail(email);
     if (existingUser) {
@@ -41,7 +51,7 @@ export class AuthService {
     // Create a payload for the JWT signing
     const payload = { email: user.email, sub: user._id.toString() };
     return {
-      access_token: this.jwtService.sign(payload),
+      access_token: this.jwtService.sign(payload, { jwtid: randomUUID() }),
       user: serializeUser(user),
     };
   }
@@ -58,7 +68,7 @@ export class AuthService {
       throw new UnauthorizedException('Invalid credentials');
     }
     const user = await this.usersService.findByEmail(email);
-    if (!user || user.isGuest) {
+    if (!user || user.isGuest || user.restrictedAt || user.deletedAt) {
       throw new UnauthorizedException('Invalid credentials');
     }
 
@@ -70,7 +80,7 @@ export class AuthService {
 
     const payload = { email: user.email, sub: user._id.toString() };
     return {
-      access_token: this.jwtService.sign(payload),
+      access_token: this.jwtService.sign(payload, { jwtid: randomUUID() }),
       user: serializeUser(user),
     };
   }
@@ -85,14 +95,16 @@ export class AuthService {
     const email = `guest-${randomUUID()}${GUEST_EMAIL_SUFFIX}`;
     // Deliberately not a bcrypt hash: guest accounts cannot use password login.
     const user = await this.usersService.create(
-      'Guest User', email, '!guest-no-password!', true,
+      'Guest User',
+      email,
+      '!guest-no-password!',
+      true,
     );
 
     const payload = { email: user.email, sub: user._id.toString() };
     return {
-      access_token: this.jwtService.sign(payload),
+      access_token: this.jwtService.sign(payload, { jwtid: randomUUID() }),
       user: serializeUser(user),
     };
   }
 }
-

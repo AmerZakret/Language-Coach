@@ -16,12 +16,14 @@ import {
   mutationProtocol,
   validateDeclaredTimeline,
 } from './protocol-validation';
+import { sessionRecordId } from '../beta/beta-records';
 import { MutationTimeline } from '../operations/mutation-timeline';
 
 interface ProtocolRequest {
   method: string;
   path: string;
   route?: { path?: unknown };
+  user?: { id?: string };
   headers: Record<string, string | string[] | undefined>;
 }
 // Interceptors run after route authentication guards and before DTO/file pipes.
@@ -60,26 +62,44 @@ export class ClientProtocolGuard implements NestInterceptor {
       mergeMap(
         (admission) =>
           new Observable((subscriber) =>
-            this.timeline!.run(admission, () => {
-              if (
-                path.startsWith('/flashcards') &&
-                protocol >= 1 &&
-                request.headers['x-client-protocol'] !== undefined &&
-                (typeof request.headers['x-idempotency-key'] !== 'string' ||
-                  !/^[A-Za-z0-9._:-]{1,128}$/.test(
-                    request.headers['x-idempotency-key'],
-                  ))
-              ) {
-                subscriber.error(
-                  new BadRequestException({
-                    code: 'INVALID_OPERATION_ID',
-                    message: 'A valid operation key is required.',
-                  }),
-                );
-                return;
-              }
-              return next.handle().subscribe(subscriber);
-            }),
+            this.timeline!.run(
+              {
+                ...admission,
+                principal: request.user?.id
+                  ? {
+                      id: request.user.id,
+                      session:
+                        typeof request.headers.authorization === 'string'
+                          ? sessionRecordId(
+                              request.headers.authorization
+                                .trim()
+                                .split(/\s+/)[1] ?? '',
+                            )
+                          : undefined,
+                    }
+                  : undefined,
+              },
+              () => {
+                if (
+                  path.startsWith('/flashcards') &&
+                  protocol >= 1 &&
+                  request.headers['x-client-protocol'] !== undefined &&
+                  (typeof request.headers['x-idempotency-key'] !== 'string' ||
+                    !/^[A-Za-z0-9._:-]{1,128}$/.test(
+                      request.headers['x-idempotency-key'],
+                    ))
+                ) {
+                  subscriber.error(
+                    new BadRequestException({
+                      code: 'INVALID_OPERATION_ID',
+                      message: 'A valid operation key is required.',
+                    }),
+                  );
+                  return;
+                }
+                return next.handle().subscribe(subscriber);
+              },
+            ),
           ),
       ),
     );

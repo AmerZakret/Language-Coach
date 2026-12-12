@@ -1,3 +1,4 @@
+import { AccountDeletion } from '../components/AccountSafety';
 import { useState, useEffect } from "react";
 import { LogOut, Check } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
@@ -21,6 +22,8 @@ const TARGET_LANGS = ["English", "German", "Spanish", "French", "Arabic"];
 
 export function ProfilePage() {
   const { user, isGuest, logout, updateUser, token } = useAuth();
+  const [logoutError, setLogoutError] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
   const captureSession = useSessionGuard(getUserProgressKey(user, isGuest, token));
   const { language, setLanguage, t } = useLanguage();
   const { targetLanguage, setTargetLanguage } = useTargetLanguage();
@@ -149,7 +152,16 @@ export function ProfilePage() {
           </div>
         )}
       </section>
-      <button type="button" onClick={logout} className="btn-secondary lugani-logout mt-5"><LogOut size={17} aria-hidden="true" />{t("logout")}</button>
+      {token && !isGuest && <AccountDeletion />}
+      {logoutError && <p role="alert">{t('logout_unconfirmed')}</p>}
+      <button type="button" disabled={loggingOut} onClick={async () => {
+        if (!window.confirm(t('logout_confirm'))) return;
+        setLogoutError(false);
+        setLoggingOut(true);
+        try { await logout(); }
+        catch { setLogoutError(true); }
+        finally { setLoggingOut(false); }
+      }} className="btn-secondary lugani-logout mt-5"><LogOut size={17} aria-hidden="true" />{t("logout")}</button>
     </section>
   );
 }

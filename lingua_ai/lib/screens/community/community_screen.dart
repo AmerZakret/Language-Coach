@@ -1,3 +1,5 @@
+import '../../services/beta_api.dart';
+import '../../widgets/safety_actions.dart';
 import '../../services/data_timeline.dart';
 import 'dart:io';
 import 'dart:typed_data';
@@ -79,6 +81,9 @@ class _CommunityScreenState extends State<CommunityScreen> {
   final ImagePicker _picker = ImagePicker();
 
   List<CommunityPost> _posts = [];
+  String? _nextCursor;
+  bool _loadingMore = false;
+  bool _blocking = false;
   bool _isLoading = true;
   String? _errorMessage;
 
@@ -142,7 +147,12 @@ class _CommunityScreenState extends State<CommunityScreen> {
   }
 
   void _onConnectivityChanged() {
-    if (!ConnectivityService().isOffline) _loadFeed();
+    if (ConnectivityService().isOffline) {
+      _feedRevision++;
+      setState(() { _posts = []; _nextCursor = null; _loadingMore = false; _isLoading = false; });
+    } else {
+      _loadFeed();
+    }
   }
 
   @override
@@ -160,13 +170,13 @@ class _CommunityScreenState extends State<CommunityScreen> {
     final viewCurrent = _captureView();
     final revision = ++_feedRevision;
     bool isCurrent() => viewCurrent() && revision == _feedRevision;
-    setState(() { _isLoading = true; _errorMessage = null; _posts = []; });
+    setState(() { _isLoading = true; _errorMessage = null; _posts = []; _nextCursor = null; _loadingMore = false; });
     if (session.ownerNamespace == 'local_guest' || AuthService().token.isEmpty) {
       setState(() { _isLoading = false; _errorMessage = 'Sign in to use Community.'; });
       return;
     }
     try {
-      final posts = await _communityService.fetchPosts(
+      final page = await _communityService.fetchPage(
         language: _selectedLanguage, isCurrent: isCurrent,
         onRecoveryIssue: () {
           if (isCurrent()) {
@@ -176,13 +186,83 @@ class _CommunityScreenState extends State<CommunityScreen> {
         },
       );
       if (!isCurrent()) return;
-      setState(() { _posts = posts; _isLoading = false; });
+      setState(() { _posts = page.items; _nextCursor = page.nextCursor; _isLoading = false; });
     } catch (e) {
       if (!isCurrent()) return;
       setState(() {
         _errorMessage = e.toString().replaceAll('Exception: ', '');
         _isLoading = false;
       });
+    }
+  }
+
+  Future<void> _loadMore() async {
+    final cursor = _nextCursor;
+    if (cursor == null || _isLoading || _loadingMore || ConnectivityService().isOffline) return;
+    final view = _captureView();
+    final revision = _feedRevision;
+    bool current() => view() && _feedRevision == revision;
+    setState(() => _loadingMore = true);
+    try {
+      final page = await _communityService.fetchPage(language: _selectedLanguage, cursor: cursor, isCurrent: current);
+      if (current()) { setState(() {
+        _posts = {for (final post in [..._posts, ...page.items]) post.id: post}.values.toList();
+        _nextCursor = page.nextCursor;
+      }); }
+    } catch (_) {
+      if (current()) _safetyMessage('could_not_load_posts');
+    } finally {
+      if (current()) setState(() => _loadingMore = false);
+    }
+  }
+
+  void _safetyMessage(String key) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(LanguageService().getString(key))));
+  }
+
+  Future<void> _changeBlock(String id, bool blocked) async {
+    if (_blocking) return;
+    final view = _captureView();
+    if (!await confirmSafetyAction(context, blocked ? 'block_user' : 'unblock_user',
+        blocked ? 'block_confirm' : 'unblock_confirm') || !view()) { return; }
+    setState(() => _blocking = true);
+    try {
+      await BetaApi.block(id, blocked);
+      if (view()) {
+        if (blocked) setState(() => _posts.removeWhere((post) => post.userId == id));
+        _safetyMessage(blocked ? 'block_saved' : 'unblock_saved');
+        await _loadFeed();
+      }
+    } catch (_) {
+      if (view()) _safetyMessage('safety_request_failed');
+    } finally {
+      if (mounted) setState(() => _blocking = false);
+    }
+  }
+
+  Future<void> _showBlocks() async {
+    final view = _captureView();
+    final lang = LanguageService();
+    try {
+      final blocks = await BetaApi.blocks();
+      if (!mounted || !view()) return;
+      await showDialog<void>(context: context, builder: (dialog) => ListenableBuilder(
+        listenable: AuthService(), builder: (_, child) => view() ? child! : const SizedBox.shrink(),
+        child: AlertDialog(
+        title: Text(lang.getString('blocked_users')),
+        content: SizedBox(width: 320, child: ListView(shrinkWrap: true, children: [
+          if (blocks.isEmpty) Text(lang.getString('no_blocked_users')),
+          for (final block in blocks)
+            ListTile(title: Text(block['name'] as String), trailing: TextButton(
+              onPressed: () {
+                Navigator.pop(dialog);
+                if (view()) _changeBlock(block['id'] as String, false);
+              }, child: Text(lang.getString('unblock_user')))),
+        ])),
+        actions: [TextButton(onPressed: () => Navigator.pop(dialog), child: Text(lang.getString('done')))],
+      )));
+    } catch (_) {
+      if (view()) _safetyMessage('safety_request_failed');
     }
   }
 
@@ -619,6 +699,10 @@ class _CommunityScreenState extends State<CommunityScreen> {
                           child: _buildCreatePostCard(lang),
                         ),
 
+                        if (auth.token.isNotEmpty && !ConnectivityService().isOffline)
+                          SliverToBoxAdapter(child: TextButton(onPressed: _showBlocks,
+                            child: Text(lang.getString('blocked_users')))),
+
                         // Feed Items
                         if (_isLoading && _posts.isEmpty)
                           const SliverFillRemaining(
@@ -672,7 +756,11 @@ class _CommunityScreenState extends State<CommunityScreen> {
                         else
                           SliverList(
                             delegate: SliverChildListDelegate(
-                              _posts.map((post) => _buildPostCard(post, auth, lang)).toList(),
+                              [
+                                ..._posts.map((post) => _buildPostCard(post, auth, lang)),
+                                if (_nextCursor != null) TextButton(onPressed: _loadingMore ? null : _loadMore,
+                                  child: Text(lang.getString(_loadingMore ? 'loading' : 'community_load_more'))),
+                              ],
                             ),
                           ),
                       ],
@@ -863,6 +951,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
         : null;
 
     return Container(
+      key: ValueKey(post.id),
       margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
@@ -937,6 +1026,21 @@ class _CommunityScreenState extends State<CommunityScreen> {
                   ],
                 ),
               ),
+
+              if (!isOwner && !ConnectivityService().isOffline)
+                PopupMenuButton<String>(tooltip: lang.getString('community_actions'),
+                  onSelected: (value) {
+                    if (value == 'report') {
+                      openContentReport(context, 'post', post.id);
+                    } else {
+                      _changeBlock(post.userId, true);
+                    }
+                  },
+                  itemBuilder: (_) => [
+                    PopupMenuItem(value: 'report', child: Text(lang.getString('report_content'))),
+                    PopupMenuItem(value: 'block', child: Text(lang.getString('block_user'))),
+                  ],
+                ),
 
               // Owner controls
               if (isOwner)

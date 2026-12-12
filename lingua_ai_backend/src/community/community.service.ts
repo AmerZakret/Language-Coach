@@ -22,6 +22,7 @@ import { CommunityImageStorage } from './community-image.storage';
 
 import { createHash } from 'node:crypto';
 import { MutationReceipts } from '../common/mutation-receipt';
+import { activePost } from '../beta/beta-records';
 import { telemetry } from '../operations/telemetry';
 
 @Injectable()
@@ -124,14 +125,18 @@ export class CommunityService {
     page = 1,
     limit = 10,
     language?: string,
+    cursor?: string,
+    blocked: string[] = [],
   ): Promise<{
     items: any[];
     page: number;
     limit: number;
     total: number;
     hasMore: boolean;
+    nextCursor?: string | null;
   }> {
-    const query: Record<string, unknown> = {};
+    const query: Record<string, unknown> = { ...activePost };
+    if (blocked.length) query.userId = { $nin: blocked };
     if (
       language &&
       language.trim() !== '' &&
@@ -141,13 +146,25 @@ export class CommunityService {
       query.learningLanguage = targetLanguageQuery(language);
     }
 
-    const total = await this.communityPostModel.countDocuments(query);
-    const rawItems = await this.communityPostModel
+    if (cursor && cursor !== 'start') {
+      const parsed = /^(\d{13}):([a-f0-9]{24})$/.exec(cursor);
+      if (!parsed) throw new BadRequestException('Invalid cursor.');
+      const date = new Date(Number(parsed[1]));
+      query.$or = [
+        { createdAt: { $lt: date } },
+        { createdAt: date, _id: { $lt: new Types.ObjectId(parsed[2]) } },
+      ];
+    }
+    const total = cursor
+      ? 0
+      : await this.communityPostModel.countDocuments(query);
+    const fetched = await this.communityPostModel
       .find(query)
-      .sort({ createdAt: -1 })
-      .skip((page - 1) * limit)
-      .limit(limit)
+      .sort({ createdAt: -1, _id: -1 })
+      .skip(cursor ? 0 : (page - 1) * limit)
+      .limit(cursor ? limit + 1 : limit)
       .exec();
+    const rawItems = fetched.slice(0, limit);
 
     // Fetch users in batch to get latest names (only query valid ObjectIds)
     const userIds = [
@@ -175,7 +192,23 @@ export class CommunityService {
       };
     });
 
-    const hasMore = page * limit < total;
+    const hasMore = cursor ? fetched.length > limit : page * limit < total;
+    if (cursor) {
+      const last = rawItems.at(-1) as
+        | (CommunityPostDocument & { createdAt: Date })
+        | undefined;
+      return {
+        items,
+        page,
+        limit,
+        total,
+        hasMore,
+        nextCursor:
+          hasMore && last
+            ? last.createdAt.getTime() + ':' + last._id.toString()
+            : null,
+      };
+    }
 
     return {
       items,
@@ -187,7 +220,9 @@ export class CommunityService {
   }
 
   async findOne(id: string): Promise<CommunityPost> {
-    const post = await this.communityPostModel.findById(id).exec();
+    const post = await this.communityPostModel
+      .findOne({ _id: id, ...activePost })
+      .exec();
     if (!post) {
       throw new NotFoundException('Community post not found');
     }
@@ -198,7 +233,7 @@ export class CommunityService {
     if (!Types.ObjectId.isValid(id))
       throw new BadRequestException('Invalid post ID');
     const post = await this.communityPostModel
-      .findById(id)
+      .findOne({ _id: id, ...activePost })
       .session(session ?? null)
       .exec();
     if (!post) throw new NotFoundException('Community post not found');
@@ -251,7 +286,7 @@ export class CommunityService {
               throw new BadRequestException('Post cannot be empty');
             if (text !== undefined) post.text = text;
             if (newImageUrl || removeImage) post.imageUrl = newImageUrl;
-            post.revision = expectedRevision! + 1;
+            post.revision = expectedRevision + 1;
             return post.save({ session });
           },
           image
@@ -330,9 +365,28 @@ export class CommunityService {
       async (session) => {
         if (!Types.ObjectId.isValid(id))
           throw new BadRequestException('Invalid post ID');
+        const current = await this.communityPostModel
+          .findOne({ _id: id, ...activePost })
+          .select('userId')
+          .session(session)
+          .exec();
+        if (!current) throw new NotFoundException('Community post not found');
+        if (
+          current.userId !== userId &&
+          (await this.userModel
+            .exists({
+              $or: [
+                { _id: userId, blockedUserIds: current.userId },
+                { _id: current.userId, blockedUserIds: userId },
+              ],
+            })
+            .session(session)
+            .exec())
+        )
+          throw new NotFoundException('Community post not found');
         const post = await this.communityPostModel
-          .findByIdAndUpdate(
-            id,
+          .findOneAndUpdate(
+            { _id: id, ...activePost },
             [
               {
                 $set: {

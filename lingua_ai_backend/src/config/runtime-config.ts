@@ -114,7 +114,7 @@ export function corsOptions(
       'X-Data-Timeline',
       ...(allocationRecovery ? ['X-Allocation-Token'] : []),
     ],
-    exposedHeaders: ['Retry-After', 'X-Request-ID'],
+    exposedHeaders: ['Retry-After', 'X-Request-ID', 'X-Lugani-Report-Proof'],
     origin: (origin, done) => done(null, originAllowed(config, origin)),
   };
 }

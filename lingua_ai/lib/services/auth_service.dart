@@ -1,5 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show Platform;
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'beta_api.dart';
+import 'mobile_credential_store.dart';
 import 'package:crypto/crypto.dart';
 import 'data_timeline.dart';
 import 'package:flutter/material.dart';
@@ -43,6 +47,15 @@ class AuthService extends ChangeNotifier {
   bool _timelineListening = false;
   int _sessionVersion = 0;
   static Future<void>? _profileWriteTail;
+  Future<void> _credentialTail = Future.value();
+  final _credentialStore = const MobileCredentialStore();
+  bool get _usesMobileCredentials => !kIsWeb && (Platform.isAndroid || Platform.isIOS);
+
+  Future<void> _queueCredential(Future<void> Function() action) {
+    final pending = _credentialTail.catchError((Object _) {}).then((_) => action());
+    _credentialTail = pending;
+    return pending;
+  }
   static String profileProjectionKey(String owner) => 'profile_projection_v1_${Uri.encodeComponent(owner)}';
   @visibleForTesting
   Future<void> Function(Map<String, dynamic>)? beforeProfileProjectionWrite;
@@ -92,7 +105,26 @@ class AuthService extends ChangeNotifier {
     _currentUserName = _prefs.getString('currentUserName') ?? '';
     _currentUserEmail = _prefs.getString('currentUserEmail') ?? '';
     _currentUserId = _prefs.getString('currentUserId') ?? '';
-    _token = _prefs.getString('token') ?? '';
+    if (_usesMobileCredentials) {
+      final credentialOwner = _currentUserId;
+      String stored = '';
+      try {
+        await _queueCredential(() async { stored = await _credentialStore.read(_prefs, credentialOwner); });
+      } catch (_) {
+        debugPrint('Secure credential store unavailable.');
+      }
+      if (_sessionVersion != revision) return;
+      _token = stored;
+      if (_token.isEmpty && _currentUserId.isNotEmpty) {
+        _isLoggedIn = false;
+        _isGuest = false;
+        _currentUserId = '';
+        _currentUserName = '';
+        _currentUserEmail = '';
+      }
+    } else {
+      _token = _prefs.getString('token') ?? '';
+    }
     // Legacy per-field profile/tag pairs are not coherent evidence. The single
     // profile projection below is the only authoritative persisted read state.
     _profileDataTimelineId = null;
@@ -265,6 +297,15 @@ class AuthService extends ChangeNotifier {
     return true;
   }
 
+  Future<bool> revokeAndLogout() async {
+    final session = captureSession();
+    if (_token.isNotEmpty) await BetaApi.logout();
+    if (!session.isCurrent) return false;
+    logout();
+    await _credentialTail;
+    return true;
+  }
+
   void logout() {
     _sessionVersion++;
     _isLoggedIn = false;
@@ -280,6 +321,11 @@ class AuthService extends ChangeNotifier {
     _prefs.remove('currentUserEmail');
     _prefs.remove('currentUserId');
     _prefs.remove('token');
+    if (_usesMobileCredentials) {
+      unawaited(_queueCredential(() => _credentialStore.write('', '')).catchError((Object _) {
+        debugPrint('Secure credential removal failed.');
+      }));
+    }
     
     notifyListeners();
   }
@@ -319,7 +365,16 @@ class AuthService extends ChangeNotifier {
     };
     // These legacy keys restore authentication identity only. They cannot
     // establish profile provenance; init reads it from the atomic JSON record.
+    if (_usesMobileCredentials) {
+      await _queueCredential(() async {
+        if (session.isDataCurrent) {
+          await _credentialStore.write(session.userId, values['token'] as String);
+          if (!await _prefs.remove('token')) throw StateError('Legacy credential removal failed');
+        }
+      });
+    }
     for (final entry in values.entries) {
+      if (_usesMobileCredentials && entry.key == 'token') continue;
       if (!session.isDataCurrent) return;
       if (entry.value is bool) {
         await _prefs.setBool(entry.key, entry.value as bool);

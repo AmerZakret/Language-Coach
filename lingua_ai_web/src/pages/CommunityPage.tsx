@@ -15,10 +15,12 @@ import {
 import { useSessionGuard } from '../utils/useSessionGuard';
 import { getOfflineQueueSession, isSessionCurrent } from '../utils/queueSession';
 import { getUserProgressKey } from '../utils/userKey';
-import { communityQuery, communityCacheKey, readCommunityFeed, writeCommunityFeed, validCommunityFeed,
-  invalidateCommunityFeed, communityNetworkFailure } from '../utils/communityFeedCache';
+import { communityQuery, communityCacheKey, validCommunityFeed, invalidateCommunityFeed } from '../utils/communityFeedCache';
 import type { CommunityPost } from "../api/communityApi";
 import { CommunityImage } from "../components/CommunityImage";
+
+import { listBlocks, setBlocked } from '../api/betaApi';
+import { ReportAction } from '../components/ReportAction';
 
 const LANGUAGES = ["All", "English", "German", "Spanish", "French", "Arabic"];
 
@@ -37,6 +39,12 @@ export function CommunityPage() {
   const { isOffline } = useNetwork();
 
   const [posts, setPosts] = useState<CommunityPost[]>([]);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const moreInProgress = useRef(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [safetyStatus, setSafetyStatus] = useState('');
+  const [blocks, setBlocks] = useState<{ id: string; name: string }[] | null>(null);
+  const [blocking, setBlocking] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -96,30 +104,29 @@ export function CommunityPage() {
     const revision = ++feedRevision.current;
     const isCurrent = () => currentSession() && revision === feedRevision.current;
     if (!isCurrent()) return;
+    moreInProgress.current = false;
+    setNextCursor(previous => isCurrent() ? null : previous);
+    setLoadingMore(false);
     setLoading(prev => isCurrent() ? true : prev);
     setError(prev => isCurrent() ? null : prev);
     try {
       if (!canUseBackend) throw new Error('Sign in to use Community.');
       if (isOffline) {
-        const cached = readCommunityFeed(query);
-        if (!cached) throw new Error('Community cache unavailable');
-        setPosts(prev => isCurrent() ? cached.items : prev);
+        setPosts(prev => isCurrent() ? [] : prev);
+        setNextCursor(null);
         return;
       }
-      const data = await getCommunityPosts({ page: query.page, limit: query.limit,
+      const data = await getCommunityPosts({ cursor: 'start', limit: query.limit,
         language: query.language === 'All' ? undefined : query.language });
       if (!isCurrent()) return;
       if (!validCommunityFeed(data, query)) throw new Error('Malformed Community feed');
-      writeCommunityFeed(query, data);
       setPosts(prev => isCurrent() ? data.items : prev);
-    } catch (e) {
+      setNextCursor(previous => isCurrent() ? data.nextCursor ?? null : previous);
+    } catch {
       if (!isCurrent()) return;
-      const cached = canUseBackend && communityNetworkFailure(e) ? readCommunityFeed(query) : undefined;
-      if (cached) setPosts(prev => isCurrent() ? cached.items : prev);
-      else {
-        setPosts(prev => isCurrent() ? [] : prev);
-        setError(prev => isCurrent() ? t('could_not_load_posts') : prev);
-      }
+      setPosts(prev => isCurrent() ? [] : prev);
+      setNextCursor(null);
+      setError(prev => isCurrent() ? t('could_not_load_posts') : prev);
     } finally {
       if (isCurrent()) setLoading(prev => isCurrent() ? false : prev);
     }
@@ -141,6 +148,51 @@ export function CommunityPage() {
     setIsPosting(prev => isCurrent() ? false : prev); setIsUpdating(prev => isCurrent() ? false : prev);
     setPostSuccess(prev => isCurrent() ? false : prev);
   }, [session.revision, query.ownerNamespace, token]);
+
+  const loadMore = async () => {
+    if (moreInProgress.current || isOffline || loading || !nextCursor) return;
+    const current = captureSession();
+    const revision = feedRevision.current;
+    const isCurrent = () => current() && revision === feedRevision.current;
+    moreInProgress.current = true;
+    setLoadingMore(true);
+    setSafetyStatus('');
+    try {
+      const data = await getCommunityPosts({ cursor: nextCursor, limit: 50,
+        language: selectedLanguage === 'All' ? undefined : selectedLanguage });
+      if (!isCurrent()) return;
+      if (!validCommunityFeed(data, query)) throw new Error('Malformed Community feed');
+      setPosts(previous => isCurrent() ? [...new Map([...previous, ...data.items].map(post => [post._id, post])).values()] : previous);
+      setNextCursor(previous => isCurrent() ? data.nextCursor ?? null : previous);
+    } catch {
+      if (isCurrent()) setSafetyStatus(t('could_not_load_posts'));
+    } finally {
+      if (isCurrent()) {
+        moreInProgress.current = false;
+        setLoadingMore(false);
+      }
+    }
+  };
+
+  const changeBlock = async (id: string, blocked: boolean) => {
+    if (blocking || !window.confirm(t(blocked ? 'block_confirm' : 'unblock_confirm'))) return;
+    const current = captureSession();
+    setBlocking(true);
+    try {
+      const result = await setBlocked(id, blocked);
+      if (result.blocked !== blocked) throw new Error('Block was not confirmed');
+      if (current()) {
+        if (blocked) setPosts(previous => previous.filter(post => post.userId !== id));
+        if (blocks) setBlocks(null);
+        setSafetyStatus(t(blocked ? 'block_saved' : 'unblock_saved'));
+        await fetchFeed();
+      }
+    } catch {
+      if (current()) setSafetyStatus(t('safety_request_failed'));
+    } finally {
+      if (current()) setBlocking(false);
+    }
+  };
 
   // Handle image pick
   const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -468,6 +520,21 @@ export function CommunityPage() {
         )}
       </form>
 
+      {canUseBackend && !isOffline && <div className="space-y-2">
+        <button type="button" className="btn-secondary" onClick={async () => {
+          if (blocks) { setBlocks(null); return; }
+          const current = captureSession();
+          try { const listed = await listBlocks(); if (current()) setBlocks(listed); }
+          catch { if (current()) setSafetyStatus(t('safety_request_failed')); }
+        }} aria-expanded={blocks !== null}>{t('blocked_users')}</button>
+        {blocks && (blocks.length ? blocks.map(block => <div key={block.id} className="flex flex-wrap gap-2 items-center">
+          <span>{block.name}</span>
+          <button type="button" className="btn-secondary" disabled={blocking}
+            onClick={() => void changeBlock(block.id, false)}>{t('unblock_user')}</button>
+        </div>) : <p>{t('no_blocked_users')}</p>)}
+      </div>}
+      {safetyStatus && <p role="status">{safetyStatus}</p>}
+
       {/* Feed List */}
       <div className="space-y-5">
         {loading && posts.length === 0 ? (
@@ -492,7 +559,7 @@ export function CommunityPage() {
             <div className="font-bold text-sm">{t("no_posts_yet")}</div>
           </div>
         ) : (
-          posts.map((post: CommunityPost) => {
+          (isOffline ? [] : posts).map((post: CommunityPost) => {
             const isOwner = post.userId === user?.id;
             const hasLiked = post.likedByMe;
             
@@ -600,11 +667,20 @@ export function CommunityPage() {
                     <span>{post.likesCount} {t("like")}</span>
                   </button>
                 </div>
+                {!isOwner && <div className="flex flex-wrap gap-2 items-start">
+                  <ReportAction kind="post" target={post._id} />
+                  <button type="button" className="btn-secondary text-xs" disabled={blocking}
+                    onClick={() => void changeBlock(post.userId, true)}>{t('block_user')}</button>
+                </div>}
               </div>
             );
           })
         )}
       </div>
+
+      {!isOffline && nextCursor && <button type="button" className="btn-secondary" disabled={loadingMore || loading} onClick={() => void loadMore()}>
+        {t(loadingMore ? 'loading' : 'community_load_more')}
+      </button>}
 
       {/* Delete Confirmation Modal */}
       {deletingPostId && (

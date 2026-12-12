@@ -73,7 +73,7 @@ async function mount(localStorage, fetch, fetchMe = async () => {
     require: name => {
       if (name.endsWith('/dataTimeline')) return require('./helpers/timelineFixture.cjs').isolatedTimeline;
       if (name === 'react') return react;
-      if (name === '../api/apiClient') return { __esModule: true, default: { post: async () => { const response = await fetch(); if (!response.ok) throw new Error('Guest login failed'); return { data: await response.json() }; } } };
+      if (name === '../api/apiClient') return { __esModule: true, default: { post: async url => { if (url === '/auth/logout') return { data: { revoked: true } }; const response = await fetch(); if (!response.ok) throw new Error('Guest login failed'); return { data: await response.json() }; } } };
       if (name === '../api/authApi') return { fetchMe };
       if (name === '../utils/authSessionStorage') return loadUtility('authSessionStorage');
       if (name === '../utils/browserCoordination') return loadUtility('browserCoordination');

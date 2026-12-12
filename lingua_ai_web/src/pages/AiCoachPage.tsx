@@ -14,6 +14,8 @@ import { recoverOnlineIntents } from "../api/intentRecovery";
 import { targetLanguageCode } from "../utils/targetLanguage";
 import { practiceDrafts } from "../utils/practiceDrafts";
 
+import { ReportAction } from '../components/ReportAction';
+
 const drafts = practiceDrafts<string>();
 
 const STARTER_PROMPTS = [
@@ -283,6 +285,7 @@ export function AiCoachPage() {
                   <div className="px-4 py-3 rounded-2xl" style={{ background: msg.role === "user" ? "#356859" : "var(--l-surface)", border: msg.role === "assistant" ? "1px solid var(--l-border)" : "none", color: msg.role === "user" ? "white" : "var(--l-text)", fontSize: "14px", lineHeight: 1.6, whiteSpace: "pre-wrap" }}>
                     {msg.message}
                   </div>
+                  {msg.role === 'assistant' && msg._id && <ReportAction kind="chat" target={msg._id} />}
                   <div style={{ fontSize: "10px", color: "var(--l-subtle)", marginTop: "4px", textAlign: msg.role === "user" ? "right" : "left" }}>{msg._id?.startsWith("pending:") ? t("ai_pending_message") : formatTime(msg.createdAt)}</div>
                 </div>
               </div>

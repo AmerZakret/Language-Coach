@@ -1,3 +1,4 @@
+import { RecoveryRequest } from '../AccountSafety';
 import React, { useState } from "react";
 import { Eye, EyeOff, ArrowRight, Sparkles } from "lucide-react";
 import { useNavigate } from "react-router-dom";
@@ -108,6 +109,7 @@ export function AuthPage({ initialMode }: AuthPageProps) {
           }}>
             {t(mode === "login" ? "sign_up_action" : "sign_in_action")}
           </button>
+          {mode === "login" && <RecoveryRequest email={email} />}
           {error && <p className="lugani-form-error rounded-lg p-3 mt-3" role="alert">{error}</p>}
         </section>
       </div>

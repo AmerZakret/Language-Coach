@@ -85,7 +85,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
   const logout = async () => {
     if (!lifecycle.current.mounted) return;
-    await replaceStoredSession(null, null, coordinationAvailable() ? record.revision : undefined);
+    const { sessionSnapshot } = getSessionRequestConfig();
+    if (sessionSnapshot.token) {
+      await dataTimeline.ensureDiscovered();
+      if (!isSessionCurrent(sessionSnapshot)) return;
+      const config = { ...dataTimeline.capture(), sessionSnapshot };
+      const result = await apiClient.post<{ revoked: boolean }>('/auth/logout', undefined, config);
+      if (result.data.revoked !== true) throw new Error('Logout could not be confirmed');
+    }
+    if (lifecycle.current.mounted && isSessionCurrent(sessionSnapshot)) {
+      await replaceStoredSession(null, null, coordinationAvailable() ? sessionSnapshot.revision : undefined);
+    }
   };
   return (
     <AuthContext.Provider value={{ user: record.user, token: record.token, isGuest: record.isGuest, loading, login, updateUser, loginAsGuest, logout }}>

@@ -169,6 +169,9 @@ function harness(initial = {}) {
           checkWriting: (...args) => h.checkWriting(...args),
           getChatHistory: (...args) => h.getChatHistory(...args),
         };
+        if (path.endsWith('/ReportAction')) return { ReportAction: () => null };
+        if (path.endsWith('/AccountSafety')) return { AccountDeletion: () => null, RecoveryRequest: () => null };
+        if (path.endsWith('/betaApi')) return { listBlocks: async () => [], setBlocked: async (_, blocked) => ({ blocked }) };
         if (path.endsWith('/pronunciationApi')) return { assessPronunciation: (...args) => h.assessPronunciation(...args) };
         if (path.endsWith('/communityApi')) return {
           getCommunityPosts: async params => h.fetchCommunity ? h.fetchCommunity(params) : ({ items: (h.communityPosts || []).map(post => ({ likes: [], likedByMe: false, likesCount: 0, learningLanguage: 'English', createdAt: '', updatedAt: '', ...post })), page: 1, limit: 50, total: (h.communityPosts || []).length, hasMore: false }),
@@ -205,6 +208,7 @@ function harness(initial = {}) {
         };
         if (path.endsWith('/apiClient')) return Object.fromEntries(['get', 'post', 'put', 'delete'].map(method => [method,
           (url, data, config) => {
+            if (url === '/auth/logout') return Promise.resolve({ data: { revoked: true } });
             if (url === '/auth/guest') return Promise.resolve(h.fetchGuest()).then(async response => {
               if (!response.ok) throw new Error('Guest login failed');
               return { data: await response.json() };
@@ -1266,7 +1270,7 @@ for (const boundary of ['account', 'language', 'language ABA', 'unmount']) {
   });
 }
 for (const failure of ['network', '401', 'server', 'malformed']) {
-  test(`Community ${failure} failure uses only authorized fallback policy`, async () => {
+  test(`Community ${failure} failure keeps prior snapshots hidden`, async () => {
     const h = await communityHarness(), cache = h.load('communityCache');
     cache.writeCommunityFeed(cache.communityQuery(`registered_${A}`), communityFeed(A, 'own cache'));
     h.fetchCommunity = async () => {
@@ -1274,8 +1278,8 @@ for (const failure of ['network', '401', 'server', 'malformed']) {
       throw failure === 'network' ? { code: 'ERR_NETWORK' } : { response: { status: failure === '401' ? 401 : 503 } };
     };
     h.mount('community', 'CommunityPage'); await h.settle();
-    assert.equal(h.child.exposed.posts.length, failure === 'network' ? 1 : 0);
-    assert.equal(h.child.exposed.error === null, failure === 'network');
+    assert.equal(h.child.exposed.posts.length, 0);
+    assert.notEqual(h.child.exposed.error, null);
   });
 }
 test('tokenless Community makes no request and never reads a previous backend cache', async () => {
@@ -1327,7 +1331,7 @@ test('Community cannot read replacement owner cache before that session becomes 
   assert.equal(h.auth().user.id, A);
   assert.equal(h.child.exposed.posts.some(post => post.text === 'B private cache'), false);
   h.authRunner.render(); h.child.render(); await h.settle();
-  assert.equal(h.child.exposed.posts[0].text, 'B private cache');
+  assert.deepEqual(copy(h.child.exposed.posts), []);
   assert.equal(h.child.exposed.newPostText, '');
 });
 for (const operation of ['create', 'edit', 'delete', 'like']) {

@@ -1,6 +1,8 @@
 import { SetMetadata } from '@nestjs/common';
 
 export type RoutePolicy =
+  | 'report'
+  | 'recovery'
   | 'login'
   | 'register'
   | 'guest'

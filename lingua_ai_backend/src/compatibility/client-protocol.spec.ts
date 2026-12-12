@@ -17,6 +17,8 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { FlashcardsController } from '../flashcards/flashcards.controller';
 import { FlashcardsService } from '../flashcards/flashcards.service';
 import { FlashcardIdempotencyService } from '../flashcards/flashcard-idempotency.service';
+import { BetaController } from '../beta/beta.controller';
+import { BetaAccountController } from '../beta/beta-account.controller';
 import { AppController } from '../app.controller';
 import { AuthController } from '../auth/auth.controller';
 import { UsersController } from '../users/users.controller';
@@ -292,6 +294,8 @@ test('every current controller route has an explicit protocol classification', (
   const controllers = [
     AppController,
     AuthController,
+    BetaController,
+    BetaAccountController,
     UsersController,
     LessonsController,
     ProgressController,
@@ -335,7 +339,7 @@ test('every current controller route has an explicit protocol classification', (
     [...actual].filter((route) => !/^(GET|HEAD|OPTIONS) /.test(route)).sort(),
   ).toEqual(PUBLIC_WRITER_INVENTORY.map((row) => `${row[0]} ${row[1]}`).sort());
   for (const [method, path, classification] of PUBLIC_WRITER_INVENTORY) {
-    if (classification === 'FENCED')
+    if (classification.startsWith('FENCED'))
       expect(protocolRoute(method, path)).toBe(
         'PROTOCOL_REQUIRED_WHEN_ENFORCED',
       );

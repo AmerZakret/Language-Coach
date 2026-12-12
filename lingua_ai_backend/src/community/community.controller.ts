@@ -11,6 +11,7 @@ import {
   Body,
   Param,
   Query,
+  Header,
   UseGuards,
   Req,
   UseInterceptors,
@@ -50,12 +51,21 @@ export class CommunityController {
   constructor(private readonly communityService: CommunityService) {}
 
   @Get()
+  @Header('Cache-Control', 'private, no-store')
   async getFeed(
     @Query('page') page: string,
+    @Query('cursor') cursor: string,
     @Query('limit') limit: string,
     @Query('language') language: string,
-    @Req() req: { user: { id: string; name?: string } },
+    @Req()
+    req: { user: { id: string; name?: string; blockedUserIds?: string[] } },
   ) {
+    if (
+      language !== undefined &&
+      (typeof language !== 'string' || language.length > 40)
+    ) {
+      throw new BadRequestException('Invalid language filter.');
+    }
     const pageNum = page === undefined ? 1 : Number(page);
     const limitNum = limit === undefined ? 10 : Number(limit);
     if (
@@ -67,8 +77,20 @@ export class CommunityController {
       limitNum > 50
     )
       throw new BadRequestException('Invalid pagination.');
+    if (
+      cursor !== undefined &&
+      (typeof cursor !== 'string' || !cursor || page !== undefined)
+    )
+      throw new BadRequestException('Invalid cursor.');
     const userId = req.user.id;
-    return this.communityService.findAll(userId, pageNum, limitNum, language);
+    return this.communityService.findAll(
+      userId,
+      pageNum,
+      limitNum,
+      language,
+      cursor,
+      req.user.blockedUserIds,
+    );
   }
 
   @Post()

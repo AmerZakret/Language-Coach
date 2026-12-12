@@ -3,6 +3,7 @@ import {
   Get,
   Param,
   Res,
+  Req,
   UseGuards,
   NotFoundException,
   Optional,
@@ -10,6 +11,7 @@ import {
 import { InjectConnection } from '@nestjs/mongoose';
 import type { Response } from 'express';
 import type { Connection } from 'mongoose';
+import { activePost } from '../beta/beta-records';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import {
   CommunityImageStorage,
@@ -25,12 +27,21 @@ export class CommunityObjectController {
     @Optional() @InjectConnection() private readonly connection?: Connection,
   ) {}
   @Get(':name')
-  async read(@Param('name') name: string, @Res() res: Response) {
+  async read(
+    @Param('name') name: string,
+    @Res() res: Response,
+    @Req() req?: { user?: { blockedUserIds?: string[] } },
+  ) {
     if (!COMMUNITY_IMAGE_NAME.test(name)) throw new NotFoundException();
     const url = COMMUNITY_IMAGE_PREFIX + name;
+    const blocked = req?.user?.blockedUserIds ?? [];
+    await this.assertVisible(url, blocked);
     const image = this.images.shared()
       ? await this.images.readShared(url)
-      : await this.readFilesystem(url);
+      : await this.images.readFilesystem(url).catch(() => {
+          throw new NotFoundException();
+        });
+    await this.assertVisible(url, blocked);
     res.set({
       'Content-Type': image.contentType,
       'Content-Length': String(image.buffer.length),
@@ -43,14 +54,18 @@ export class CommunityObjectController {
     res.end(res.req.method === 'HEAD' ? undefined : image.buffer);
   }
 
-  private async readFilesystem(url: string) {
+  private async assertVisible(url: string, blocked: string[]) {
     try {
       // Every current post is visible to signed-in members. Feed language is a
       // filter, and a retained receipt or a file alone grants no read access.
       const reference = await this.connection?.db
         ?.collection('communityposts')
         .findOne(
-          { imageUrl: url },
+          {
+            imageUrl: url,
+            ...activePost,
+            ...(blocked.length ? { userId: { $nin: blocked } } : {}),
+          },
           {
             projection: { _id: 1 },
             maxTimeMS: 5000,
@@ -59,7 +74,7 @@ export class CommunityObjectController {
             readConcern: { level: 'majority' },
           },
         );
-      if (reference) return await this.images.readFilesystem(url);
+      if (reference) return;
     } catch {
       // Fail closed without disclosing path, data, or database details.
     }

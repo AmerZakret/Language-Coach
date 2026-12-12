@@ -16,6 +16,9 @@ export class CommunityPost extends Document {
   text?: string;
 
   @Prop()
+  hiddenAt?: Date;
+
+  @Prop()
   imageUrl?: string;
 
   @Prop({ type: [String], default: [] })
@@ -29,4 +32,13 @@ export class CommunityPost extends Document {
 }
 
 export const CommunityPostSchema = SchemaFactory.createForClass(CommunityPost);
+CommunityPostSchema.index({ hiddenAt: 1, createdAt: -1, _id: -1 });
+CommunityPostSchema.index({
+  learningLanguage: 1,
+  hiddenAt: 1,
+  createdAt: -1,
+  _id: -1,
+});
+CommunityPostSchema.index({ imageUrl: 1 });
+CommunityPostSchema.index({ userId: 1 });
 export type CommunityPostDocument = CommunityPost & Document;

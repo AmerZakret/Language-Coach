@@ -3,6 +3,7 @@ import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { MongooseModule } from '@nestjs/mongoose';
+import { BetaModule } from './beta/beta.module';
 import { AuthModule } from './auth/auth.module';
 import { UsersModule } from './users/users.module';
 import { LessonsModule } from './lessons/lessons.module';
@@ -55,6 +56,7 @@ import { SecurityModule } from './security/security.module';
       inject: [ConfigService],
     }),
     AuthModule,
+    BetaModule,
     UsersModule,
     LessonsModule,
     ProgressModule,

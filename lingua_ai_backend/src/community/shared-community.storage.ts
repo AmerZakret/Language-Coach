@@ -245,7 +245,7 @@ export class SharedCommunityStorage {
         !(await this.mongo
           .db!.collection('communityposts')
           .findOne(
-            { imageUrl: url },
+            { imageUrl: url, hiddenAt: null },
             { maxTimeMS: 5000, signal: AbortSignal.timeout(5000) },
           ))
       )

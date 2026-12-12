@@ -70,6 +70,7 @@ export interface WritingCorrectionResponse {
   corrections: { original: string; correction: string; explanation: string }[];
   feedback: string;
   improvedVersion: string;
+  reportProof?: string;
 }
 
 export const checkWriting = async (data: WritingCorrectionRequest): Promise<WritingCorrectionResponse> => {
@@ -84,5 +85,6 @@ export const checkWriting = async (data: WritingCorrectionRequest): Promise<Writ
           .some(field => typeof item[field as keyof typeof item] !== 'string'))) {
     throw new Error('The server returned an invalid writing evaluation.');
   }
-  return result;
+  const proof = response.headers?.['x-lugani-report-proof'];
+  return typeof proof === 'string' ? { ...result, reportProof: proof } : result;
 };

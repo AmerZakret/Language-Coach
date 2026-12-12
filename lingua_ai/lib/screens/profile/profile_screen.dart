@@ -1,3 +1,5 @@
+import '../../widgets/account_deletion_action.dart';
+import '../../widgets/safety_actions.dart';
 import 'package:flutter/material.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/localization/language_service.dart';
@@ -245,9 +247,20 @@ class ProfileScreen extends StatelessWidget {
                     onChanged: theme.setDarkMode,
                   ),
                   const SizedBox(height: 16),
+                  if (!auth.isGuest && auth.token.isNotEmpty) const AccountDeletionAction(),
                   OutlinedButton.icon(
-                    onPressed: () {
-                      auth.logout();
+                    onPressed: () async {
+                      final session = auth.captureSession();
+                      if (!await confirmSafetyAction(context, 'logout', 'logout_confirm') ||
+                          !context.mounted || !session.isCurrent) { return; }
+                      try {
+                        if (!await auth.revokeAndLogout() || !context.mounted) return;
+                      } catch (_) {
+                        if (context.mounted && session.isCurrent) {
+                          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(lang.getString('logout_unconfirmed'))));
+                        }
+                        return;
+                      }
                       Navigator.pushNamedAndRemoveUntil(
                         context,
                         AppRoutes.login,

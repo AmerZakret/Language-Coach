@@ -3,6 +3,7 @@ import { targetLanguageCode } from '../common/target-language';
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
+import { betaRecords, sessionRecordId } from '../beta/beta-records';
 import { User } from './schemas/user.schema';
 
 @Injectable()
@@ -38,8 +39,24 @@ export class UsersService {
     });
   }
 
-  async findById(id: string): Promise<User | null> {
-    return this.userModel.findById(id).exec();
+  async findById(id: string, bearer?: string): Promise<User | null> {
+    const user = await this.userModel.findById(id).read('primary').exec();
+    if (!user || user.restrictedAt || user.deletedAt) return null;
+    if (
+      bearer &&
+      (await betaRecords(this.userModel.db).findOne(
+        { _id: sessionRecordId(bearer) },
+        {
+          projection: { _id: 1 },
+          maxTimeMS: 3000,
+          signal: AbortSignal.timeout(3500),
+          readPreference: 'primary',
+          readConcern: { level: 'majority' },
+        },
+      ))
+    )
+      return null;
+    return user;
   }
 
   async updateProfile(

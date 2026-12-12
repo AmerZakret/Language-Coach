@@ -15,6 +15,8 @@ import 'api_response.dart';
 import 'connectivity_service.dart';
 import 'community_feed_cache.dart';
 
+typedef CommunityFeedPage = ({List<CommunityPost> items, String? nextCursor});
+
 class CommunityService {
   CommunityService({Future<PreparedMultipartMutation> Function(http.MultipartRequest)? prepareUpload})
       : _prepareUpload = prepareUpload ?? PreparedMultipartMutation.prepare;
@@ -53,6 +55,37 @@ class CommunityService {
         postId: postId,
         language: language,
         isCurrent: () => session.isDataCurrent && (isCurrent?.call() ?? true));
+  }
+
+  Future<CommunityFeedPage> fetchPage({String? language, String? cursor,
+      required bool Function() isCurrent, void Function()? onRecoveryIssue}) async {
+    final auth = AuthService();
+    final session = auth.captureSession();
+    _requireSession(session, isCurrent);
+    if (ConnectivityService().isOffline) {
+      throw const ApiException(ApiFailure.network, 'Device is offline');
+    }
+    if (cursor == null) {
+      try { await recoverOnlineIntents('community'); } catch (_) { onRecoveryIssue?.call(); }
+    }
+    _requireSession(session, isCurrent);
+    final query = CommunityQuery(session.ownerNamespace, language: language, page: 1, limit: 50);
+    final uri = Uri.parse('${ApiConfig.baseUrl}${ApiConfig.communityPosts}').replace(queryParameters: {
+      'cursor': cursor ?? 'start', 'limit': '50',
+      if (query.language != 'All') 'language': query.language,
+    });
+    final token = auth.token;
+    final response = await apiRequest(() => http.get(uri, headers: {'Authorization': 'Bearer $token'}), session);
+    _requireSession(session, isCurrent);
+    final result = jsonDecode(response.body);
+    if (!CommunityFeedCache.validPayload(result, query)) throw const FormatException('Malformed Community feed');
+    final data = result as Map<String, dynamic>;
+    final next = data['nextCursor'];
+    if (next != null && (next is! String || !RegExp(r'^\d{13}:[a-f0-9]{24}$').hasMatch(next))) {
+      throw const FormatException('Malformed Community cursor');
+    }
+    return (items: (data['items'] as List).map((item) => CommunityPost.fromJson(item)).toList(),
+      nextCursor: next as String?);
   }
 
   Future<List<CommunityPost>> fetchPosts(

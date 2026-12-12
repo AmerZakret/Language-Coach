@@ -6,6 +6,7 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import { Connection, mongo } from 'mongoose';
 import { randomBytes, randomUUID } from 'node:crypto';
+import { hash } from 'bcrypt';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, relative, resolve, sep } from 'node:path';
@@ -336,5 +337,183 @@ describe('application e2e (disposable infrastructure only)', () => {
         expect(response.body.code).toBe('FEATURE_DISABLED'),
       );
     expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('pages equal timestamps without duplicates and denies revoked sessions', async () => {
+    const users = connection.db!.collection('users');
+    const owner = (
+      await users.insertOne({
+        name: 'Feed fixture',
+        email: 'feed@example.invalid',
+        passwordHash: randomUUID(),
+      })
+    ).insertedId.toHexString();
+    const jwt = app!.get(JwtService);
+    const bearer = jwt.sign({ sub: owner }, { jwtid: randomUUID() });
+    const independent = jwt.sign({ sub: owner }, { jwtid: randomUUID() });
+    const postCollection = connection.db!.collection('communityposts');
+    const now = new Date();
+    await postCollection.insertMany(
+      Array.from({ length: 61 }, (_, index) => ({
+        userId: owner,
+        userName: 'Feed fixture',
+        learningLanguage: 'fr',
+        text: String(index),
+        createdAt: now,
+        updatedAt: now,
+        likes: [],
+        likesCount: 0,
+      })),
+    );
+    const server = app!.getHttpServer();
+    const feed = (cursor: string, credential: string) =>
+      request(server)
+        .get('/community/posts')
+        .query({ cursor, limit: 50, language: 'fr' })
+        .auth(credential, { type: 'bearer' });
+    const first = (await feed('start', bearer).expect(200)).body as {
+      items: { _id: string }[];
+      nextCursor: string;
+    };
+    await request(server)
+      .get('/community/posts?cursor=start&language=fr&language=en')
+      .auth(bearer, { type: 'bearer' })
+      .expect(400);
+    const second = (await feed(first.nextCursor, bearer).expect(200)).body as {
+      items: { _id: string }[];
+    };
+    expect(first.items).toHaveLength(50);
+    expect(second.items).toHaveLength(11);
+    expect(
+      new Set([...first.items, ...second.items].map((row) => row._id)).size,
+    ).toBe(61);
+    await request(server)
+      .get('/beta/moderation/reports')
+      .auth(bearer, { type: 'bearer' })
+      .expect(403);
+    await request(server)
+      .post('/auth/logout')
+      .auth(bearer, { type: 'bearer' })
+      .expect(200);
+    await feed('start', bearer).expect(401);
+    await feed('start', independent).expect(200);
+  });
+
+  it('deduplicates private reports and separates moderator and privacy operator privileges', async () => {
+    const db = connection.db!;
+    const choice = randomUUID();
+    const members = db.collection('users');
+    const jwt = app!.get(JwtService);
+    const server = app!.getHttpServer();
+    const owner = (
+      await members.insertOne({
+        email: 'case-owner@example.invalid',
+        name: 'Test author',
+        passwordHash: await hash(choice, 4),
+        isGuest: false,
+      })
+    ).insertedId;
+    const reporter = (
+      await members.insertOne({
+        email: 'case-reporter@example.invalid',
+        name: 'Test reporter',
+      })
+    ).insertedId;
+    const moderator = (
+      await members.insertOne({
+        email: 'case-moderator@example.invalid',
+        betaRoles: ['moderator'],
+      })
+    ).insertedId;
+    const operator = (
+      await members.insertOne({
+        email: 'case-privacy@example.invalid',
+        betaRoles: ['privacyOperator'],
+      })
+    ).insertedId;
+    const sign = (id: mongo.ObjectId) => ({
+      type: 'bearer' as const,
+      bearer: jwt.sign({ sub: id.toHexString() }),
+    });
+    const authorAuth = sign(owner),
+      reportAuth = sign(reporter),
+      moderatorAuth = sign(moderator),
+      privacyAuth = sign(operator);
+    const post = (
+      await db.collection('communityposts').insertOne({
+        userId: owner.toHexString(),
+        userName: 'Test author',
+        learningLanguage: 'ar',
+        text: 'Synthetic report content',
+        likes: [],
+        likesCount: 0,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      })
+    ).insertedId;
+    const id = post.toHexString();
+    const report = () =>
+      request(server)
+        .post('/beta/reports')
+        .auth(reportAuth.bearer, reportAuth)
+        .send({ kind: 'post', target: id, reason: 'spam' })
+        .expect(202);
+    await report();
+    await report();
+    const reportQueue = '/beta/moderation/reports';
+    await request(server)
+      .get(reportQueue)
+      .auth(privacyAuth.bearer, privacyAuth)
+      .expect(403);
+    const result = (
+      await request(server)
+        .get(reportQueue)
+        .auth(moderatorAuth.bearer, moderatorAuth)
+        .expect(200)
+    ).body as {
+      items: { id: string; evidence: string; reporter?: string }[];
+    };
+    expect(result.items).toHaveLength(1);
+    expect(result.items[0].evidence).toBe('Synthetic report content');
+    expect(result.items[0]).not.toHaveProperty('reporter');
+    const hide = () =>
+      request(server)
+        .post(`${reportQueue}/${result.items[0].id}`)
+        .auth(moderatorAuth.bearer, moderatorAuth)
+        .send({ action: 'hide' })
+        .expect(200);
+    await hide();
+    await hide();
+    const feed = (
+      await request(server)
+        .get('/community/posts')
+        .query({ cursor: 'start', language: 'ar' })
+        .auth(reportAuth.bearer, reportAuth)
+        .expect(200)
+    ).body as { items: unknown[] };
+    expect(feed.items).toHaveLength(0);
+    await request(server)
+      .post('/auth/deletion')
+      .auth(authorAuth.bearer, authorAuth)
+      .send({ password: choice })
+      .expect(202);
+    const deletion = `/beta/privacy/deletions/${owner.toHexString()}`;
+    await request(server)
+      .post(deletion)
+      .auth(moderatorAuth.bearer, moderatorAuth)
+      .expect(403);
+    for (let attempt = 0; attempt < 2; attempt++) {
+      await request(server)
+        .post(deletion)
+        .auth(privacyAuth.bearer, privacyAuth)
+        .expect(200, { status: 'application_data_removed' });
+    }
+    await request(server)
+      .get('/users/me')
+      .auth(authorAuth.bearer, authorAuth)
+      .expect(401);
+    expect(
+      await db.collection('communityposts').findOne({ _id: post }),
+    ).toBeNull();
   });
 });

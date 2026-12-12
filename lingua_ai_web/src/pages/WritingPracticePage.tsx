@@ -13,9 +13,12 @@ import { checkWriting } from "../api/aiCoachApi";
 import { writingTopics } from "../data/writingTopics";
 import { practiceDrafts } from "../utils/practiceDrafts";
 
+import { ReportAction } from '../components/ReportAction';
+
 const drafts = practiceDrafts<{ topic: string; text: string }>();
 
 interface Feedback {
+  reportProof?: string;
   score: number;
   grammar: number;
   vocabulary: number;
@@ -125,6 +128,7 @@ export function WritingPracticePage() {
 
       if (!current()) return;
       const finalResult: Feedback = {
+        reportProof: response.reportProof,
         score: response.overallScore,
         grammar: response.grammarScore,
         vocabulary: response.vocabularyScore,
@@ -223,6 +227,7 @@ export function WritingPracticePage() {
         </button>
       </div>
 
+      {feedback?.reportProof && <ReportAction key={feedback.reportProof} kind="writing" target={feedback.reportProof} />}
       {/* Feedback */}
       {feedback && (
         <div className="space-y-4 animate-fade-in">

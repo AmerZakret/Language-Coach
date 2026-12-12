@@ -73,7 +73,7 @@ apiClient.interceptors.request.use(
       sessionSnapshot?: QueueSession;
     }).sessionSnapshot;
     if (session) {
-      if (!isSessionCurrent(session) || (session.pendingVerification && config.url !== '/users/me')) throw new Error('Session changed or needs verification before dispatch');
+      if (!isSessionCurrent(session) || (session.pendingVerification && config.url !== '/users/me' && config.url !== '/auth/logout')) throw new Error('Session changed or needs verification before dispatch');
       if (session.token) config.headers.Authorization = `Bearer ${session.token}`;
       else { config.headers.delete?.('Authorization'); delete config.headers.Authorization; delete config.headers.authorization; }
       enforceTimeline();

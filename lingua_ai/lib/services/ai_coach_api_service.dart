@@ -104,7 +104,9 @@ class AiCoachApiService {
               ),
           session);
 
-      return json.decode(response.body) as Map<String, dynamic>;
+      final writing = json.decode(response.body) as Map<String, dynamic>;
+      final proof = response.headers['x-lugani-report-proof'];
+      return proof == null ? writing : {...writing, 'reportProof': proof};
     } catch (_) {
       rethrow;
     }

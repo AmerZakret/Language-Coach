@@ -16,6 +16,7 @@
     "runtimeDirectories": [
       "ai-coach",
       "auth",
+      "beta",
       "common",
       "community",
       "compatibility",

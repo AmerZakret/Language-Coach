@@ -1,3 +1,4 @@
+import '../../widgets/safety_actions.dart';
 import 'dart:math';
 import 'package:flutter/material.dart';
 import '../../core/theme/app_theme.dart';
@@ -355,6 +356,9 @@ class _WritingPracticeScreenState extends State<WritingPracticeScreen> {
                   ),
 
                   if (_feedback != null) ...[
+                    if (_feedback!.reportProof case final proof?)
+                      TextButton(onPressed: () => openContentReport(context, 'writing', proof),
+                        child: Text(lang.getString('report_content'))),
                     const SizedBox(height: 32),
                     _buildScoreCards(lang),
                     const SizedBox(height: 20),

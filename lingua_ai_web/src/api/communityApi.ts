@@ -26,16 +26,18 @@ export interface GetCommunityPostsResponse {
   limit: number;
   total: number;
   hasMore: boolean;
+  nextCursor?: string | null;
 }
 
 export const getCommunityPosts = async (params: {
   page?: number;
+  cursor?: string;
   limit?: number;
   language?: string;
 }): Promise<GetCommunityPostsResponse> => {
   const session = getSessionRequestConfig().sessionSnapshot;
   const timeline = dataTimeline.context();
-  await recoverBeforeRead('community');
+  if (!params.cursor || params.cursor === 'start') await recoverBeforeRead('community');
   if (!dataTimeline.isContext(timeline)) throw new TimelineRecoveryRequired();
   if (!isSessionCurrent(session)) throw new Error('Community session changed');
   const response = await apiClient.get<GetCommunityPostsResponse>('/community/posts', {

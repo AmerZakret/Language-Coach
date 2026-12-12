@@ -2,6 +2,7 @@ import 'ai_coach_api_service.dart';
 import '../core/localization/language_service.dart';
 
 class WritingFeedback {
+  final String? reportProof;
   final String overallFeedback;
   final String correctedVersion;
   final String mistakes;
@@ -11,6 +12,7 @@ class WritingFeedback {
   final double overallScore;
 
   WritingFeedback({
+    this.reportProof,
     required this.overallFeedback,
     required this.correctedVersion,
     required this.mistakes,
@@ -44,6 +46,7 @@ class WritingFeedback {
           '- "${item['original']}" -> "${item['correction']}": ${item['explanation']}');
     }
     return WritingFeedback(
+        reportProof: data['reportProof'] as String?,
         overallFeedback: data['feedback'] as String,
         correctedVersion: data['improvedVersion'] as String,
         mistakes: mistakes.toString(),

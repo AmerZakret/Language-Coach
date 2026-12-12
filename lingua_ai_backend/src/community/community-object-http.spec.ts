@@ -67,13 +67,21 @@ describe('C2 authenticated backend-mediated image boundary', () => {
     const a = await users.create({
         name: 'Synthetic owner',
         email: 'owner@synthetic.invalid',
-        passwordHash: 'fixture',
+        passwordHash: randomUUID(),
       }),
       b = await users.create({
         name: 'Synthetic reader',
         email: 'reader@synthetic.invalid',
-        passwordHash: 'fixture',
+        passwordHash: randomUUID(),
       });
+    await users.db.db!.collection('communityposts').insertOne({
+      userId: a._id.toString(),
+      userName: 'Synthetic owner',
+      learningLanguage: 'en',
+      imageUrl: url,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
     owner = app.get(JwtService).sign({ sub: String(a._id) });
     other = app.get(JwtService).sign({ sub: String(b._id) });
     png = await sharp({

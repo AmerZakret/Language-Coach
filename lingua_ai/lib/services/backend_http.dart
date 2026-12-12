@@ -33,7 +33,9 @@ bool protocolMutation(String method, Uri url) {
   final path = url.path.substring(base.length).replaceAll(RegExp(r'/+$'), '');
   return !['GET', 'HEAD', 'OPTIONS'].contains(method.toUpperCase()) &&
       (RegExp(r'^/(progress|flashcards|community/posts)(/|$)').hasMatch(path) ||
-          RegExp(r'^/ai-coach/(chat|clear)$').hasMatch(path));
+          RegExp(r'^/ai-coach/(chat|clear)$').hasMatch(path) ||
+          path.startsWith('/beta/') ||
+          RegExp(r'^/auth/(logout|recovery|deletion)$').hasMatch(path));
 }
 
 bool durableMutation(String method, Uri url) =>

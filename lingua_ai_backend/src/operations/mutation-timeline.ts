@@ -1,7 +1,13 @@
-import { HttpException, Injectable, Module, Global } from '@nestjs/common';
+import {
+  HttpException,
+  UnauthorizedException,
+  Injectable,
+  Module,
+  Global,
+} from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { getConnectionToken, InjectConnection } from '@nestjs/mongoose';
-import { Connection, ClientSession, mongo } from 'mongoose';
+import { Connection, ClientSession, mongo, Types } from 'mongoose';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { setTimeout as delay } from 'node:timers/promises';
 import { TimelineWriteGate } from './timeline-gate';
@@ -11,6 +17,7 @@ import {
   TimelineHeaders,
 } from '../compatibility/protocol-validation';
 import type { ProtocolPolicy } from '../compatibility/protocol-contract';
+import { betaRecords } from '../beta/beta-records';
 import { telemetry } from './telemetry';
 import {
   DurableTimelineAuthority,
@@ -21,6 +28,7 @@ export interface MutationAdmission {
   readonly dataTimelineId: string;
   readonly protocol: number;
   readonly legacyReceipts: boolean;
+  readonly principal?: { id: string; session?: string };
 }
 @Injectable()
 export class TimelineRuntimeState {
@@ -179,6 +187,25 @@ export class MutationTimeline {
           readPreference: 'primary',
         });
         await this.gate.assertAndTouchWriteFence(session, scope.dataTimelineId);
+        if (scope.principal && Types.ObjectId.isValid(scope.principal.id)) {
+          const retired = await this.connection.db!.collection('users').findOne(
+            {
+              _id: new Types.ObjectId(scope.principal.id),
+              $or: [
+                { restrictedAt: { $type: 'date' } },
+                { deletedAt: { $type: 'date' } },
+              ],
+            },
+            { session, projection: { _id: 1 } },
+          );
+          const revoked =
+            scope.principal.session &&
+            (await betaRecords(this.connection).findOne(
+              { _id: scope.principal.session },
+              { session, projection: { _id: 1 } },
+            ));
+          if (retired || revoked) throw new UnauthorizedException();
+        }
         this.fenced.add(session);
         const result = await this.run(scope, () => work(session, scope));
         await this.fresh(scope);

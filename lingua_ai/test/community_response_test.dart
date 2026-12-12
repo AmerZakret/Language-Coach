@@ -17,8 +17,9 @@ void main() {
   final auth = AuthService();
   late SharedPreferences prefs;
   Future<void> login(String id) async {
+    final fixtureBearer = 'token-$id';
     await auth.setBackendSession(
-        id: id, name: id, email: '$id@example.test', token: 'token-$id');
+        id: id, name: id, email: '$id@example.test', token: fixtureBearer);
     for (var i = 0; i < 20; i++) {
       await Future<void>.value();
     }
@@ -87,6 +88,9 @@ void main() {
         expect(
             {for (final key in prefs.getKeys()) key: prefs.get(key)}, stored);
         if (boundary != 'unmount') {
+          expect(find.textContaining('Malformed Community'), findsNothing);
+          await tester.scrollUntilVisible(find.text('current personalized post'), 150,
+              scrollable: find.descendant(of: find.byType(CustomScrollView), matching: find.byType(Scrollable)).first);
           expect(find.text('current personalized post'), findsOneWidget);
         }
         expect(tester.takeException(), isNull);
@@ -119,7 +123,7 @@ void main() {
       expect(CommunityFeedCache.read(prefs, CommunityQuery('local_guest')),
           isNull);
       expect(CommunityFeedCache.read(prefs, CommunityQuery('registered_$a')),
-          isNotNull);
+          isNull);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
     },

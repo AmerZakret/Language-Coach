@@ -1,3 +1,5 @@
+import '../../services/beta_api.dart';
+import '../../widgets/safety_actions.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../core/routes/app_routes.dart';
@@ -156,6 +158,29 @@ class _LoginScreenState extends State<LoginScreen> {
           ),
         ],
         actions: [
+          TextButton(onPressed: _isLoading ? null : () async {
+            final email = _emailController.text.trim();
+            if (!email.contains('@')) { _showError(lang.getString('invalid_email_error')); return; }
+            final session = AuthService().captureSession();
+            if (!await confirmSafetyAction(context, 'recovery_submit', 'recovery_help') ||
+                !context.mounted || !session.isCurrent) { return; }
+            setState(() => _isLoading = true);
+            try {
+              final reference = await BetaApi.recovery(email);
+              if (context.mounted && session.isCurrent) {
+                await showDialog<void>(context: context, builder: (dialog) => AlertDialog(
+                  title: Text(lang.getString('recovery_reference')),
+                  content: SelectableText(reference),
+                  actions: [TextButton(onPressed: () => Navigator.pop(dialog), child: Text(lang.getString('done')))],
+                ));
+              }
+            } catch (_) {
+              if (context.mounted && session.isCurrent) _showError(lang.getString('safety_request_failed'));
+            } finally {
+              if (mounted) setState(() => _isLoading = false);
+            }
+          }, child: Text(lang.getString('recovery_request'))),
+
           FilledButton(
             onPressed: _isLoading ? null : _handleLogin,
             child: Text(

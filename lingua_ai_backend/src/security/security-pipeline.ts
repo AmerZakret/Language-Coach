@@ -42,6 +42,11 @@ export class RequestPolicyGuard implements CanActivate {
     const diagnostic = telemetry.context.getStore();
     if (diagnostic) diagnostic.route = normalizedRoute(request);
     const ip = resolvedIp(request);
+    if (policy === 'recovery')
+      this.controls.consume([
+        rule('recovery-ip', ip, 4, hour),
+        rule('recovery-process', 'process', 60, hour),
+      ]);
     if (policy === 'login')
       this.controls.consume([
         rule('login-ip', ip, 10),
@@ -92,6 +97,9 @@ export class OwnerPolicyInterceptor implements NestInterceptor {
       diagnostic.route = normalizedRoute(request);
     }
     const rules = [rule('general-owner', owner, 180)];
+    if (policy === 'report') {
+      rules.push(rule('safety-owner', owner, 12), rule('safety-ip', ip, 60));
+    }
     if (policy === 'community-write') {
       rules.push(
         rule('community-owner', owner, 20),

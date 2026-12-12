@@ -665,7 +665,12 @@ describe('Phase 7B community image safety and lifecycle', () => {
     const secondary = database.collection('communityposts', {
       readPreference: 'secondary',
     });
-    jest.spyOn(database, 'collection').mockReturnValue(secondary);
+    const revocations = database.collection('betarecords');
+    jest.spyOn(database, 'collection').mockImplementation((name) => {
+      if (name === 'communityposts') return secondary;
+      if (name === 'betarecords') return revocations;
+      throw new Error('Unexpected fixture collection');
+    });
     // This disposable replica set has no secondary. An inherited/stale reader
     // cannot satisfy the request; the actual primary query must succeed.
     await request(app.getHttpServer() as import('node:http').Server)
@@ -734,7 +739,9 @@ describe('Phase 7B community image safety and lifecycle', () => {
       .expect(200);
     const database = posts.db.db;
     if (!database) throw new Error('Synthetic reference database required');
-    jest.spyOn(database, 'collection').mockImplementation(() => {
+    const revocations = database.collection('betarecords');
+    jest.spyOn(database, 'collection').mockImplementation((name) => {
+      if (name === 'betarecords') return revocations;
       throw new Error('Synthetic unavailable reference lookup');
     });
     const validate = jest.spyOn(images, 'readFilesystem');

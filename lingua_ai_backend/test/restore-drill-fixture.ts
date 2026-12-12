@@ -52,6 +52,15 @@ export function latch<T = void>() {
   });
   return { promise, resolve };
 }
+// This fixture mutates the database outside the live runtime between scenarios.
+// Sample readiness at the explicit reset/restore boundary, after the new data
+// and its indexes are installed. A periodic probe can straddle dropDatabase.
+class DrillReadiness extends ReadinessService {
+  override onApplicationBootstrap() {
+    return this.refresh();
+  }
+}
+
 export class RestoreDrill {
   replica!: MongoMemoryReplSet;
   root!: string;
@@ -101,6 +110,8 @@ export class RestoreDrill {
         SecurityModule,
       ],
     })
+      .overrideProvider(ReadinessService)
+      .useClass(DrillReadiness)
       .overrideProvider(ConfigService)
       .useValue(config)
       .overrideProvider(AiContextService)

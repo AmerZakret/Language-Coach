@@ -15,6 +15,18 @@ export class User extends Document {
   @Prop({ default: false })
   isGuest: boolean;
 
+  @Prop({ type: [String], default: undefined })
+  blockedUserIds?: string[];
+
+  @Prop({ type: [String], default: undefined })
+  betaRoles?: ('moderator' | 'privacyOperator')[];
+
+  @Prop()
+  restrictedAt?: Date;
+
+  @Prop()
+  deletedAt?: Date;
+
   @Prop({ default: 'Beginner' })
   level: string;
 

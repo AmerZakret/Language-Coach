@@ -12,7 +12,7 @@ import { JwtModule, JwtService } from '@nestjs/jwt';
 import { getModelToken } from '@nestjs/mongoose';
 import { PassportModule } from '@nestjs/passport';
 import { Test } from '@nestjs/testing';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { model, Types } from 'mongoose';
 import request from 'supertest';
 import * as bcrypt from 'bcrypt';
@@ -51,16 +51,21 @@ describe('Guest session isolation', () => {
   };
   const users = new Map<string, User>();
   const UserModel = model<User>('GuestIsolationTestUser', UserSchema);
+  const originalDb = Object.getOwnPropertyDescriptor(UserModel.db, 'db');
   const flashcardModel = {
     findById: jest.fn(),
     find: jest.fn(),
     deleteOne: jest.fn(),
   };
-  const postModel = { findById: jest.fn(), findByIdAndDelete: jest.fn() };
+  const postModel = { findOne: jest.fn(), findByIdAndDelete: jest.fn() };
   const progress = { getUserProgress: jest.fn(), resetProgress: jest.fn() };
   const coach = { getHistory: jest.fn(), sendMessage: jest.fn() };
 
   beforeAll(async () => {
+    Object.defineProperty(UserModel.db, 'db', {
+      configurable: true,
+      value: { collection: () => ({ findOne: () => Promise.resolve(null) }) },
+    });
     jest.spyOn(UserModel.prototype, 'save').mockImplementation(async function (
       this: User,
     ) {
@@ -75,6 +80,7 @@ describe('Guest session isolation', () => {
       const query = {
         exec: () => Promise.resolve(users.get(String(id)) ?? null),
         session: () => query,
+        read: () => query,
       };
       return query as unknown as ReturnType<typeof UserModel.findById>;
     });
@@ -209,11 +215,13 @@ describe('Guest session isolation', () => {
         text: 'Guest B post',
         save: jest.fn(),
       });
-    postModel.findById.mockReturnValue({ session: () => ({ exec }), exec });
+    postModel.findOne.mockReturnValue({ session: () => ({ exec }), exec });
   });
 
   afterAll(async () => {
     await app?.close();
+    if (originalDb) Object.defineProperty(UserModel.db, 'db', originalDb);
+    else Reflect.deleteProperty(UserModel.db, 'db');
     jest.restoreAllMocks();
   });
 
@@ -409,7 +417,7 @@ describe('Guest session isolation', () => {
 
   it('rejects marked guest login even outside the reserved email namespace', async () => {
     const email = 'marked-guest@example.com';
-    const password = 'test-only-passphrase';
+    const password = randomUUID();
     await app
       .get(UsersService)
       .create('Guest', email, await bcrypt.hash(password, 4), true);
@@ -424,7 +432,7 @@ describe('Guest session isolation', () => {
     async (email) => {
       await request(app.getHttpServer() as import('node:http').Server)
         .post('/auth/register')
-        .send({ name: 'Normal User', email, password: 'test-only-passphrase' })
+        .send({ name: 'Normal User', email, password: randomUUID() })
         .expect(400);
       expect(users.size).toBe(2);
     },
@@ -432,7 +440,7 @@ describe('Guest session isolation', () => {
 
   it('keeps normal registration and correct-password login working', async () => {
     const email = 'normal@example.com';
-    const password = 'test-only-passphrase';
+    const password = randomUUID();
     const registered = await request(
       app.getHttpServer() as import('node:http').Server,
     )
@@ -444,7 +452,7 @@ describe('Guest session isolation', () => {
     );
     await request(app.getHttpServer() as import('node:http').Server)
       .post('/auth/login')
-      .send({ email, password: 'wrong-password' })
+      .send({ email, password: randomUUID() })
       .expect(401);
     const loggedIn = await request(
       app.getHttpServer() as import('node:http').Server,
@@ -466,7 +474,7 @@ describe('Guest session isolation', () => {
       _id: new Types.ObjectId(),
       name: 'Existing',
       email: 'existing@example.com',
-      passwordHash: 'fixture',
+      passwordHash: randomUUID(),
     });
     expect(existing.isGuest).toBe(false);
   });

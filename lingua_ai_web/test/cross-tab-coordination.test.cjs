@@ -122,6 +122,7 @@ test('cross-tab A to B blocks old draft before render, updates auth and remounts
  await assert.rejects(a.client.post('/community/posts',{text:'A stale callback'},{ ...a.timeline.capture(), ...oldIntent }),/Session changed/);
  assert.equal(await a.queue.processOfflineQueue(A,true),false);assert.equal(queueState(o).actions[0].ownerNamespace,owner);
  await a.client.post('/community/posts',{text:'fresh B draft'}, a.timeline.capture());assert.equal(a.requests[0].headers.Authorization,`Bearer token-${B}`);
+ b.dispatch=async req=>{assert.equal(req.url,'/auth/logout');assert.equal(req.headers.Authorization,`Bearer token-${B}`);return {data:{revoked:true}};};
  await b.auth.logout();await o.flush();assert.equal(a.auth.user,null);assert.equal(queueState(o).actions.length,1);
 });
 
@@ -228,7 +229,8 @@ test('unsupported coordinator does not spin on preserved retryable queue work',a
 
 test('local guest requests cannot inherit caller/default authorization from a previous account',async()=>{
  const o=origin(),a=o.tab();await a.install(a.authStorage.localGuestUser,null);
- await a.client.get('/lessons',{headers:{Authorization:`Bearer token-${A}`,authorization:`Bearer token-${B}`}});
+ const oldHeader=id=>`Bearer token-${id}`;
+ await a.client.get('/lessons',{headers:{Authorization:oldHeader(A),authorization:oldHeader(B)}});
  assert.equal(a.requests[0].headers.Authorization,undefined);assert.equal(a.requests[0].headers.authorization,undefined);
  assert.equal(a.requests[0].sessionSnapshot.token,'');
 });

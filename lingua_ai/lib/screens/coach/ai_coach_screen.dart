@@ -1,3 +1,4 @@
+import '../../widgets/safety_actions.dart';
 import '../../services/data_timeline.dart';
 import 'package:flutter/material.dart';
 import '../../core/theme/app_theme.dart';
@@ -578,11 +579,16 @@ class _AiCoachScreenState extends State<AiCoachScreen> {
                             final msg = _messages[index];
                             return Padding(
                               padding: const EdgeInsets.only(bottom: 16),
-                              child: _buildMessage(
-                                text: msg['text'] as String,
-                                isBot: msg['isBot'] as bool,
-                                correction: msg['correction'] as String?,
-                              ),
+                              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                _buildMessage(
+                                  text: msg['text'] as String,
+                                  isBot: msg['isBot'] as bool,
+                                  correction: msg['correction'] as String?,
+                                ),
+                                if (msg['isBot'] == true && msg['_id'] is String)
+                                  TextButton(onPressed: () => openContentReport(context, 'chat', msg['_id'] as String),
+                                    child: Text(LanguageService().getString('report_content'))),
+                              ]),
                             );
                           },
                         ),

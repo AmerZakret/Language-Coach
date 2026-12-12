@@ -64,7 +64,7 @@ function harness(saved = storage(), fakeTimers = false) {
     }
     clock.now = end; await tick(); await tick();
   }
-  const requests = [];
+  const requests = [], logoutRequests = [];
   const modules = new Map();
   const state = [];
   const effects = [];
@@ -102,9 +102,13 @@ function harness(saved = storage(), fakeTimers = false) {
   function request(method, url, data, config = {}) {
     let pending = Promise.resolve({ ...config, method, url, data, headers: { ...config.headers } });
     // Match Axios's asynchronous interceptor boundary before actual dispatch.
-    if (control.beforeInterceptors) pending = pending.then(async config => { await control.beforeInterceptors(); return config; });
+    if (control.beforeInterceptors && url !== '/auth/logout') pending = pending.then(async config => { await control.beforeInterceptors(); return config; });
     for (const interceptor of requestInterceptors) pending = pending.then(interceptor);
     return pending.then(prepared => {
+      if (prepared.url === '/auth/logout') {
+        logoutRequests.push(prepared);
+        return control.logout ? control.logout(prepared) : { data: { revoked: true }, config: prepared };
+      }
       requests.push(prepared);
       let result = Promise.resolve().then(() => prepared.url === '/auth/guest' ? control.fetchGuest().then(async response => { if (!response.ok) throw new Error('Guest login failed'); return { data: await response.json() }; }) : control.dispatch(prepared)).then(reply => {
         // Success fixtures implement the current epoch acknowledgement contract.
@@ -195,7 +199,7 @@ function harness(saved = storage(), fakeTimers = false) {
   const enqueue = async (type = 'complete-lesson', data = payload) => {
     await queue.pushToOfflineQueue(type, { ...(type === 'complete-lesson' ? { progressEpoch: 0 } : type === 'reset-progress' ? { expectedEpoch: 0 } : {}), ...data }, session.getOfflineQueueSession().ownerNamespace);
   };
-  return { advanceTimers, advance: ms => { clock.now += ms; }, load, saved, requests, control, queue, session, auth, mount, enqueue,
+  return { advanceTimers, advance: ms => { clock.now += ms; }, load, saved, requests, logoutRequests, control, queue, session, auth, mount, enqueue,
     authApi: load('authApi'), progressApi: load('progressApi'), client: load('apiClient').default };
 }
 
@@ -862,7 +866,7 @@ test('Phase 5E: old-token 401 cannot invalidate the same owner with a replacemen
 test('Phase 5E: invalid login credentials do not revoke a separate current authenticated token', async () => {
   const h = await durableHarness();
   h.control.dispatch = async () => { throw { response: { status: 401 } }; };
-  await assert.rejects(h.client.post('/auth/login', { email: 'other@example.com', password: 'wrong' }));
+  await assert.rejects(h.client.post('/auth/login', { email: 'other@example.com', password: crypto.randomUUID() }));
   assert.equal(h.auth().token, `test-${A}`);
 });
 
