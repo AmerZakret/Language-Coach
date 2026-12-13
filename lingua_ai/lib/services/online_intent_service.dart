@@ -100,8 +100,10 @@ class OnlineIntentService {
       final files = payload['files'];
       if (fields is! Map<String, dynamic> ||
           fields['learningLanguage'] != item['language'] ||
+          (fields.containsKey('acceptedRules') &&
+              fields['acceptedRules'] != 'community-v1') ||
           fields.keys.any(
-            (key) => !['learningLanguage', 'text'].contains(key),
+            (key) => !['learningLanguage', 'text', 'acceptedRules'].contains(key),
           ) ||
           fields.values.any(
             (value) => value is! String || value.length > 20000,

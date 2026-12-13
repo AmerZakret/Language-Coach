@@ -3,7 +3,12 @@ import { Document, Schema as MongooseSchema, Types } from 'mongoose';
 
 @Schema({ timestamps: true })
 export class Flashcard extends Document {
-  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'User', required: true, index: true })
+  @Prop({
+    type: MongooseSchema.Types.ObjectId,
+    ref: 'User',
+    required: true,
+    index: true,
+  })
   userId: string;
 
   @Prop({ required: true })
@@ -53,4 +58,7 @@ export class Flashcard extends Document {
 }
 
 export const FlashcardSchema = SchemaFactory.createForClass(Flashcard);
-FlashcardSchema.index({ userId: 1, targetLanguage: 1, targetWord: 1 }, { unique: true });
+FlashcardSchema.index(
+  { userId: 1, targetLanguage: 1, targetWord: 1 },
+  { unique: true },
+);

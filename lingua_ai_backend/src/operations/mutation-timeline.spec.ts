@@ -383,7 +383,11 @@ describe('10B public mutation fencing on disposable replica set', () => {
   });
   test('a forged matching timeline grants no access to another owner resource', async () => {
     const post = await call('post', '/community/posts')
-      .send({ text: 'private ownership', learningLanguage: 'en' })
+      .send({
+        text: 'private ownership',
+        acceptedRules: 'community-v1',
+        learningLanguage: 'en',
+      })
       .expect(201);
     const foreign = await app
       .get<Model<User>>(getModelToken(User.name))
@@ -445,6 +449,7 @@ describe('10B public mutation fencing on disposable replica set', () => {
             : domain === 'community-create'
               ? call('post', '/community/posts', A, '2', key).send({
                   text: 'post',
+                  acceptedRules: 'community-v1',
                   learningLanguage: 'en',
                 })
               : send(A, key);
@@ -577,7 +582,11 @@ describe('10B public mutation fencing on disposable replica set', () => {
         .png()
         .toBuffer();
       const existing = await call('post', '/community/posts')
-        .send({ learningLanguage: 'en', text: 'preserve me' })
+        .send({
+          acceptedRules: 'community-v1',
+          learningLanguage: 'en',
+          text: 'preserve me',
+        })
         .expect(201);
       const posts = db.db!.collection('communityposts');
       const beforePosts = await posts.find().toArray();
@@ -592,6 +601,7 @@ describe('10B public mutation fencing on disposable replica set', () => {
             : `/community/posts/${(existing.body as { _id: string })._id}`;
         const rejected = call(method, path)
           .attach('image', image, 'fixture.png')
+          .field('acceptedRules', 'community-v1')
           .field('learningLanguage', 'en');
         for (const field of fields) rejected.field(field, 'fixture');
         await rejected.timeout({ response: 5000, deadline: 10000 }).expect(400);
@@ -605,7 +615,11 @@ describe('10B public mutation fencing on disposable replica set', () => {
       );
       // A valid request still commits once after parser rejection.
       await call('post', '/community/posts')
-        .send({ learningLanguage: 'en', text: 'still healthy' })
+        .send({
+          acceptedRules: 'community-v1',
+          learningLanguage: 'en',
+          text: 'still healthy',
+        })
         .expect(201);
       expect((await readTimelineControl(db, 2000)).fenceVersion).toBe(
         beforeFence + 1,
@@ -633,6 +647,7 @@ describe('10B public mutation fencing on disposable replica set', () => {
       'store',
     );
     await call('post', '/community/posts', B)
+      .field('acceptedRules', 'community-v1')
       .field('learningLanguage', 'en')
       .attach('image', Buffer.from('never decoded'), 'image.png')
       .expect(409);
@@ -665,6 +680,7 @@ describe('10B public mutation fencing on disposable replica set', () => {
       return url;
     });
     await call('post', '/community/posts')
+      .field('acceptedRules', 'community-v1')
       .field('learningLanguage', 'en')
       .attach('image', image, 'image.png')
       .expect(503);

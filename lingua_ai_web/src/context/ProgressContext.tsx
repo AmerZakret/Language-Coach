@@ -76,7 +76,7 @@ export const ProgressProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       } catch (error) {
         if (!isCurrent()) return;
         setProgressError(classifySyncFailure(error));
-        console.error('Progress sync failed', error);
+        console.error('Progress sync failed');
       }
     }
     if (isCurrent()) setProgress(previous => isCurrent() ? currentDisplay() : previous);

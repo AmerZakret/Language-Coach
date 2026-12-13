@@ -8,7 +8,7 @@ import 'data_timeline.dart';
 
 class BetaApi {
   static Future<Map<String, dynamic>> _write(
-      String path, {Map<String, String>? body, String method = 'POST'}) async {
+      String path, {Map<String, Object>? body, String method = 'POST'}) async {
     final auth = AuthService();
     final original = auth.captureSession();
     final bearer = auth.token;
@@ -60,8 +60,8 @@ class BetaApi {
 
   static Future<bool> deletionPending() async => (await _read('/auth/deletion'))['status'] == 'pending';
 
-  static Future<void> deleteAccount(String password) async {
-    if ((await _write('/auth/deletion', body: {'password': password}))['status'] != 'pending') {
+  static Future<void> deleteAccount(String? password) async {
+    if ((await _write('/auth/deletion', body: password == null ? {'confirmGuestRemoval': true} : {'password': password}))['status'] != 'pending') {
       throw StateError('Deletion request was not acknowledged');
     }
   }

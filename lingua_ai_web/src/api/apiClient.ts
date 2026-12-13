@@ -109,10 +109,8 @@ apiClient.interceptors.response.use(
       await invalidateCurrentSession(config.sessionSnapshot).catch(() => {});
     }
     console.error('API Request Failed:', {
-      url: error.config?.url,
       method: error.config?.method,
       status: error.response?.status,
-      message: error.message,
     });
     return Promise.reject(error);
   }

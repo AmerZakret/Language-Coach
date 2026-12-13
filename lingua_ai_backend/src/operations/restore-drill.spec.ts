@@ -74,6 +74,7 @@ describe('10E physical disposable snapshot/restore drill', () => {
   async function postImage(key: string = randomUUID()) {
     return drill
       .call('post', '/community/posts', A, key)
+      .field('acceptedRules', 'community-v1')
       .field('learningLanguage', 'en')
       .field('text', 'synthetic')
       .attach('image', await image(), 'image.png')
@@ -118,7 +119,11 @@ describe('10E physical disposable snapshot/restore drill', () => {
         .expect(201);
       const post = await drill
         .call('post', '/community/posts')
-        .send({ text: 'baseline', learningLanguage: 'en' })
+        .send({
+          text: 'baseline',
+          acceptedRules: 'community-v1',
+          learningLanguage: 'en',
+        })
         .expect(201);
       if (domain === 'progress-reset')
         await drill
@@ -173,9 +178,11 @@ describe('10E physical disposable snapshot/restore drill', () => {
             id,
           );
         if (domain === 'community-create')
-          return drill
-            .call('post', '/community/posts', timeline, id)
-            .send({ text: 'new', learningLanguage: 'en' });
+          return drill.call('post', '/community/posts', timeline, id).send({
+            text: 'new',
+            acceptedRules: 'community-v1',
+            learningLanguage: 'en',
+          });
         if (domain === 'community-update')
           return drill
             .call(
@@ -184,7 +191,11 @@ describe('10E physical disposable snapshot/restore drill', () => {
               timeline,
               id,
             )
-            .send({ text: 'new', expectedRevision: 0 });
+            .send({
+              acceptedRules: 'community-v1',
+              text: 'new',
+              expectedRevision: 0,
+            });
         if (domain === 'community-delete')
           return drill
             .call(
@@ -448,6 +459,7 @@ describe('10E physical disposable snapshot/restore drill', () => {
     });
     await drill
       .call('post', '/community/posts')
+      .field('acceptedRules', 'community-v1')
       .field('learningLanguage', 'en')
       .attach('image', await image(), 'image.png')
       .expect(503);
@@ -520,6 +532,7 @@ describe('10E physical disposable snapshot/restore drill', () => {
     );
     await drill
       .call('post', '/community/posts', A, key)
+      .field('acceptedRules', 'community-v1')
       .field('learningLanguage', 'en')
       .attach('image', await image(), 'image.png')
       .expect(409);
@@ -634,6 +647,7 @@ describe('10E physical disposable snapshot/restore drill', () => {
       });
       const pending = drill
         .call('post', '/community/posts')
+        .field('acceptedRules', 'community-v1')
         .field('learningLanguage', 'en')
         .attach('image', await image(), 'image.png')
         .then((response) => response);
@@ -760,7 +774,11 @@ describe('10E physical disposable snapshot/restore drill', () => {
   test('operator rejects known timeline reuse, restarts retain B, matching timeline cannot bypass ownership', async () => {
     const post = await drill
       .call('post', '/community/posts')
-      .send({ text: 'baseline', learningLanguage: 'en' })
+      .send({
+        text: 'baseline',
+        acceptedRules: 'community-v1',
+        learningLanguage: 'en',
+      })
       .expect(201);
     const s0 = await drill.snapshot();
     await drill.restoreB(s0);

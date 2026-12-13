@@ -59,8 +59,17 @@ export function AuthPage({ initialMode }: AuthPageProps) {
   };
 
   const handleGuest = async () => {
-    await loginAsGuest();
-    navigate("/");
+    if (loading) return;
+    const current = captureSession();
+    setLoading(true);
+    try {
+      await loginAsGuest();
+      navigate("/");
+    } catch {
+      if (current()) setError(t("safety_request_failed"));
+    } finally {
+      if (current()) setLoading(false);
+    }
   };
 
   return (
@@ -100,7 +109,7 @@ export function AuthPage({ initialMode }: AuthPageProps) {
               {!loading && <ArrowRight size={17} aria-hidden="true" />}
             </button>
           </form>
-          <button onClick={handleGuest} type="button" className="w-full btn-secondary mt-3">
+          <button disabled={loading} onClick={handleGuest} type="button" className="w-full btn-secondary mt-3">
             <Sparkles size={17} aria-hidden="true" />{t("continue_as_guest")}
           </button>
           <button className="lugani-auth-switch" type="button" onClick={() => {

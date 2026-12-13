@@ -1,7 +1,23 @@
 import { IsTargetLanguage } from '../../common/target-language';
-import { IsNotEmpty, IsOptional, IsString, MaxLength } from 'class-validator';
+import {
+  Equals,
+  ValidateIf,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  MaxLength,
+} from 'class-validator';
 
-export class CreateCommunityPostDto {
+export class CommunityRulesDto {
+  @ValidateIf(
+    (_dto, value: unknown) =>
+      process.env.NODE_ENV === 'production' || value !== undefined,
+  )
+  @Equals('community-v1')
+  acceptedRules?: string;
+}
+
+export class CreateCommunityPostDto extends CommunityRulesDto {
   @IsString()
   @IsNotEmpty()
   @IsTargetLanguage()

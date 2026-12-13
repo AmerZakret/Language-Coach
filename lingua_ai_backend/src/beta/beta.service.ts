@@ -18,6 +18,7 @@ import { MutationTimeline } from '../operations/mutation-timeline';
 import {
   activePost,
   betaRecords,
+  betaIndexes,
   recordId,
   sessionRecordId,
 } from './beta-records';
@@ -55,15 +56,7 @@ export class BetaService implements OnModuleInit {
       this.config.get('TIMELINE_AUTHORITY_MODE') !== 'DURABLE_REQUIRED' &&
       this.config.get('DEPLOYMENT_PROFILE') !== 'DURABLE_REQUIRED'
     ) {
-      await this.records.createIndexes([
-        { key: { expiresAt: 1 }, expireAfterSeconds: 0, name: 'beta_expiry' },
-        {
-          key: { kind: 1, status: 1, createdAt: 1, _id: 1 },
-          name: 'beta_pending',
-        },
-        { key: { reporter: 1, createdAt: -1 }, name: 'beta_reporter_day' },
-        { key: { targetOwner: 1 }, name: 'beta_target_owner' },
-      ]);
+      await this.records.createIndexes(betaIndexes);
     }
   }
 
@@ -168,23 +161,13 @@ export class BetaService implements OnModuleInit {
     const id = recordId('report', owner, report.kind, target);
     return this.timeline.transaction('content-report', async (session) => {
       if (
-        await this.records.findOne(
+        report.kind !== 'author' &&
+        (await this.records.findOne(
           { _id: id },
           { projection: { _id: 1 }, session },
-        )
+        ))
       ) {
         return { submitted: true };
-      }
-      if (
-        (await this.records.countDocuments(
-          { reporter: owner, createdAt: { $gte: new Date(Date.now() - day) } },
-          { session, limit: 20, maxTimeMS: 4000 },
-        )) >= 20
-      ) {
-        throw new HttpException(
-          'Daily reporting limit reached.',
-          HttpStatus.TOO_MANY_REQUESTS,
-        );
       }
       let targetOwner = owner;
       let evidence = writing?.evidence;
@@ -202,7 +185,7 @@ export class BetaService implements OnModuleInit {
         if (!row) throw new NotFoundException();
         evidence = row.message.slice(0, 400);
       }
-      if (report.kind === 'post') {
+      if (report.kind === 'post' || report.kind === 'author') {
         const row = await this.db
           .collection<{ _id: Types.ObjectId; userId: string }>('communityposts')
           .findOne(
@@ -211,6 +194,8 @@ export class BetaService implements OnModuleInit {
           );
         if (!row) throw new NotFoundException();
         targetOwner = row.userId;
+        if (report.kind === 'author' && targetOwner === owner)
+          throw new BadRequestException();
         if (
           await this.db
             .collection('users')
@@ -221,8 +206,31 @@ export class BetaService implements OnModuleInit {
         )
           throw new NotFoundException();
       }
+      const reportId =
+        report.kind === 'author'
+          ? recordId('report', owner, 'author', targetOwner)
+          : id;
+      if (
+        report.kind === 'author' &&
+        (await this.records.findOne(
+          { _id: reportId },
+          { projection: { _id: 1 }, session },
+        ))
+      )
+        return { submitted: true };
+      if (
+        (await this.records.countDocuments(
+          { reporter: owner, createdAt: { $gte: new Date(Date.now() - day) } },
+          { session, limit: 20, maxTimeMS: 4000 },
+        )) >= 20
+      ) {
+        throw new HttpException(
+          'Daily reporting limit reached.',
+          HttpStatus.TOO_MANY_REQUESTS,
+        );
+      }
       await this.records.updateOne(
-        { _id: id },
+        { _id: reportId },
         {
           $setOnInsert: {
             kind: report.kind,
@@ -247,7 +255,10 @@ export class BetaService implements OnModuleInit {
     await this.staff(owner, 'moderator');
     const reports = await this.records
       .find(
-        { kind: { $in: ['post', 'chat', 'writing'] }, status: 'pending' },
+        {
+          kind: { $in: ['post', 'author', 'chat', 'writing'] },
+          status: 'pending',
+        },
         {
           projection: {
             kind: 1,
@@ -264,7 +275,10 @@ export class BetaService implements OnModuleInit {
       .limit(50)
       .toArray();
     const targets = reports
-      .filter((item) => item.kind === 'post' && item.target)
+      .filter(
+        (item) =>
+          (item.kind === 'post' || item.kind === 'author') && item.target,
+      )
       .map((item) => objectId(item.target!));
     const posts = await this.db
       .collection<{ _id: Types.ObjectId; text?: string; imageUrl?: string }>(
@@ -296,7 +310,7 @@ export class BetaService implements OnModuleInit {
     return this.timeline.transaction('moderation-resolve', async (session) => {
       await this.staff(owner, 'moderator', session);
       const row = await this.records.findOne(
-        { _id: id, kind: { $in: ['post', 'chat', 'writing'] } },
+        { _id: id, kind: { $in: ['post', 'author', 'chat', 'writing'] } },
         { session },
       );
       if (!row) throw new NotFoundException();
@@ -305,7 +319,11 @@ export class BetaService implements OnModuleInit {
         return { outcome: action };
       }
       if (action === 'hide' || action === 'restrict') {
-        if (row.kind !== 'post' || !row.target || !row.targetOwner)
+        if (
+          (row.kind !== 'post' && row.kind !== 'author') ||
+          !row.target ||
+          !row.targetOwner
+        )
           throw new BadRequestException();
         if (action === 'restrict') {
           const result = await this.db.collection('users').updateOne(
@@ -371,7 +389,11 @@ export class BetaService implements OnModuleInit {
     return { status: row?.status ?? 'none', requestedAt: row?.createdAt };
   }
 
-  async requestDeletion(owner: string, password: string) {
+  async requestDeletion(
+    owner: string,
+    password?: string,
+    confirmGuestRemoval = false,
+  ) {
     const members = this.db.collection<{
       _id: Types.ObjectId;
       isGuest?: boolean;
@@ -381,14 +403,25 @@ export class BetaService implements OnModuleInit {
       { _id: objectId(owner), deletedAt: null },
       { projection: { passwordHash: 1, isGuest: 1 }, maxTimeMS: 4000 },
     );
-    if (!user || user.isGuest || !(await compare(password, user.passwordHash)))
-      throw new ForbiddenException();
+    if (!user) throw new ForbiddenException();
+    const authorized =
+      user.isGuest === true
+        ? confirmGuestRemoval === true && password === undefined
+        : !confirmGuestRemoval &&
+          typeof password === 'string' &&
+          (await compare(password, user.passwordHash));
+    if (!authorized) throw new ForbiddenException();
     await this.timeline.transaction(
       'account-deletion-request',
       async (session) => {
         if (
           !(await members.findOne(
-            { _id: user._id, passwordHash: user.passwordHash, deletedAt: null },
+            {
+              _id: user._id,
+              passwordHash: user.passwordHash,
+              isGuest: user.isGuest === true ? true : { $ne: true },
+              deletedAt: null,
+            },
             { session, projection: { _id: 1 } },
           ))
         )
@@ -443,7 +476,10 @@ export class BetaService implements OnModuleInit {
         );
         if (!request) throw new NotFoundException();
         if (request.status === 'application_data_removed')
-          return { status: request.status };
+          return {
+            status: request.status,
+            physicalDisposition: 'operator_review_pending',
+          };
         const members = this.db.collection('users');
         const user = await members.findOne(
           {
@@ -526,7 +562,7 @@ export class BetaService implements OnModuleInit {
           }
         }
         const reported = {
-          kind: { $in: ['post', 'chat', 'writing'] },
+          kind: { $in: ['post', 'author', 'chat', 'writing'] },
           $or: [{ reporter: owner }, { targetOwner: owner }],
         };
         if (
@@ -584,13 +620,17 @@ export class BetaService implements OnModuleInit {
           {
             $set: {
               status: 'application_data_removed',
+              physicalDisposition: 'operator_review_pending',
               operator,
               resolvedAt: now,
             },
           },
           { session },
         );
-        return { status: 'application_data_removed' };
+        return {
+          status: 'application_data_removed',
+          physicalDisposition: 'operator_review_pending',
+        };
       },
     );
   }

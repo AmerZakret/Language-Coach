@@ -24,7 +24,7 @@ export function RecoveryRequest({ email }: { email: string }) {
   </div>;
 }
 
-export function AccountDeletion() {
+export function AccountDeletion({ guest }: { guest: boolean }) {
   const { t } = useLanguage();
   const [open, setOpen] = useState(false);
   const [password, setPassword] = useState('');
@@ -50,17 +50,17 @@ export function AccountDeletion() {
       setBusy(true);
       setError(false);
       try {
-        if ((await requestDeletion(password)).status !== 'pending') throw new Error('Unacknowledged request');
+        if ((await requestDeletion(guest ? undefined : password)).status !== 'pending') throw new Error('Unacknowledged request');
         setPending(true);
       } catch { setError(true); }
       finally { setPassword(''); setBusy(false); }
     }}>
-      <p>{t('deletion_disclosure')}</p>
-      <label className="block">{t('password')}
+      <p>{t(guest ? 'guest_deletion_disclosure' : 'deletion_disclosure')}</p>
+      {!guest && <label className="block">{t('password')}
         <input className="form-input" type="password" required autoComplete="current-password"
           maxLength={128} value={password} onChange={event => setPassword(event.target.value)} />
-      </label>
-      <button type="submit" disabled={busy || !password} className="btn-danger">{t('deletion_submit')}</button>
+      </label>}
+      <button type="submit" disabled={busy || (!guest && !password)} className="btn-danger">{t('deletion_submit')}</button>
       {error && <p role="alert">{t('safety_request_failed')}</p>}
     </form>}
   </div>;

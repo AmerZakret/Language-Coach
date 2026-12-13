@@ -1,9 +1,10 @@
+import { AccountDeletion } from './components/AccountSafety';
 import { TimelineBoundary } from './components/TimelineBoundary';
 import { ClientRecoveryNotice } from './components/ClientRecoveryNotice';
 import { ReleaseCompatibilityNotice } from './components/ReleaseCompatibilityNotice';
-import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Link, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
-import { LanguageProvider } from './context/LanguageContext';
+import { LanguageProvider, useLanguage } from './context/LanguageContext';
 import { TargetLanguageProvider } from './context/TargetLanguageContext';
 import { SyncProvider } from './context/SyncContext';
 import { ProgressProvider } from './context/ProgressContext';
@@ -24,14 +25,23 @@ import { CommunityPage } from './pages/CommunityPage';
 import { PracticePage } from './pages/PracticePage';
 
 function AppRoutes() {
-  const { user, loading } = useAuth();
+  const { user, loading, token } = useAuth();
+  const { t } = useLanguage();
 
   if (loading) {
-    return <div className="loading-screen"><div className="spinner"></div></div>;
+    return <div className="loading-screen" role="status" aria-label={t("loading")}><div className="spinner"></div></div>;
   }
 
   return (
     <Routes>
+      <Route path="/account-deletion" element={<main className="lugani-reading lugani-page">
+        <h1>{t('deletion_page_title')}</h1>
+        <p>{t(user?.isGuest ? 'guest_deletion_disclosure' : 'deletion_disclosure')}</p>
+        {token && user && <AccountDeletion key={user.id} guest={!!user.isGuest} />}
+        {!user && <Link className="btn-primary" to="/login">{t('sign_in')}</Link>}
+        {!user && <p>{t('deletion_profile_path')}</p>}
+        {user && !token && <><p>{t('local_guest_deletion_help')}</p><Link to="/profile">{t('profile_settings_title')}</Link></>}
+      </main>} />
       <Route path="/login" element={!user ? <LoginPage /> : <Navigate to="/" replace />} />
       <Route path="/register" element={!user ? <RegisterPage /> : <Navigate to="/" replace />} />
       

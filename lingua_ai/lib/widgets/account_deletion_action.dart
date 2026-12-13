@@ -90,8 +90,8 @@ class _DeletionDialogState extends State<_DeletionDialog> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(lang.getString('deletion_disclosure')),
-                TextField(
+                Text(lang.getString(AuthService().isGuest ? 'guest_deletion_disclosure' : 'deletion_disclosure')),
+                if (!AuthService().isGuest) TextField(
                   controller: _password,
                   obscureText: true,
                   maxLength: 128,
@@ -113,7 +113,7 @@ class _DeletionDialogState extends State<_DeletionDialog> {
                   ? null
                   : () async {
                       if (!widget.session.isDataCurrent ||
-                          _password.text.isEmpty) {
+                          (!AuthService().isGuest && _password.text.isEmpty)) {
                         return;
                       }
                       setState(() {
@@ -121,7 +121,7 @@ class _DeletionDialogState extends State<_DeletionDialog> {
                         _error = false;
                       });
                       try {
-                        await BetaApi.deleteAccount(_password.text);
+                        await BetaApi.deleteAccount(AuthService().isGuest ? null : _password.text);
                         if (context.mounted && widget.session.isDataCurrent) {
                           Navigator.pop(context, true);
                         }

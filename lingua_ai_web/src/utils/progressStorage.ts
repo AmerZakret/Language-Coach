@@ -64,8 +64,8 @@ export const loadProgress = (userKey: string, targetLanguage: string, legacyRegi
       const progress = parseProgress(parsed);
       const epoch = getOwnerProgressEpoch(userKey);
       if (progress && (epoch === undefined || progress.progressEpoch === undefined || progress.progressEpoch === epoch)) return progress;
-    } catch (e) {
-      console.error('Failed to parse progress data', e);
+    } catch {
+      console.error('Failed to parse progress data');
     }
   }
   return DEFAULT_PROGRESS;

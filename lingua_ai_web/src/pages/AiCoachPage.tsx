@@ -297,7 +297,7 @@ export function AiCoachPage() {
                 </div>
                 <div className="px-4 py-3 rounded-2xl flex items-center gap-1.5" style={{ background: "var(--l-surface)", border: "1px solid var(--l-border)" }}>
                   {[0, 1, 2].map((i) => (
-                    <div key={i} className="w-1.5 h-1.5 rounded-full" style={{ background: "#6366F1", animation: `bounce 1.2s ${i * 0.2}s infinite` }} />
+                    <div key={i} className="w-1.5 h-1.5 rounded-full" style={{ background: "#6366F1", animation: `coach-typing 1.2s ${i * 0.2}s infinite` }} />
                   ))}
                 </div>
               </div>
@@ -340,7 +340,6 @@ export function AiCoachPage() {
         </div>
       </form>
 
-      <style>{`@keyframes bounce { 0%, 80%, 100% { transform: translateY(0); opacity: 0.5; } 40% { transform: translateY(-6px); opacity: 1; } }`}</style>
     </div>
   );
 }

@@ -1,5 +1,6 @@
 import {
   IsEmail,
+  IsBoolean,
   IsIn,
   IsOptional,
   IsString,
@@ -17,8 +18,8 @@ const reasons = [
 ] as const;
 
 export class ReportDto {
-  @IsIn(['post', 'chat', 'writing'])
-  kind: 'post' | 'chat' | 'writing';
+  @IsIn(['post', 'author', 'chat', 'writing'])
+  kind: 'post' | 'author' | 'chat' | 'writing';
 
   @IsString()
   @MaxLength(3300)
@@ -45,8 +46,13 @@ export class RecoveryDto {
 }
 
 export class DeletionDto {
+  @IsOptional()
+  @IsBoolean()
+  confirmGuestRemoval?: boolean;
+
+  @IsOptional()
   @IsString()
   @MinLength(1)
   @MaxLength(128)
-  password: string;
+  password?: string;
 }

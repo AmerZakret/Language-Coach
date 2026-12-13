@@ -152,7 +152,7 @@ export function ProfilePage() {
           </div>
         )}
       </section>
-      {token && !isGuest && <AccountDeletion />}
+      {token && <AccountDeletion key={user?.id} guest={isGuest} />}
       {logoutError && <p role="alert">{t('logout_unconfirmed')}</p>}
       <button type="button" disabled={loggingOut} onClick={async () => {
         if (!window.confirm(t('logout_confirm'))) return;

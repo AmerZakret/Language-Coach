@@ -148,6 +148,7 @@ class CommunityService {
 
   Future<CommunityPost> createPost({
     required String learningLanguage,
+    bool acceptedRules = false,
     String? text,
     String? imagePath,
     SessionSnapshot? expectedSession,
@@ -159,6 +160,7 @@ class CommunityService {
       _requireSession(session);
       final target = TargetLanguage.code(learningLanguage);
       final fields = <String, String>{'learningLanguage': target,
+        if (acceptedRules) 'acceptedRules': 'community-v1',
         if (text?.trim().isNotEmpty == true) 'text': text!.trim()};
       final intent = await OnlineIntentService.beginCommunityCreate(target, fields,
           operationId: operationId,
@@ -185,6 +187,7 @@ class CommunityService {
         request.headers['Authorization'] = 'Bearer $token';
       }
 
+      if (acceptedRules) request.fields['acceptedRules'] = 'community-v1';
       request.fields['learningLanguage'] =
           TargetLanguage.code(learningLanguage);
       if (text != null && text.trim().isNotEmpty) {
@@ -249,6 +252,7 @@ class CommunityService {
   }
 
   Future<CommunityPost> updatePost({
+    bool acceptedRules = false,
     required String postId,
     required int expectedRevision,
     String? text,
@@ -277,6 +281,7 @@ class CommunityService {
               [postId, expectedRevision, text, removeImage, newImagePath]));
       final request = http.MultipartRequest('PUT', uri);
       request.headers['X-Idempotency-Key'] = id;
+      if (acceptedRules) request.fields['acceptedRules'] = 'community-v1';
       request.fields['expectedRevision'] = '$expectedRevision';
 
       if (token.isNotEmpty) {

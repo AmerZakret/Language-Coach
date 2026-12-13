@@ -311,6 +311,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
     try {
       await _communityService.createPost(
         learningLanguage: _learningLanguage,
+        acceptedRules: true,
         text: text.isNotEmpty ? text : null,
         imagePath: _selectedImage?.path,
         expectedSession: session,
@@ -424,6 +425,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
               content: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  Text(lang.getString('community_rules')),
                   TextField(
                     controller: editController,
                     maxLines: 4,
@@ -462,6 +464,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
                           setDialogState(() => isSaving = true);
                           try {
                             await _communityService.updatePost(
+                              acceptedRules: true,
                               expectedRevision: post.revision,
                               postId: post.id,
                               text: text,
@@ -900,6 +903,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
           ],
           const SizedBox(height: 16),
 
+          Text(lang.getString('community_rules')),
           // Bottom Buttons
           Row(
             children: [
@@ -1030,14 +1034,15 @@ class _CommunityScreenState extends State<CommunityScreen> {
               if (!isOwner && !ConnectivityService().isOffline)
                 PopupMenuButton<String>(tooltip: lang.getString('community_actions'),
                   onSelected: (value) {
-                    if (value == 'report') {
-                      openContentReport(context, 'post', post.id);
+                    if (value == 'report' || value == 'author') {
+                      openContentReport(context, value == 'author' ? 'author' : 'post', post.id);
                     } else {
                       _changeBlock(post.userId, true);
                     }
                   },
                   itemBuilder: (_) => [
                     PopupMenuItem(value: 'report', child: Text(lang.getString('report_content'))),
+                    PopupMenuItem(value: 'author', child: Text(lang.getString('report_author'))),
                     PopupMenuItem(value: 'block', child: Text(lang.getString('block_user'))),
                   ],
                 ),

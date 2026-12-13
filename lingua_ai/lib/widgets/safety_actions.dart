@@ -73,7 +73,7 @@ class _ContentReportState extends State<_ContentReport> {
       builder: (context, _) {
         if (!widget.session.isDataCurrent) return const SizedBox.shrink();
         return AlertDialog(
-          title: Text(lang.getString('report_content')),
+          title: Text(lang.getString(widget.kind == 'author' ? 'report_author' : 'report_content')),
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -81,7 +81,7 @@ class _ContentReportState extends State<_ContentReport> {
                 if (_submitted)
                   Text(lang.getString('report_received'))
                 else ...[
-                  if (widget.kind != 'post')
+                  if (widget.kind == 'chat' || widget.kind == 'writing')
                     Text(lang.getString('private_report_disclosure')),
                   DropdownButtonFormField<String>(
                     initialValue: _reason,

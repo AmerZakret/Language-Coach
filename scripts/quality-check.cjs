@@ -166,6 +166,7 @@ const jobs = {
       "--test",
       "scripts/quality-tools.test.cjs",
       "scripts/release-artifacts.test.cjs",
+        "scripts/render-web-config.test.cjs",
       "scripts/validate-staging-deployment.test.cjs",
       "scripts/application-pg-checkout.test.cjs",
     ]);

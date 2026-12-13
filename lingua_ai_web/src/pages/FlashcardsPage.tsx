@@ -175,9 +175,9 @@ export function FlashcardsPage() {
 
       writeTimelineCache(`flashcards_all_${userId}_${targetLanguage}`, JSON.stringify(allRes.data), localOnly);
       writeTimelineCache(`flashcards_due_${userId}_${targetLanguage}`, JSON.stringify(dueRes.data), localOnly);
-    } catch (e) {
+    } catch {
       if (!isCurrent()) return;
-      console.error("Failed to fetch cards from server, loading cached.", e);
+      console.error("Failed to fetch cards from server, loading cached.");
       loadCachedCards();
       
       setError(t("offline_data"));
@@ -412,7 +412,7 @@ export function FlashcardsPage() {
       fetchCards();
     } catch (err: any) {
       if (!isCurrent()) return;
-      console.error("Failed to save card", err);
+      console.error("Failed to save card");
       setError(err.response?.data?.message || t("failed_save_card"));
     }
   };
@@ -456,9 +456,9 @@ export function FlashcardsPage() {
       showSuccess(t("flashcard_deleted"));
       setDeleteConfirmId(null);
       fetchCards();
-    } catch (err: any) {
+    } catch {
       if (!isCurrent()) return;
-      console.error("Failed to delete card", err);
+      console.error("Failed to delete card");
       setError(t("failed_delete_card"));
     }
   };

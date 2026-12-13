@@ -30,6 +30,7 @@ export type BetaRecord = {
   outcome?: string;
   emailDigest?: string;
   createdAt?: Date;
+  physicalDisposition?: 'operator_review_pending';
   resolvedAt?: Date;
   expiresAt?: Date;
 };
@@ -37,3 +38,13 @@ export type BetaRecord = {
 export function betaRecords(connection: Connection) {
   return connection.db!.collection<BetaRecord>(BETA_RECORDS);
 }
+
+export const betaIndexes: import('mongoose').mongo.IndexDescription[] = [
+  { key: { expiresAt: 1 }, expireAfterSeconds: 0, name: 'beta_expiry' },
+  {
+    key: { kind: 1, status: 1, createdAt: 1, _id: 1 },
+    name: 'beta_pending',
+  },
+  { key: { reporter: 1, createdAt: -1 }, name: 'beta_reporter_day' },
+  { key: { targetOwner: 1 }, name: 'beta_target_owner' },
+];

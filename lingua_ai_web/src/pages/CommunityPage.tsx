@@ -231,6 +231,7 @@ export function CommunityPage() {
     try {
       const formData = new FormData();
       formData.append("learningLanguage", learningLanguage);
+      formData.append("acceptedRules", "community-v1");
       if (newPostText.trim()) {
         formData.append("text", newPostText);
       }
@@ -314,6 +315,7 @@ export function CommunityPage() {
     try {
       const formData = new FormData();
       formData.append("text", editingText.trim());
+      formData.append("acceptedRules", "community-v1");
       feedRevision.current++;
       formData.append('expectedRevision', String(post?.revision ?? 0));
       const operationId = operationFor(`edit:${postId}`, JSON.stringify([editingText.trim(), post?.revision ?? 0]));
@@ -511,6 +513,7 @@ export function CommunityPage() {
           </div>
         </div>
 
+        <p className="text-sm">{t("community_rules")}</p>
         {postSuccess && (
           <div className="flex items-center gap-1.5 p-2.5 rounded-xl text-[11px] font-semibold animate-fade-in justify-center animate-pulse"
                style={{ background: "rgba(34, 197, 94, 0.1)", color: "#22C55E", border: "1px solid rgba(34, 197, 94, 0.2)" }}>
@@ -623,7 +626,10 @@ export function CommunityPage() {
                 <div className="space-y-3">
                   {editingPostId === post._id ? (
                     <div className="space-y-2">
+                      <p className="text-sm">{t("community_rules")}</p>
                       <textarea
+                        aria-label={t("edit")}
+                        dir="auto"
                         value={editingText}
                         onChange={(e) => setEditingText(e.target.value)}
                         className="form-textarea resize-none text-sm"
@@ -646,7 +652,7 @@ export function CommunityPage() {
                       </div>
                     </div>
                   ) : (
-                    <p style={{ fontSize: "14px", color: "var(--l-text2)", whiteSpace: "pre-wrap", lineHeight: 1.5 }}>{post.text}</p>
+                    <p dir="auto" style={{ fontSize: "14px", color: "var(--l-text2)", whiteSpace: "pre-wrap", lineHeight: 1.5 }}>{post.text}</p>
                   )}
 
                   {imageUrl && (
@@ -669,6 +675,7 @@ export function CommunityPage() {
                 </div>
                 {!isOwner && <div className="flex flex-wrap gap-2 items-start">
                   <ReportAction kind="post" target={post._id} />
+                  <ReportAction kind="author" target={post._id} />
                   <button type="button" className="btn-secondary text-xs" disabled={blocking}
                     onClick={() => void changeBlock(post.userId, true)}>{t('block_user')}</button>
                 </div>}

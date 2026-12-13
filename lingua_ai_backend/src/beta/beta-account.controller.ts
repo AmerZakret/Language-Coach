@@ -50,6 +50,10 @@ export class BetaAccountController {
   @AbusePolicy('report')
   @HttpCode(202)
   deletion(@Req() request: MemberRequest, @Body() body: DeletionDto) {
-    return this.beta.requestDeletion(request.user.id, body.password);
+    return this.beta.requestDeletion(
+      request.user.id,
+      body.password,
+      body.confirmGuestRemoval,
+    );
   }
 }

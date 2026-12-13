@@ -40,8 +40,8 @@ export const QuickAddFlashcard: React.FC = () => {
       setWord('');
       setTranslation('');
       setTimeout(() => setSuccess(false), 3000);
-    } catch (e) {
-      console.error('Failed to add flashcard', e);
+    } catch {
+      console.error('Failed to add flashcard');
     } finally {
       setLoading(false);
     }

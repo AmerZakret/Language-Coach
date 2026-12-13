@@ -29,7 +29,7 @@ export const TargetLanguageProvider: React.FC<{ children: React.ReactNode }> = (
   useEffect(() => {
     if (user && !isGuest && user.targetLanguage && user.targetLanguage !== targetLanguage) {
       if (!tryTargetLanguageCode(user.targetLanguage)) {
-        console.error('Unsupported profile target language', user.targetLanguage);
+        console.error('Unsupported profile target language');
         return;
       }
       setTargetLanguageState(targetLanguageName(user.targetLanguage));
@@ -52,8 +52,8 @@ export const TargetLanguageProvider: React.FC<{ children: React.ReactNode }> = (
         const updatedUser = await updateProfile({ targetLanguage: lang }, operation);
         if (!isCurrent() || request !== languageRequest.current) return;
         await updateUser({ ...updatedUser, isGuest: false });
-      } catch (e) {
-        console.error('Failed to sync target language to backend', e);
+      } catch {
+        console.error('Failed to sync target language to backend');
       }
     }
   };

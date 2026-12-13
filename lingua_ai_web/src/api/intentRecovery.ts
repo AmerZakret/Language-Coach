@@ -15,7 +15,7 @@ async function dispatch(intent: OnlineIntent, sessionSnapshot: QueueSession) {
     headers: { 'X-Idempotency-Key': intent.id } };
   if (intent.kind === 'community-create') {
     const form = new FormData();
-    for (const field of ['learningLanguage', 'text']) {
+    for (const field of ['learningLanguage', 'text', 'acceptedRules']) {
       if (typeof intent.payload[field] === 'string') form.set(field, intent.payload[field] as string);
     }
     const image = intent.payload.image as { name: string; type: string; base64: string } | undefined;
@@ -73,7 +73,7 @@ export async function communityCreatePayload(form: FormData): Promise<Record<str
   const entries: [string, FormDataEntryValue][] = [];
   form.forEach((value, field) => entries.push([field, value]));
   for (const [field, value] of entries) {
-    if (field === 'learningLanguage' || field === 'text') {
+    if (field === 'learningLanguage' || field === 'text' || field === 'acceptedRules') {
       if (typeof value !== 'string') throw new Error('Invalid post field.');
       payload[field] = value;
     } else if (field === 'image' && typeof value !== 'string') {

@@ -247,7 +247,8 @@ class ProfileScreen extends StatelessWidget {
                     onChanged: theme.setDarkMode,
                   ),
                   const SizedBox(height: 16),
-                  if (!auth.isGuest && auth.token.isNotEmpty) const AccountDeletionAction(),
+                  if (auth.token.isNotEmpty)
+                    AccountDeletionAction(key: ValueKey(auth.captureSession().revision)),
                   OutlinedButton.icon(
                     onPressed: () async {
                       final session = auth.captureSession();

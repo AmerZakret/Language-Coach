@@ -1,7 +1,9 @@
 import { Type } from 'class-transformer';
 import { IsOptional, IsString, IsInt, Min, MaxLength, IsIn } from 'class-validator';
 
-export class UpdateCommunityPostDto {
+import { CommunityRulesDto } from './create-community-post.dto';
+
+export class UpdateCommunityPostDto extends CommunityRulesDto {
   @Type(() => Number)
   @IsInt()
   @Min(0)

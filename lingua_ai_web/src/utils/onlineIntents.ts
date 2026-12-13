@@ -73,8 +73,9 @@ function validate(intent: OnlineIntent, owner: string): boolean {
     && Object.keys(payload).every(field => ['message', 'language', 'targetLanguage'].includes(field));
   if (intent.kind === 'ai-clear') return Object.keys(payload).length === 1 && payload.targetLanguage === intent.language;
   if (intent.kind !== 'community-create' || payload.learningLanguage !== intent.language
+    || (payload.acceptedRules !== undefined && payload.acceptedRules !== 'community-v1')
     || (payload.text !== undefined && (typeof payload.text !== 'string' || payload.text.length > 20000))
-    || !Object.keys(payload).every(field => ['learningLanguage', 'text', 'image'].includes(field))) return false;
+    || !Object.keys(payload).every(field => ['learningLanguage', 'text', 'image', 'acceptedRules'].includes(field))) return false;
   const image = payload.image as { name?: unknown; type?: unknown; base64?: unknown } | undefined;
   return image === undefined || (!!image && typeof image.name === 'string' && image.name.length <= 255
     && typeof image.type === 'string' && /^image\/(png|jpeg|webp)$/.test(image.type)

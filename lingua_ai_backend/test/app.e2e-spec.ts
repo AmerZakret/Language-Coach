@@ -476,6 +476,20 @@ describe('application e2e (disposable infrastructure only)', () => {
     expect(result.items).toHaveLength(1);
     expect(result.items[0].evidence).toBe('Synthetic report content');
     expect(result.items[0]).not.toHaveProperty('reporter');
+    for (let i = 0; i < 2; i++) {
+      await request(server)
+        .post('/beta/reports')
+        .auth(reportAuth.bearer, reportAuth)
+        .send({ kind: 'author', target: id, reason: 'harassment' })
+        .expect(202);
+    }
+    expect(
+      await db.collection('betarecords').countDocuments({
+        kind: 'author',
+        targetOwner: owner.toHexString(),
+        status: 'pending',
+      }),
+    ).toBe(1);
     const hide = () =>
       request(server)
         .post(`${reportQueue}/${result.items[0].id}`)
@@ -497,6 +511,28 @@ describe('application e2e (disposable infrastructure only)', () => {
       .auth(authorAuth.bearer, authorAuth)
       .send({ password: choice })
       .expect(202);
+    await request(server)
+      .post('/auth/deletion')
+      .auth(authorAuth.bearer, authorAuth)
+      .send({ confirmGuestRemoval: true })
+      .expect(403);
+    const guest = (await request(server).post('/auth/guest').expect(201))
+      .body as { access_token: string; user: { id: string } };
+    for (let i = 0; i < 2; i++) {
+      await request(server)
+        .post('/auth/deletion')
+        .auth(guest.access_token, { type: 'bearer' })
+        .send({ confirmGuestRemoval: true })
+        .expect(202);
+    }
+    await request(server)
+      .post('/beta/privacy/deletions/' + guest.user.id)
+      .auth(privacyAuth.bearer, privacyAuth)
+      .expect(200);
+    await request(server)
+      .get('/users/me')
+      .auth(guest.access_token, { type: 'bearer' })
+      .expect(401);
     const deletion = `/beta/privacy/deletions/${owner.toHexString()}`;
     await request(server)
       .post(deletion)
@@ -506,7 +542,10 @@ describe('application e2e (disposable infrastructure only)', () => {
       await request(server)
         .post(deletion)
         .auth(privacyAuth.bearer, privacyAuth)
-        .expect(200, { status: 'application_data_removed' });
+        .expect(200, {
+          status: 'application_data_removed',
+          physicalDisposition: 'operator_review_pending',
+        });
     }
     await request(server)
       .get('/users/me')

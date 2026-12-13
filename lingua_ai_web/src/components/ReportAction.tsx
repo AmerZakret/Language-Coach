@@ -2,7 +2,7 @@
 import { useLanguage } from '../context/LanguageContext';
 import { reportContent } from '../api/betaApi';
 
-export function ReportAction({ kind, target }: { kind: 'post' | 'chat' | 'writing'; target: string }) {
+export function ReportAction({ kind, target }: { kind: 'post' | 'author' | 'chat' | 'writing'; target: string }) {
   const { t } = useLanguage();
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState('other');
@@ -11,7 +11,7 @@ export function ReportAction({ kind, target }: { kind: 'post' | 'chat' | 'writin
   const [status, setStatus] = useState('');
   return <div className="space-y-2">
     <button type="button" className="btn-secondary text-xs" aria-expanded={open}
-      onClick={() => setOpen(!open)}>{t('report_content')}</button>
+      onClick={() => setOpen(!open)}>{t(kind === 'author' ? 'report_author' : 'report_content')}</button>
     {open && <form className="space-y-2" onSubmit={async event => {
       event.preventDefault();
       if (busy) return;
@@ -25,7 +25,7 @@ export function ReportAction({ kind, target }: { kind: 'post' | 'chat' | 'writin
       } catch { setStatus(t('safety_request_failed')); }
       finally { setBusy(false); }
     }}>
-      {kind !== 'post' && <p className="text-sm">{t('private_report_disclosure')}</p>}
+      {(kind === 'chat' || kind === 'writing') && <p className="text-sm">{t('private_report_disclosure')}</p>}
       <label className="block">{t('report_reason')}
         <select className="form-input" value={reason} onChange={event => setReason(event.target.value)}>
           {['harassment', 'hate', 'sexual', 'violence', 'spam', 'other'].map(value =>

@@ -3,6 +3,7 @@
     encode gzip
     header X-Content-Type-Options nosniff
     header Referrer-Policy no-referrer
+    header Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self' blob: data:; media-src 'self' blob:; font-src 'self'; connect-src 'self' __API_ORIGIN__; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
     header X-Frame-Options DENY
 
     @hashed path_regexp hashed ^/assets/.*-[A-Za-z0-9_-]+\.(?:js|css|png|jpg|jpeg|webp|svg|ico|woff|woff2|ttf)$
