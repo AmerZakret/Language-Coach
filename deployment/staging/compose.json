@@ -60,7 +60,7 @@
         "NODE_ENV": "production",
         "PRONUNCIATION_HOST": "0.0.0.0",
         "PRONUNCIATION_PORT": "8001",
-        "PRONUNCIATION_SERVICE_TOKEN": "${STAGING_PRONUNCIATION_SERVICE_TOKEN:?supply a distinct local staging token}",
+        "PRONUNCIATION_SERVICE_TOKEN": "${STAGING_PRONUNCIATION_SERVICE_TOKEN:?}",
         "PRONUNCIATION_ALLOW_INSECURE_LOCAL": "false",
         "WHISPER_MODEL": "/models/model",
         "WHISPER_CACHE_DIR": "/models",
@@ -93,7 +93,7 @@
         "NODE_ENV": "production",
         "PORT": "3000",
         "MONGODB_URI": "mongodb://mongo:27017/lingua_staging?replicaSet=staging-rs",
-        "JWT_SECRET": "${STAGING_JWT_SECRET:?supply a distinct local staging secret}",
+        "JWT_SECRET": "${STAGING_JWT_SECRET:?}",
         "DATA_TIMELINE_ID": "${STAGING_TIMELINE_ID:?supply a synthetic staging timeline UUID}",
         "DATA_WRITE_MODE": "${STAGING_DATA_WRITE_MODE:-CLOSED}",
         "CLIENT_PROTOCOL_POLICY": "ENFORCE_MUTATIONS",
@@ -103,7 +103,7 @@
         "AI_ENABLED": "false",
         "PRONUNCIATION_ENABLED": "${STAGING_PRONUNCIATION_ENABLED:-false}",
         "PRONUNCIATION_SERVICE_URL": "http://pronunciation:8001",
-        "PRONUNCIATION_SERVICE_TOKEN": "${STAGING_PRONUNCIATION_SERVICE_TOKEN:?supply a distinct local staging token}",
+        "PRONUNCIATION_SERVICE_TOKEN": "${STAGING_PRONUNCIATION_SERVICE_TOKEN:?}",
         "RELEASE_BUILD_ID": "${STAGING_BUILD_ID:-phase11b-local}",
         "DEPLOYMENT_PROFILE": "DURABLE_REQUIRED",
         "TIMELINE_AUTHORITY_MODE": "DURABLE_REQUIRED",
@@ -118,8 +118,8 @@
         "OBJECT_STORAGE_NAMESPACE": "community",
         "OBJECT_STORAGE_IDENTITY": "language-coach-11b-local_object-data",
         "OBJECT_STORAGE_ROLE": "c2-community-runtime",
-        "OBJECT_STORAGE_ACCESS_KEY": "${STAGING_OBJECT_APP_ACCESS_KEY:?supply a distinct synthetic object-store value}",
-        "OBJECT_STORAGE_SECRET_KEY": "${STAGING_OBJECT_APP_SECRET_KEY:?supply a distinct synthetic object-store value}"
+        "OBJECT_STORAGE_ACCESS_KEY": "${STAGING_OBJECT_APP_ACCESS_KEY:?}",
+        "OBJECT_STORAGE_SECRET_KEY": "${STAGING_OBJECT_APP_SECRET_KEY:?}"
       },
       "volumes": [
         "uploads:/srv/uploads"
@@ -171,7 +171,7 @@
       "stop_grace_period": "15s"
     },
     "ingress": {
-      "image": "caddy:2.11.6-alpine",
+      "image": "caddy:2.11.9-alpine",
       "platform": "linux/amd64",
       "user": "10001:10001",
       "environment": {
@@ -230,7 +230,7 @@
         "DATA_WRITE_MODE": "${STAGING_DATA_WRITE_MODE:-CLOSED}",
         "CLIENT_PROTOCOL_POLICY": "ENFORCE_MUTATIONS",
         "RELEASE_BUILD_ID": "${STAGING_BUILD_ID:-phase11b-local}",
-        "JWT_SECRET": "${STAGING_JWT_SECRET:?supply a distinct local staging secret}",
+        "JWT_SECRET": "${STAGING_JWT_SECRET:?}",
         "CORS_ORIGINS": "https://app.staging.test:8443",
         "UPLOAD_ROOT": "/srv/uploads",
         "AI_ENABLED": "false",
@@ -250,8 +250,8 @@
         "OBJECT_STORAGE_NAMESPACE": "community",
         "OBJECT_STORAGE_IDENTITY": "language-coach-11b-local_object-data",
         "OBJECT_STORAGE_ROLE": "c2-community-runtime",
-        "OBJECT_STORAGE_ACCESS_KEY": "${STAGING_OBJECT_APP_ACCESS_KEY:?supply a distinct synthetic object-store value}",
-        "OBJECT_STORAGE_SECRET_KEY": "${STAGING_OBJECT_APP_SECRET_KEY:?supply a distinct synthetic object-store value}"
+        "OBJECT_STORAGE_ACCESS_KEY": "${STAGING_OBJECT_APP_ACCESS_KEY:?}",
+        "OBJECT_STORAGE_SECRET_KEY": "${STAGING_OBJECT_APP_SECRET_KEY:?}"
       },
       "networks": [
         "database",
@@ -279,9 +279,9 @@
       "environment": {
         "POSTGRES_DB": "timeline_authority",
         "POSTGRES_USER": "authority_admin",
-        "POSTGRES_PASSWORD": "${STAGING_AUTHORITY_ADMIN_PASSWORD:?supply a synthetic authority admin password}",
-        "AUTHORITY_READER_PASSWORD": "${STAGING_AUTHORITY_READER_PASSWORD:?supply a distinct synthetic authority reader password}",
-        "AUTHORITY_OPERATOR_PASSWORD": "${STAGING_AUTHORITY_OPERATOR_PASSWORD:?supply a distinct synthetic authority operator password}"
+        "POSTGRES_PASSWORD": "${STAGING_AUTHORITY_ADMIN_PASSWORD:?}",
+        "AUTHORITY_READER_PASSWORD": "${STAGING_AUTHORITY_READER_PASSWORD:?}",
+        "AUTHORITY_OPERATOR_PASSWORD": "${STAGING_AUTHORITY_OPERATOR_PASSWORD:?}"
       },
       "volumes": [
         "authority-data:/var/lib/postgresql/data",
@@ -316,10 +316,10 @@
       ],
       "environment": {
         "STAGING_OBJECT_CONFIG_INIT": "${STAGING_OBJECT_CONFIG_INIT:-disabled}",
-        "STAGING_OBJECT_ADMIN_ACCESS_KEY": "${STAGING_OBJECT_ADMIN_ACCESS_KEY:?supply a distinct synthetic object-store value}",
-        "STAGING_OBJECT_ADMIN_SECRET_KEY": "${STAGING_OBJECT_ADMIN_SECRET_KEY:?supply a distinct synthetic object-store value}",
-        "STAGING_OBJECT_APP_ACCESS_KEY": "${STAGING_OBJECT_APP_ACCESS_KEY:?supply a distinct synthetic object-store value}",
-        "STAGING_OBJECT_APP_SECRET_KEY": "${STAGING_OBJECT_APP_SECRET_KEY:?supply a distinct synthetic object-store value}"
+        "STAGING_OBJECT_ADMIN_ACCESS_KEY": "${STAGING_OBJECT_ADMIN_ACCESS_KEY:?}",
+        "STAGING_OBJECT_ADMIN_SECRET_KEY": "${STAGING_OBJECT_ADMIN_SECRET_KEY:?}",
+        "STAGING_OBJECT_APP_ACCESS_KEY": "${STAGING_OBJECT_APP_ACCESS_KEY:?}",
+        "STAGING_OBJECT_APP_SECRET_KEY": "${STAGING_OBJECT_APP_SECRET_KEY:?}"
       },
       "volumes": [
         "object-config:/object-config",
@@ -376,7 +376,7 @@
       "stop_grace_period": "30s"
     },
     "object-store": {
-      "image": "caddy:2.11.6-alpine",
+      "image": "caddy:2.11.9-alpine",
       "platform": "linux/amd64",
       "user": "10001:10001",
       "command": [
@@ -428,14 +428,14 @@
         "OBJECT_STORAGE_NAMESPACE": "community",
         "OBJECT_STORAGE_IDENTITY": "language-coach-11b-local_object-data",
         "OBJECT_STORAGE_ROLE": "c2-community-runtime",
-        "OBJECT_STORAGE_ACCESS_KEY": "${STAGING_OBJECT_APP_ACCESS_KEY:?supply a distinct synthetic object-store value}",
-        "OBJECT_STORAGE_SECRET_KEY": "${STAGING_OBJECT_APP_SECRET_KEY:?supply a distinct synthetic object-store value}",
+        "OBJECT_STORAGE_ACCESS_KEY": "${STAGING_OBJECT_APP_ACCESS_KEY:?}",
+        "OBJECT_STORAGE_SECRET_KEY": "${STAGING_OBJECT_APP_SECRET_KEY:?}",
         "TIMELINE_AUTHORITY_ENVIRONMENT": "language-coach-11b-local",
         "AUTHORITY_OPERATOR_URL": "postgresql://timeline_operator:${STAGING_AUTHORITY_OPERATOR_PASSWORD:?supply a distinct synthetic authority operator password}@authority:5432/timeline_authority",
         "AUTHORITY_OPERATOR_INTENT": "${STAGING_AUTHORITY_OPERATOR_INTENT:-disabled}",
         "STAGING_OBJECT_BOOTSTRAP": "${STAGING_OBJECT_BOOTSTRAP:-disabled}",
-        "STAGING_OBJECT_ADMIN_ACCESS_KEY": "${STAGING_OBJECT_ADMIN_ACCESS_KEY:?supply a distinct synthetic object-store value}",
-        "STAGING_OBJECT_ADMIN_SECRET_KEY": "${STAGING_OBJECT_ADMIN_SECRET_KEY:?supply a distinct synthetic object-store value}"
+        "STAGING_OBJECT_ADMIN_ACCESS_KEY": "${STAGING_OBJECT_ADMIN_ACCESS_KEY:?}",
+        "STAGING_OBJECT_ADMIN_SECRET_KEY": "${STAGING_OBJECT_ADMIN_SECRET_KEY:?}"
       },
       "networks": [
         "objects",

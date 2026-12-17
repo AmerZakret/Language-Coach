@@ -325,6 +325,14 @@ test('reviewed policy cannot be expanded to whitelist newly introduced fixture b
   history.historical.push({ commit: tip, path: 'candidate.js', blob, reason: 'Unapproved historical exception' });
   assert.throws(() => scan.validatePolicy(f.cwd, history));
 });
+test('staging compose accepts required substitutions without defaults or literal messages', () => {
+  const name = 'deployment/staging/compose.json';
+  const value = '"JWT_SECRET": "${STAGING_JWT_SECRET:?}"';
+  assert.deepEqual(scan.genericFindings(value, name), []);
+  assert.equal(scan.genericFindings(value, 'other/compose.json').length, 1);
+  assert.equal(scan.genericFindings(value.replace(':?', ':-' + noise()), name).length, 1);
+  assert.equal(scan.genericFindings(value.replace(':?', ':?' + noise()), name).length, 1);
+});
 test('explicit hook installer is idempotent and does not change Git config', () => {
   const f = fixture(), before = fs.readFileSync(path.join(f.cwd, '.git/config'));
   assert.equal(install(f.cwd).status, 'READY');

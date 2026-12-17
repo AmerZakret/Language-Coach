@@ -39,7 +39,7 @@ test('C2 rejects wrong identity, namespace, fallback, public ports, broad creden
   const missing=manifest();delete missing.objectStorage.readinessEvidence;assert.throws(()=>validateManifest(missing,true),/readiness evidence/);
   for(const service of ['object-store','object-data','object-bootstrap','object-config']){const c=compose();c.services[service].ports=['8333:8333'];assert.throws(()=>validateCompose(c,manifest()),/must remain private/);}
   const c=compose();c.services.backend.networks.push('object-control');assert.throws(()=>validateCompose(c,manifest()),/management network isolation/);
-  const admin=compose();admin.services.backend.environment.STAGING_OBJECT_ADMIN_SECRET_KEY='not-a-runtime-capability';assert.throws(()=>validateCompose(admin,manifest()),/restricted object runtime/);
+  const admin=compose();admin.services.backend.environment.STAGING_OBJECT_ADMIN_SECRET_KEY=require('node:crypto').randomUUID();assert.throws(()=>validateCompose(admin,manifest()),/restricted object runtime/);
   const secret=manifest();secret.objectStorage.accessKey='not-public';assert.throws(()=>validateManifest(secret),/secret\/config field/);
 });
 
@@ -48,9 +48,9 @@ test('manifest rejects production identity, invalid timeline, secret fields and 
   assert.throws(() => validateManifest(wrongEnvironment), /staging schema/);
   const wrongTimeline = manifest(); wrongTimeline.dataTimelineId = 'not-a-uuid';
   assert.throws(() => validateManifest(wrongTimeline), /timeline or protocol/);
-  const secretField = manifest(); secretField.JWT_SECRET = 'CHANGE_ME';
+  const secretField = manifest(); secretField.JWT_SECRET = require('node:crypto').randomUUID();
   assert.throws(() => validateManifest(secretField), /secret\/config field/);
-  const nestedSecret = manifest(); nestedSecret.pronunciation.serviceToken = 'CHANGE_ME';
+  const nestedSecret = manifest(); nestedSecret.pronunciation.serviceToken = require('node:crypto').randomUUID();
   assert.throws(() => validateManifest(nestedSecret), /secret\/config field/);
   const localEndpoint = manifest(); localEndpoint.ingress.apiUrl = 'http://localhost:3000';
   assert.throws(() => validateManifest(localEndpoint), /public endpoint/);
@@ -113,7 +113,7 @@ test('C2 isolation detects S3 under the default staging project and requires all
   const project='language-coach-11b-local';
   const store=(service,id,image,mounts=[])=>({Id:id,Config:{Image:image,Labels:{'com.docker.compose.project':project,'com.docker.compose.service':service}},State:{Running:true},HostConfig:{PortBindings:{},RestartPolicy:{Name:'no'}},Mounts:mounts.map(([Destination,volume])=>({Destination,Name:project+'_'+volume}))});
   const m=store('mongo','m','mongo:7.0.45-jammy',[['/data/db','mongo-data']]),p=store('authority','p','postgres:17.9-bookworm',[['/var/lib/postgresql/data','authority-data']]);
-  const data=store('object-data','d',compose().services['object-data'].image,[['/data','object-data']]),s3=store('object-store','s','caddy:2.11.6-alpine');
+  const data=store('object-data','d',compose().services['object-data'].image,[['/data','object-data']]),s3=store('object-store','s','caddy:2.11.9-alpine');
   const networks=[['control',['p']],['database',['m']],['objects',['s']],['object-control',['s','d']]].map(([name,ids])=>({Name:project+'_'+name,Internal:true,Containers:Object.fromEntries(ids.map(id=>[id,{}]))}));
   assert.equal(validateInventory(project,[m,p,data,s3],networks)['object-data'].Id,'d');
   assert.throws(()=>validateInventory(project,[m,p,data,s3],networks.slice(0,2)),/BOTH_PRIVATE_NETWORKS/);

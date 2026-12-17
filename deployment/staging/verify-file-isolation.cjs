@@ -19,7 +19,7 @@ function validateInventory(project, containers, networks) {
   }
   if(!stores.mongo||!stores.authority)throw Error('STORES_REQUIRED');
   if(shared&&(!stores['object-data']||!stores['object-store']||stores['object-data'].Config.Image!=='chrislusf/seaweedfs:4.51@sha256:f7a49e3f3972ebed5be2ed4befa4a0c68eb7bdddba6e692d42729ceb545134b8'||
-     !stores['object-data'].Mounts.some(m=>m.Destination==='/data'&&m.Name===project+'_object-data')||stores['object-store'].Config.Image!=='caddy:2.11.6-alpine'))throw Error('PRIVATE_OBJECT_STORES_REQUIRED');
+     !stores['object-data'].Mounts.some(m=>m.Destination==='/data'&&m.Name===project+'_object-data')||stores['object-store'].Config.Image!=='caddy:2.11.9-alpine'))throw Error('PRIVATE_OBJECT_STORES_REQUIRED');
   if(stores.mongo.Config.Image!=='mongo:7.0.45-jammy'||stores.authority.Config.Image!=='postgres:17.9-bookworm')throw Error('DISPOSABLE_STORE_IMAGES_REQUIRED');
   for(const[service,destination,volume]of[['mongo','/data/db','mongo-data'],['authority','/var/lib/postgresql/data','authority-data']]){
     if(!stores[service].Mounts.some(m=>m.Destination===destination&&m.Name===project+'_'+volume))throw Error('STORE_VOLUME_IDENTITY_MISMATCH');

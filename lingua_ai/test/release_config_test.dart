@@ -44,8 +44,13 @@ void main() {
   });
   test('Android main manifest grants Internet and iOS explains microphone use',
       () {
-    expect(File('android/app/src/main/AndroidManifest.xml').readAsStringSync(),
-        contains('android.permission.INTERNET'));
+    final manifest =
+        File('android/app/src/main/AndroidManifest.xml').readAsStringSync();
+    expect(manifest, contains('android.permission.INTERNET'));
+    expect(manifest, contains('android.permission.RECORD_AUDIO'));
+    expect(manifest, contains('android:usesCleartextTraffic="false"'));
+    expect(manifest, isNot(contains('READ_EXTERNAL_STORAGE')));
+    expect(manifest, isNot(contains('WRITE_EXTERNAL_STORAGE')));
     final plist = File('ios/Runner/Info.plist').readAsStringSync();
     expect(
         RegExp(r'<key>NSMicrophoneUsageDescription</key>\s*<string>[^<]+</string>')

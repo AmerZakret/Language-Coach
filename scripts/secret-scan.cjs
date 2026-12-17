@@ -70,6 +70,9 @@ function genericFindings(value, name, depth = 0, budget = { remaining: MAX_BYTES
     const expression = braces?.[1].trim();
     const bracedReference = !!expression && /^[A-Za-z_$]/.test(expression) && !/^(?:true|false|null|undefined|NaN|Infinity)\b/.test(expression);
     const dollarReference = /^\$[a-zA-Z_]\w*(?:\.\w+)*$/.test(body);
+    // Compose's required substitution has no fallback value or free-form message.
+    if (depth === 0 && name === 'deployment/staging/compose.json' && delimiter === '"' &&
+        /^\$\{STAGING_[A-Z][A-Z0-9_]*:\?\}$/.test(candidate)) return true;
     const reference = bracedReference || dollarReference;
     const documentation = /(?:\.md|\.example)$/i.test(name);
     const languageReference = (delimiter === '`' && bracedReference) || (name.endsWith('.dart') && reference);
