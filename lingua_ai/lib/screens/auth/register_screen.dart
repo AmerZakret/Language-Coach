@@ -1,3 +1,6 @@
+import 'dart:async' show TimeoutException;
+
+import 'package:http/http.dart' show ClientException;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../core/routes/app_routes.dart';
@@ -85,7 +88,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
       }
     } catch (e) {
       if (mounted && session.isDataCurrent) {
-        _showError(e.toString().replaceAll('Exception: ', ''));
+        _showError(e is ClientException || e is TimeoutException
+            ? lang.getString('auth_connection_failed')
+            : e.toString().replaceAll('Exception: ', ''));
       }
     } finally {
       if (mounted && session.isDataCurrent) {

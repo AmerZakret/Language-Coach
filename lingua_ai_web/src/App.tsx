@@ -23,6 +23,7 @@ import { FlashcardsPage } from './pages/FlashcardsPage';
 import { PronunciationPracticePage } from './pages/PronunciationPracticePage';
 import { CommunityPage } from './pages/CommunityPage';
 import { PracticePage } from './pages/PracticePage';
+import { PrivacyPage } from './pages/PrivacyPage';
 
 function AppRoutes() {
   const { user, loading, token } = useAuth();
@@ -65,30 +66,39 @@ function AppRoutes() {
 
 import { NetworkProvider } from './context/NetworkContext';
 
-export default function App() {
+function LearningApp() {
   return (
     <NetworkProvider>
       <ReleaseCompatibilityNotice />
       <AuthProvider>
         <TimelineBoundary>
-        <ClientRecoveryNotice />
-        <SyncProvider>
-          <SoundProvider>
-            <TargetLanguageProvider>
-              <ProgressProvider>
-                <LanguageProvider>
-                  <ThemeProvider>
-                    <Router>
-                      <AppRoutes />
-                    </Router>
-                  </ThemeProvider>
-                </LanguageProvider>
-              </ProgressProvider>
-            </TargetLanguageProvider>
-          </SoundProvider>
-        </SyncProvider>
+          <ClientRecoveryNotice />
+          <SyncProvider>
+            <SoundProvider>
+              <TargetLanguageProvider>
+                <ProgressProvider>
+                  <AppRoutes />
+                </ProgressProvider>
+              </TargetLanguageProvider>
+            </SoundProvider>
+          </SyncProvider>
         </TimelineBoundary>
       </AuthProvider>
     </NetworkProvider>
+  );
+}
+
+export default function App() {
+  return (
+    <LanguageProvider>
+      <ThemeProvider>
+        <Router>
+          <Routes>
+            <Route path="/privacy" element={<PrivacyPage />} />
+            <Route path="*" element={<LearningApp />} />
+          </Routes>
+        </Router>
+      </ThemeProvider>
+    </LanguageProvider>
   );
 }

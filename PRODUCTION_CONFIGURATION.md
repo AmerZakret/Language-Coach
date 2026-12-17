@@ -37,7 +37,7 @@ same offline preflight; build success alone is not a readiness check.
 | `UPLOAD_ROOT` | Required absolute persistent directory; filesystem root, temp/build/metadata directories rejected |
 | `AI_ENABLED` | Explicit `true` or `false`; controls all Gemini calls |
 | `GEMINI_API_KEY` | Required, non-placeholder when AI enabled; absent allowed when disabled |
-| `GEMINI_MODEL` | Optional override; default `gemini-2.5-flash`; select/validate with provider before launch |
+| `GEMINI_MODEL` | Optional override; default `gemini-3.5-flash-lite`; verify the deployed project and model before launch |
 | `PRONUNCIATION_ENABLED` | Explicit `true` or `false`; independent of AI feedback |
 | `PRONUNCIATION_SERVICE_URL` | Required explicit HTTP(S) base URL when pronunciation enabled; no credentials/query/fragment |
 

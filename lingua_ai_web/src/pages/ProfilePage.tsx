@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { AccountDeletion } from '../components/AccountSafety';
 import { useState, useEffect } from "react";
 import { LogOut, Check } from "lucide-react";
@@ -152,6 +153,7 @@ export function ProfilePage() {
           </div>
         )}
       </section>
+      <Link className="btn-secondary my-3" to="/privacy">{t('privacy_title')}</Link>
       {token && <AccountDeletion key={user?.id} guest={isGuest} />}
       {logoutError && <p role="alert">{t('logout_unconfirmed')}</p>}
       <button type="button" disabled={loggingOut} onClick={async () => {

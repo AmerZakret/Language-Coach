@@ -34,6 +34,19 @@ void main() {
     await LanguageService().init();
   });
 
+  test('native sign-in and registration accept long domains and tagged addresses', () {
+    final auth = AuthService();
+    const fixture = 'synthetic-input';
+    for (final email in ['test@example.technology', 'test+beta@example.invalid']) {
+      expect(auth.loginLocal(email, fixture), isNull);
+      expect(auth.registerLocal('Test', email, fixture, fixture), isNull);
+    }
+    for (final email in ['test@@example.com', 'test name@example.com', 'test@local']) {
+      expect(auth.loginLocal(email, fixture), 'invalid_email_error');
+      expect(auth.registerLocal('Test', email, fixture, fixture), 'invalid_email_error');
+    }
+  });
+
   for (final entry in invalidResponses.entries) {
     test('registration rejects ${entry.key} before any session can be installed', () async {
       final auth = AuthService();
@@ -58,6 +71,24 @@ void main() {
     await http.runWithClient(() async {
       expect(await AuthApiService().register('Test', 'test@example.com', 'test-password'), response);
     }, () => MockClient((_) async => http.Response(jsonEncode(response), 201)));
+  });
+
+  testWidgets('registration shows localized connection feedback without transport diagnostics', (tester) async {
+    await tester.pumpWidget(const MaterialApp(home: RegisterScreen()));
+    final fields = find.byType(TextField);
+    await tester.enterText(fields.at(0), 'Test');
+    await tester.enterText(fields.at(1), 'test@example.invalid');
+    await tester.enterText(fields.at(2), 'synthetic-input');
+    await tester.enterText(fields.at(3), 'synthetic-input');
+    final button = find.text(LanguageService().getString('register'));
+    await tester.ensureVisible(button);
+    await http.runWithClient(() async {
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+    }, () => MockClient((_) async => throw http.ClientException(
+        'Private transport diagnostics', Uri.parse('https://api.example.invalid/compatibility'))));
+    expect(find.text(LanguageService().getString('auth_connection_failed')), findsOneWidget);
+    expect(find.textContaining('Private transport diagnostics'), findsNothing);
   });
 
   for (final entry in invalidResponses.entries.take(6)) {

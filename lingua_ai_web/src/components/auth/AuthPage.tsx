@@ -1,7 +1,7 @@
 import { RecoveryRequest } from '../AccountSafety';
 import React, { useState } from "react";
 import { Eye, EyeOff, ArrowRight, Sparkles } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import { login as apiLogin, register as apiRegister } from "../../api/authApi";
 import { useLanguage } from "../../context/LanguageContext";
@@ -119,6 +119,7 @@ export function AuthPage({ initialMode }: AuthPageProps) {
             {t(mode === "login" ? "sign_up_action" : "sign_in_action")}
           </button>
           {mode === "login" && <RecoveryRequest email={email} />}
+          <Link className="lugani-auth-switch" to="/privacy">{t('privacy_title')}</Link>
           {error && <p className="lugani-form-error rounded-lg p-3 mt-3" role="alert">{error}</p>}
         </section>
       </div>

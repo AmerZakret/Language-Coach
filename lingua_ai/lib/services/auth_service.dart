@@ -31,6 +31,8 @@ class SessionSnapshot {
 
 class AuthService extends ChangeNotifier {
   static final AuthService _instance = AuthService._internal();
+  // Only screen for obvious format mistakes. The server validates the address.
+  static final _emailShape = RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$');
   factory AuthService() => _instance;
   AuthService._internal();
 
@@ -161,8 +163,7 @@ class AuthService extends ChangeNotifier {
       return 'fields_empty_error';
     }
     
-    final emailRegex = RegExp(r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$');
-    if (!emailRegex.hasMatch(email)) {
+    if (email.length > 254 || !_emailShape.hasMatch(email)) {
       return 'invalid_email_error';
     }
 
@@ -272,8 +273,7 @@ class AuthService extends ChangeNotifier {
       return 'fields_empty_error';
     }
     
-    final emailRegex = RegExp(r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$');
-    if (!emailRegex.hasMatch(email)) {
+    if (email.length > 254 || !_emailShape.hasMatch(email)) {
       return 'invalid_email_error';
     }
 

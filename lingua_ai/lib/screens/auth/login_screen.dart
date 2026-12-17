@@ -1,3 +1,6 @@
+import 'dart:async' show TimeoutException;
+
+import 'package:http/http.dart' show ClientException;
 import '../../services/beta_api.dart';
 import '../../widgets/safety_actions.dart';
 import 'package:flutter/material.dart';
@@ -77,7 +80,9 @@ class _LoginScreenState extends State<LoginScreen> {
       }
     } catch (e) {
       if (mounted && session.isDataCurrent) {
-        _showError(e.toString().replaceAll('Exception: ', ''));
+        _showError(e is ClientException || e is TimeoutException
+            ? lang.getString('auth_connection_failed')
+            : e.toString().replaceAll('Exception: ', ''));
       }
     } finally {
       if (mounted && session.isDataCurrent) {
@@ -107,10 +112,10 @@ class _LoginScreenState extends State<LoginScreen> {
       );
       session = auth.captureSession();
       await save;
-    } catch (e) {
+    } catch (_) {
       if (!mounted || !session.isDataCurrent) return;
       // Server unreachable — fall back to local guest mode
-      debugPrint('Guest login backend failed, falling back to local: $e');
+      debugPrint('Guest login backend failed, falling back to local mode.');
       final save = auth.loginAsGuest();
       session = auth.captureSession();
       await save;
