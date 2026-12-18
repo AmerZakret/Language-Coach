@@ -211,9 +211,9 @@ export function PronunciationPracticePage() {
   };
 
   const getResultColor = (score: number) => {
-    if (score >= 90) return "#22C55E"; // Green
-    if (score >= 70) return "#F59E0B"; // Orange
-    return "#EF4444"; // Red
+    if (score >= 90) return "var(--l-positive)"; // Green
+    if (score >= 70) return "var(--l-highlight-text)"; // Orange
+    return "var(--l-negative)"; // Red
   };
 
   if (isOffline) {
@@ -247,8 +247,8 @@ export function PronunciationPracticePage() {
                 className="flex-1 py-2 px-4 rounded-lg text-sm font-bold capitalize transition-all"
                 style={{
                   background: sourceType === type ? "var(--l-surface)" : "transparent",
-                  color: sourceType === type ? "#6366F1" : "var(--l-muted)",
-                  boxShadow: sourceType === type ? "0 4px 12px rgba(99, 102, 241, 0.08)" : "none",
+                  color: sourceType === type ? "var(--l-action-text)" : "var(--l-muted)",
+                  boxShadow: sourceType === type ? "0 4px 12px color-mix(in srgb, var(--l-action) 8%, transparent)" : "none",
                   cursor: "pointer"
                 }}
               >
@@ -297,8 +297,8 @@ export function PronunciationPracticePage() {
                         }}
                         className="p-3.5 rounded-xl text-left transition-all border flex flex-col hover:bg-[var(--l-card-hover)] cursor-pointer"
                         style={{
-                          background: targetText === card.targetWord ? "rgba(99,102,241,0.06)" : "transparent",
-                          borderColor: targetText === card.targetWord ? "#6366F1" : "var(--l-border)",
+                          background: targetText === card.targetWord ? "color-mix(in srgb, var(--l-action) 6%, transparent)" : "transparent",
+                          borderColor: targetText === card.targetWord ? "var(--l-action-text)" : "var(--l-border)",
                           color: "var(--l-text)",
                         }}
                       >
@@ -333,7 +333,7 @@ export function PronunciationPracticePage() {
                 <button
                   onClick={handleListen}
                   className="btn-secondary py-3 px-6 text-xs font-bold"
-                  style={{ border: "1px solid rgba(99, 102, 241, 0.4)", color: "#6366F1" }}
+                  style={{ border: "1px solid color-mix(in srgb, var(--l-action) 40%, transparent)", color: "var(--l-action-text)" }}
                 >
                   <Volume2 size={16} />
                   {t('listen')}
@@ -418,7 +418,7 @@ export function PronunciationPracticePage() {
           )}
 
           {error && !loading && (
-            <div className="p-6 rounded-2xl space-y-4 text-center animate-fade-in border" style={{ background: "var(--l-surface)", borderColor: "#EF4444" }}>
+            <div className="p-6 rounded-2xl space-y-4 text-center animate-fade-in border" style={{ background: "var(--l-surface)", borderColor: "var(--l-negative)" }}>
               <AlertCircle size={36} className="mx-auto text-red-500" />
               <h3 className="font-bold text-sm text-red-600">{t('evaluation_failed')}</h3>
               <p className="text-xs leading-relaxed" style={{ color: "var(--l-text)" }}>{error}</p>
@@ -464,7 +464,7 @@ export function PronunciationPracticePage() {
               </div>
 
               {/* Gemini Feedback */}
-              <div className="p-4 rounded-xl border space-y-2" style={{ background: "rgba(99,102,241,0.03)", borderColor: "rgba(99,102,241,0.15)" }}>
+              <div className="p-4 rounded-xl border space-y-2" style={{ background: "color-mix(in srgb, var(--l-action) 3%, transparent)", borderColor: "color-mix(in srgb, var(--l-action) 15%, transparent)" }}>
                 <div className="flex items-center gap-1.5 text-indigo-600">
                   <Sparkles size={13} />
                   <span className="text-[10px] font-bold uppercase tracking-wider">{t('ai_coaching_feedback')}</span>

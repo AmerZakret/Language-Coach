@@ -578,7 +578,7 @@ export function FlashcardsPage() {
         </div>
       )}
       {failedReviewCount > 0 && (
-        <div role="alert" className="p-4 mb-4 rounded-xl" style={{ background: "var(--l-surface)", border: "1px solid #F59E0B" }}>
+        <div role="alert" className="p-4 mb-4 rounded-xl" style={{ background: "var(--l-surface)", border: "1px solid var(--l-highlight-text)" }}>
           {failedReviewCount} review(s) could not be saved and were retained for inspection. They will not retry automatically.
           Refresh your cards to reconcile server state, then review the affected cards again.
           <button onClick={() => { void fetchCards(); }} className="ml-2 underline">Refresh cards</button>
@@ -605,7 +605,7 @@ export function FlashcardsPage() {
               <button
                 onClick={handleOpenAdd}
                 className="flex items-center gap-2 px-5 py-2.5 rounded-xl transition-all duration-200"
-                style={{ background: "linear-gradient(135deg, #6366F1, #8B5CF6)", color: "white", fontSize: "13px", fontWeight: 700, boxShadow: "0 4px 14px rgba(99,102,241,0.3)" }}
+                style={{ background: "var(--l-action)", color: "white", fontSize: "13px", fontWeight: 700, boxShadow: "0 4px 14px color-mix(in srgb, var(--l-action) 30%, transparent)" }}
               >
                 <Plus size={16} /> {t("add_new_card")}
               </button>
@@ -613,7 +613,7 @@ export function FlashcardsPage() {
                 <button
                   onClick={startStudy}
                   className="flex items-center gap-2 px-5 py-2.5 rounded-xl transition-all duration-200"
-                  style={{ background: "rgba(16,185,129,0.12)", border: "1px solid rgba(16,185,129,0.25)", color: "#10B981", fontSize: "13px", fontWeight: 700 }}
+                  style={{ background: "color-mix(in srgb, var(--l-positive) 12%, transparent)", border: "1px solid color-mix(in srgb, var(--l-positive) 25%, transparent)", color: "var(--l-positive)", fontSize: "13px", fontWeight: 700 }}
                 >
                   <GraduationCap size={16} /> {t("study_due")} ({dueCards.length})
                 </button>
@@ -623,8 +623,8 @@ export function FlashcardsPage() {
           {/* Cards Grid */}
           {allCards.length === 0 ? (
             <div className="p-12 rounded-2xl flex flex-col items-center justify-center text-center" style={{ background: "var(--l-surface)", border: "1px solid var(--l-border)" }}>
-              <div className="w-12 h-12 rounded-full flex items-center justify-center mb-4" style={{ background: "rgba(99,102,241,0.12)" }}>
-                <BookOpen size={22} color="#6366F1" />
+              <div className="w-12 h-12 rounded-full flex items-center justify-center mb-4" style={{ background: "color-mix(in srgb, var(--l-action) 12%, transparent)" }}>
+                <BookOpen size={22} color="var(--l-action-text)" />
               </div>
               <h3 style={{ fontSize: "18px", fontWeight: 700, marginBottom: "6px" }}>{t("no_cards_title")}</h3>
               <p style={{ fontSize: "13px", color: "var(--l-muted)", maxWidth: "320px", marginBottom: "20px" }}>
@@ -633,7 +633,7 @@ export function FlashcardsPage() {
               <button
                 onClick={handleOpenAdd}
                 className="px-6 py-2.5 rounded-xl text-white font-bold"
-                style={{ background: "#6366F1", fontSize: "13px" }}
+                style={{ background: "var(--l-action-text)", fontSize: "13px" }}
               >
                 {t("add_first_card")}
               </button>
@@ -663,19 +663,19 @@ export function FlashcardsPage() {
                         style={{
                           backfaceVisibility: "hidden",
                           background: "var(--l-surface)",
-                          border: isDue ? "1.5px solid #10B981" : "1px solid var(--l-border)",
+                          border: isDue ? "1.5px solid var(--l-positive)" : "1px solid var(--l-border)",
                           boxShadow: "0 4px 12px rgba(0,0,0,0.03)",
                         }}
                       >
                         <div className="flex justify-between items-start gap-2 mb-3">
-                          <span className="px-2.5 py-0.5 rounded-md font-bold" style={{ fontSize: "10px", background: isDue ? "rgba(16,185,129,0.15)" : "var(--l-surface3)", color: isDue ? "#10B981" : "var(--l-muted)" }}>
+                          <span className="px-2.5 py-0.5 rounded-md font-bold" style={{ fontSize: "10px", background: isDue ? "color-mix(in srgb, var(--l-positive) 15%, transparent)" : "var(--l-surface3)", color: isDue ? "var(--l-positive)" : "var(--l-muted)" }}>
                             {isDue ? t("due_now") : t("learning_badge")}
                           </span>
                           <div className="flex gap-2">
                             <button onClick={(e) => { e.stopPropagation(); handleOpenEdit(card); }} className="p-1.5 rounded-lg hover:bg-[var(--l-card-hover)] transition-colors" style={{ color: "var(--l-muted)" }}>
                               <Edit2 size={14} />
                             </button>
-                            <button onClick={(e) => { e.stopPropagation(); setDeleteConfirmId(card._id); }} className="p-1.5 rounded-lg hover:bg-red-50 transition-colors" style={{ color: "#F87171" }}>
+                            <button onClick={(e) => { e.stopPropagation(); setDeleteConfirmId(card._id); }} className="p-1.5 rounded-lg hover:bg-red-50 transition-colors" style={{ color: "var(--l-negative)" }}>
                               <Trash2 size={14} />
                             </button>
                           </div>
@@ -697,7 +697,7 @@ export function FlashcardsPage() {
                           backfaceVisibility: "hidden",
                           transform: "rotateY(180deg)",
                           background: "var(--l-surface)",
-                          border: isDue ? "1.5px solid #10B981" : "1px solid var(--l-border)",
+                          border: isDue ? "1.5px solid var(--l-positive)" : "1px solid var(--l-border)",
                           boxShadow: "0 4px 12px rgba(0,0,0,0.03)",
                         }}
                       >
@@ -747,7 +747,7 @@ export function FlashcardsPage() {
         <div id="study-container" className={`max-w-3xl mx-auto py-6 px-4 flex flex-col justify-center ${isFullscreen ? 'h-screen w-full flex justify-center flex-col p-12 bg-slate-900 text-white' : ''}`}>
           {studyFinished ? (
             <div className="flex flex-col items-center justify-center p-8 rounded-2xl text-center" style={{ background: "var(--l-surface)", border: "1px solid var(--l-border)", color: "var(--l-text)" }}>
-              <div className="w-16 h-16 rounded-full flex items-center justify-center mb-6" style={{ background: "linear-gradient(135deg, #10B981, #06B6D4)", boxShadow: "0 0 40px rgba(16,185,129,0.3)" }}>
+              <div className="w-16 h-16 rounded-full flex items-center justify-center mb-6" style={{ background: "linear-gradient(135deg, var(--l-positive), var(--l-action-text))", boxShadow: "0 0 40px color-mix(in srgb, var(--l-positive) 30%, transparent)" }}>
                 <GraduationCap size={28} color="white" />
               </div>
               <h2 style={{ fontSize: "24px", fontWeight: 800, marginBottom: "8px" }}>{t("great_job")}</h2>
@@ -755,8 +755,8 @@ export function FlashcardsPage() {
                 {t("finished_reviewing")} {dueCards.length} {t("cards_today")}
               </p>
               
-              <div className="px-6 py-4 rounded-xl mb-8" style={{ background: "rgba(16,185,129,0.1)", border: "1px solid rgba(16,185,129,0.2)" }}>
-                <div style={{ fontSize: "30px", fontWeight: 800, color: "#10B981" }}>
+              <div className="px-6 py-4 rounded-xl mb-8" style={{ background: "color-mix(in srgb, var(--l-positive) 10%, transparent)", border: "1px solid color-mix(in srgb, var(--l-positive) 20%, transparent)" }}>
+                <div style={{ fontSize: "30px", fontWeight: 800, color: "var(--l-positive)" }}>
                   {studyResults.length > 0 ? (studyResults.reduce((a, b) => a + b, 0) / studyResults.length).toFixed(1) : "5.0"}/5
                 </div>
                 <div style={{ fontSize: "12px", color: "var(--l-muted)" }}>{t("average_score")}</div>
@@ -765,7 +765,7 @@ export function FlashcardsPage() {
               <button
                 onClick={finishStudy}
                 className="w-full py-3 rounded-xl text-white font-bold transition-transform hover:scale-102"
-                style={{ background: "linear-gradient(135deg, #6366F1, #8B5CF6)" }}
+                style={{ background: "var(--l-action)" }}
               >
                 {t("back_to_list")}
               </button>
@@ -836,9 +836,9 @@ export function FlashcardsPage() {
                             <button
                               onClick={(e) => toggleStar(dueCards[currentStudyIndex]._id, e)}
                               className="p-2 rounded-full hover:bg-[var(--l-card-hover)] transition-colors"
-                              style={{ color: starredCards[dueCards[currentStudyIndex]._id] ? "#F59E0B" : "#94a3b8" }}
+                              style={{ color: starredCards[dueCards[currentStudyIndex]._id] ? "var(--l-highlight-text)" : "#94a3b8" }}
                             >
-                              <Star size={18} fill={starredCards[dueCards[currentStudyIndex]._id] ? "#F59E0B" : "transparent"} />
+                              <Star size={18} fill={starredCards[dueCards[currentStudyIndex]._id] ? "var(--l-highlight-text)" : "transparent"} />
                             </button>
                           </div>
                         </div>
@@ -889,9 +889,9 @@ export function FlashcardsPage() {
                             <button
                               onClick={(e) => toggleStar(dueCards[currentStudyIndex]._id, e)}
                               className="p-2 rounded-full hover:bg-[var(--l-card-hover)] transition-colors"
-                              style={{ color: starredCards[dueCards[currentStudyIndex]._id] ? "#F59E0B" : "#94a3b8" }}
+                              style={{ color: starredCards[dueCards[currentStudyIndex]._id] ? "var(--l-highlight-text)" : "#94a3b8" }}
                             >
-                              <Star size={18} fill={starredCards[dueCards[currentStudyIndex]._id] ? "#F59E0B" : "transparent"} />
+                              <Star size={18} fill={starredCards[dueCards[currentStudyIndex]._id] ? "var(--l-highlight-text)" : "transparent"} />
                             </button>
                           </div>
                         </div>
@@ -933,19 +933,19 @@ export function FlashcardsPage() {
                       <div className="grid grid-cols-6 gap-2">
                         {SCORE_KEYS.map((key, i) => {
                           const colors = isDark ? [
-                            { bg: "rgba(239, 68, 68, 0.15)", border: "rgba(239, 68, 68, 0.3)", text: "#F87171" },
-                            { bg: "rgba(217, 119, 6, 0.15)", border: "rgba(217, 119, 6, 0.3)", text: "#F59E0B" },
+                            { bg: "color-mix(in srgb, var(--l-negative) 15%, transparent)", border: "color-mix(in srgb, var(--l-negative) 30%, transparent)", text: "var(--l-negative)" },
+                            { bg: "rgba(217, 119, 6, 0.15)", border: "rgba(217, 119, 6, 0.3)", text: "var(--l-highlight-text)" },
                             { bg: "rgba(202, 138, 4, 0.15)", border: "rgba(202, 138, 4, 0.3)", text: "#FACC15" },
-                            { bg: "rgba(16, 185, 129, 0.15)", border: "rgba(16, 185, 129, 0.3)", text: "#34D399" },
+                            { bg: "color-mix(in srgb, var(--l-positive) 15%, transparent)", border: "color-mix(in srgb, var(--l-positive) 30%, transparent)", text: "#34D399" },
                             { bg: "rgba(8, 145, 178, 0.15)", border: "rgba(8, 145, 178, 0.3)", text: "#22D3EE" },
-                            { bg: "rgba(79, 70, 229, 0.15)", border: "rgba(79, 70, 229, 0.3)", text: "#818CF8" },
+                            { bg: "color-mix(in srgb, var(--l-action) 15%, transparent)", border: "color-mix(in srgb, var(--l-action) 30%, transparent)", text: "var(--l-action-text)" },
                           ] : [
-                            { bg: "#FEF2F2", border: "#FCA5A5", text: "#EF4444" },
-                            { bg: "#FFFBEB", border: "#FCD34D", text: "#D97706" },
+                            { bg: "#FEF2F2", border: "#FCA5A5", text: "var(--l-negative)" },
+                            { bg: "#FFFBEB", border: "#FCD34D", text: "var(--l-highlight-text)" },
                             { bg: "#FEFCE8", border: "#FDE047", text: "#CA8A04" },
-                            { bg: "#ECFDF5", border: "#6EE7B7", text: "#10B981" },
+                            { bg: "#ECFDF5", border: "#6EE7B7", text: "var(--l-positive)" },
                             { bg: "#ECFEFF", border: "#67E8F9", text: "#0891B2" },
-                            { bg: "#EEF2FF", border: "#A5B4FC", text: "#4F46E5" },
+                            { bg: "#EEF2FF", border: "#A5B4FC", text: "var(--l-action-text)" },
                           ];
                           const c = colors[i];
                           return (

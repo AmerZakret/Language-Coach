@@ -328,7 +328,7 @@ export function CommunityPage() {
   return (
     <div className="p-6 max-w-[780px] mx-auto space-y-6 animate-fade-in" style={{ background: "var(--l-bg)", minHeight: "100vh" }}>
       {isOffline && (
-        <div className="flex items-center gap-2 p-3 text-xs font-bold rounded-xl animate-fade-in shrink-0" style={{ background: "rgba(245, 158, 11, 0.12)", color: "#F59E0B", border: "1px solid rgba(245, 158, 11, 0.2)" }}>
+        <div className="flex items-center gap-2 p-3 text-xs font-bold rounded-xl animate-fade-in shrink-0" style={{ background: "color-mix(in srgb, var(--l-highlight) 12%, transparent)", color: "var(--l-highlight-text)", border: "1px solid color-mix(in srgb, var(--l-highlight) 20%, transparent)" }}>
           <WifiOff size={14} />
           <span>{t("offline_community_feed")}</span>
         </div>
@@ -347,9 +347,9 @@ export function CommunityPage() {
             onClick={() => setSelectedLanguage(lang)}
             className="py-2 px-4 rounded-xl text-xs font-bold transition-all shrink-0 hover:scale-105"
             style={{
-              background: selectedLanguage === lang ? "rgba(99,102,241,0.15)" : "var(--l-surface)",
-              color: selectedLanguage === lang ? "#6366F1" : "var(--l-muted)",
-              border: selectedLanguage === lang ? "1px solid rgba(99,102,241,0.3)" : "1px solid var(--l-border)",
+              background: selectedLanguage === lang ? "color-mix(in srgb, var(--l-action) 15%, transparent)" : "var(--l-surface)",
+              color: selectedLanguage === lang ? "var(--l-action-text)" : "var(--l-muted)",
+              border: selectedLanguage === lang ? "1px solid color-mix(in srgb, var(--l-action) 30%, transparent)" : "1px solid var(--l-border)",
               cursor: "pointer"
             }}
           >
@@ -366,7 +366,7 @@ export function CommunityPage() {
       >
         <div className="flex items-start gap-4">
           {/* User initials avatar */}
-          <div className="w-10 h-10 rounded-full flex items-center justify-center font-bold text-white text-sm shrink-0" style={{ background: "linear-gradient(135deg, #6366F1, #8B5CF6)" }}>
+          <div className="w-10 h-10 rounded-full flex items-center justify-center font-bold text-white text-sm shrink-0" style={{ background: "var(--l-action)" }}>
             {user?.name ? user.name.substring(0, 2).toUpperCase() : "G"}
           </div>
 
@@ -458,7 +458,7 @@ export function CommunityPage() {
 
         {postSuccess && (
           <div className="flex items-center gap-1.5 p-2.5 rounded-xl text-[11px] font-semibold animate-fade-in justify-center animate-pulse"
-               style={{ background: "rgba(34, 197, 94, 0.1)", color: "#22C55E", border: "1px solid rgba(34, 197, 94, 0.2)" }}>
+               style={{ background: "color-mix(in srgb, var(--l-positive) 10%, transparent)", color: "var(--l-positive)", border: "1px solid color-mix(in srgb, var(--l-positive) 20%, transparent)" }}>
             <CheckCircle size={14} />
             <span>{t("posted_successfully")}</span>
           </div>
@@ -473,7 +473,7 @@ export function CommunityPage() {
             <div className="font-bold text-sm">{t("loading_posts")}</div>
           </div>
         ) : error ? (
-          <div className="p-6 rounded-2xl text-center border space-y-2" style={{ background: "var(--l-surface)", borderColor: "rgba(239, 68, 68, 0.2)" }}>
+          <div className="p-6 rounded-2xl text-center border space-y-2" style={{ background: "var(--l-surface)", borderColor: "color-mix(in srgb, var(--l-negative) 20%, transparent)" }}>
             <AlertCircle size={32} className="mx-auto text-red-500" />
             <div className="font-bold text-red-500 text-sm">{error}</div>
             <button
@@ -509,7 +509,7 @@ export function CommunityPage() {
                 {/* Card Header */}
                 <div className="flex items-center gap-3">
                   {/* User Initials Circle */}
-                  <div className="w-10 h-10 rounded-full flex items-center justify-center font-bold text-white text-sm shrink-0" style={{ background: "linear-gradient(135deg, #6366F1, #8B5CF6)" }}>
+                  <div className="w-10 h-10 rounded-full flex items-center justify-center font-bold text-white text-sm shrink-0" style={{ background: "var(--l-action)" }}>
                     {post.userName ? post.userName.substring(0, 2).toUpperCase() : "U"}
                   </div>
 
@@ -591,9 +591,9 @@ export function CommunityPage() {
                   <button
                     onClick={() => handleToggleLike(post._id)}
                     className="flex items-center gap-1.5 text-xs font-bold transition-all"
-                    style={{ color: hasLiked ? "#EF4444" : "var(--l-muted)", cursor: "pointer" }}
+                    style={{ color: hasLiked ? "var(--l-negative)" : "var(--l-muted)", cursor: "pointer" }}
                   >
-                    <Heart size={16} fill={hasLiked ? "#EF4444" : "none"} strokeWidth={2} />
+                    <Heart size={16} fill={hasLiked ? "var(--l-negative)" : "none"} strokeWidth={2} />
                     <span>{post.likesCount} {t("like")}</span>
                   </button>
                 </div>

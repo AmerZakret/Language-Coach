@@ -63,18 +63,18 @@ export function ProfilePage() {
 
   const Dropdown = ({ open, onToggle, value, options, onSelect }: { open: boolean; onToggle: () => void; value: string; options: {value: string, label: string}[]; onSelect: (v: string) => void }) => (
     <div className="relative">
-      <button onClick={onToggle} className="w-full flex items-center justify-between px-4 py-3 rounded-xl transition-all" style={{ background: "var(--l-input-bg)", border: open ? "1px solid rgba(99,102,241,0.4)" : "1px solid var(--l-border)", color: "var(--l-text)", fontSize: "14px" }}>
+      <button onClick={onToggle} className="w-full flex items-center justify-between px-4 py-3 rounded-xl transition-all" style={{ background: "var(--l-input-bg)", border: open ? "1px solid color-mix(in srgb, var(--l-action) 40%, transparent)" : "1px solid var(--l-border)", color: "var(--l-text)", fontSize: "14px" }}>
         {value}
         <ChevronDown size={14} color="var(--l-muted)" style={{ transform: open ? "rotate(180deg)" : "rotate(0)", transition: "transform 0.2s" }} />
       </button>
       {open && (
         <div className="absolute top-full left-0 right-0 mt-1 rounded-xl overflow-hidden z-10 animate-fade-in" style={{ background: "var(--l-surface2)", border: "1px solid var(--l-border)", boxShadow: "0 16px 40px rgba(0,0,0,0.2)" }}>
           {options.map((opt) => (
-            <button key={opt.value} onClick={() => onSelect(opt.value)} className="w-full text-left px-4 py-2.5 transition-colors flex items-center justify-between" style={{ color: opt.label === value ? "#6366F1" : "var(--l-text2)", fontSize: "13px", background: opt.label === value ? "rgba(99,102,241,0.08)" : "transparent" }}
+            <button key={opt.value} onClick={() => onSelect(opt.value)} className="w-full text-left px-4 py-2.5 transition-colors flex items-center justify-between" style={{ color: opt.label === value ? "var(--l-action-text)" : "var(--l-text2)", fontSize: "13px", background: opt.label === value ? "color-mix(in srgb, var(--l-action) 8%, transparent)" : "transparent" }}
               onMouseEnter={(e) => { if (opt.label !== value) (e.currentTarget as HTMLButtonElement).style.background = "var(--l-card-hover)"; }}
               onMouseLeave={(e) => { if (opt.label !== value) (e.currentTarget as HTMLButtonElement).style.background = "transparent"; }}
             >
-              {opt.label} {opt.label === value && <Check size={13} color="#6366F1" />}
+              {opt.label} {opt.label === value && <Check size={13} color="var(--l-action-text)" />}
             </button>
           ))}
         </div>
@@ -90,23 +90,23 @@ export function ProfilePage() {
       </div>
 
       {/* User info */}
-      <div className="p-6 rounded-2xl" style={{ background: "linear-gradient(135deg, rgba(99,102,241,0.1), rgba(139,92,246,0.07))", border: "1px solid rgba(99,102,241,0.2)" }}>
+      <div className="p-6 rounded-2xl" style={{ background: "linear-gradient(135deg, color-mix(in srgb, var(--l-action) 10%, transparent), color-mix(in srgb, var(--l-action) 7%, transparent))", border: "1px solid color-mix(in srgb, var(--l-action) 20%, transparent)" }}>
         <div className="flex items-center gap-4">
-          <div className="w-16 h-16 rounded-2xl flex items-center justify-center" style={{ background: "linear-gradient(135deg, #6366F1, #8B5CF6)", boxShadow: "0 0 24px rgba(99,102,241,0.4)", color: "white" }}>
+          <div className="w-16 h-16 rounded-2xl flex items-center justify-center" style={{ background: "var(--l-action)", boxShadow: "0 0 24px color-mix(in srgb, var(--l-action) 40%, transparent)", color: "white" }}>
             <UserIcon size={28} />
           </div>
           <div>
             <div style={{ fontSize: "20px", fontWeight: 800, color: "var(--l-text)" }}>{userName}</div>
             <div style={{ fontSize: "13px", color: "var(--l-muted)" }}>{userEmail}</div>
             <div className="flex items-center gap-2 mt-2 flex-wrap">
-              <div className="px-2 py-0.5 rounded-md" style={{ background: "rgba(245,158,11,0.15)", border: "1px solid rgba(245,158,11,0.2)" }}>
-                <span style={{ fontSize: "11px", fontWeight: 700, color: "#F59E0B" }}>{t('level')}: {t(currentLevel.toLowerCase().replace('-', '_'))}</span>
+              <div className="px-2 py-0.5 rounded-md" style={{ background: "color-mix(in srgb, var(--l-highlight) 15%, transparent)", border: "1px solid color-mix(in srgb, var(--l-highlight) 20%, transparent)" }}>
+                <span style={{ fontSize: "11px", fontWeight: 700, color: "var(--l-highlight-text)" }}>{t('level')}: {t(currentLevel.toLowerCase().replace('-', '_'))}</span>
               </div>
-              <div className="px-2 py-0.5 rounded-md" style={{ background: "rgba(99,102,241,0.15)", border: "1px solid rgba(99,102,241,0.2)" }}>
-                <span style={{ fontSize: "11px", fontWeight: 700, color: "#6366F1" }}>{progress.totalXp} XP</span>
+              <div className="px-2 py-0.5 rounded-md" style={{ background: "color-mix(in srgb, var(--l-action) 15%, transparent)", border: "1px solid color-mix(in srgb, var(--l-action) 20%, transparent)" }}>
+                <span style={{ fontSize: "11px", fontWeight: 700, color: "var(--l-action-text)" }}>{progress.totalXp} XP</span>
               </div>
-              <div className="px-2 py-0.5 rounded-md" style={{ background: "rgba(239,68,68,0.12)", border: "1px solid rgba(239,68,68,0.2)" }}>
-                <span style={{ fontSize: "11px", fontWeight: 700, color: "#F87171" }}>{progress.streak} {t('day_streak')} 🔥</span>
+              <div className="px-2 py-0.5 rounded-md" style={{ background: "color-mix(in srgb, var(--l-negative) 12%, transparent)", border: "1px solid color-mix(in srgb, var(--l-negative) 20%, transparent)" }}>
+                <span style={{ fontSize: "11px", fontWeight: 700, color: "var(--l-negative)" }}>{progress.streak} {t('day_streak')} 🔥</span>
               </div>
             </div>
           </div>
@@ -154,7 +154,7 @@ export function ProfilePage() {
               <div style={{ fontSize: "11px", color: "var(--l-muted)" }}>{t('sound_desc')}</div>
             </div>
           </div>
-          <button onClick={() => toggleSound()} className="w-12 h-6 rounded-full transition-all duration-300 relative" style={{ background: soundEnabled ? "#6366F1" : "var(--l-surface3)", boxShadow: soundEnabled ? "0 0 12px rgba(99,102,241,0.4)" : "none" }}>
+          <button onClick={() => toggleSound()} className="w-12 h-6 rounded-full transition-all duration-300 relative" style={{ background: soundEnabled ? "var(--l-action-text)" : "var(--l-surface3)", boxShadow: soundEnabled ? "0 0 12px color-mix(in srgb, var(--l-action) 40%, transparent)" : "none" }}>
             <div className="absolute top-0.5 w-5 h-5 rounded-full transition-all duration-300" style={{ background: "white", left: soundEnabled ? "calc(100% - 22px)" : "2px", boxShadow: "0 2px 4px rgba(0,0,0,0.2)" }} />
           </button>
         </div>
@@ -168,8 +168,8 @@ export function ProfilePage() {
       </div>
 
       {/* Danger zone */}
-      <div className="p-6 rounded-2xl" style={{ background: "rgba(239,68,68,0.06)", border: "1px solid rgba(239,68,68,0.15)" }}>
-        <div className="flex items-center gap-2 mb-4"><AlertTriangle size={15} color="#EF4444" /><span style={{ fontSize: "14px", fontWeight: 700, color: "#F87171" }}>{t('danger_zone')}</span></div>
+      <div className="p-6 rounded-2xl" style={{ background: "color-mix(in srgb, var(--l-negative) 6%, transparent)", border: "1px solid color-mix(in srgb, var(--l-negative) 15%, transparent)" }}>
+        <div className="flex items-center gap-2 mb-4"><AlertTriangle size={15} color="var(--l-negative)" /><span style={{ fontSize: "14px", fontWeight: 700, color: "var(--l-negative)" }}>{t('danger_zone')}</span></div>
         {!resetConfirm ? (
           <div className="flex items-center justify-between">
             <div>
@@ -179,8 +179,8 @@ export function ProfilePage() {
             <button onClick={() => setResetConfirm(true)} className="btn-danger py-2 px-4 text-xs">{t('reset_progress_btn')}</button>
           </div>
         ) : (
-          <div className="p-4 rounded-xl" style={{ background: "rgba(239,68,68,0.1)", border: "1px solid rgba(239,68,68,0.25)", animation: "fade-in 0.2s ease-out" }}>
-            <p style={{ fontSize: "13px", color: "#F87171", marginBottom: "12px" }}>{t('reset_confirm_msg').replace('{lang}', t('lang_' + targetLanguage.toLowerCase()))}</p>
+          <div className="p-4 rounded-xl" style={{ background: "color-mix(in srgb, var(--l-negative) 10%, transparent)", border: "1px solid color-mix(in srgb, var(--l-negative) 25%, transparent)", animation: "fade-in 0.2s ease-out" }}>
+            <p style={{ fontSize: "13px", color: "var(--l-negative)", marginBottom: "12px" }}>{t('reset_confirm_msg').replace('{lang}', t('lang_' + targetLanguage.toLowerCase()))}</p>
             <div className="flex gap-3">
               <button onClick={() => setResetConfirm(false)} className="btn-secondary py-2 px-4 text-xs">{t('cancel')}</button>
               <button onClick={async () => {

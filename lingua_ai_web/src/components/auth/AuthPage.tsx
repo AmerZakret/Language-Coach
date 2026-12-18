@@ -68,14 +68,14 @@ export function AuthPage({ initialMode }: AuthPageProps) {
       style={{
         background: "var(--l-bg)",
         // adding a subtle radial gradient specific to auth page
-        backgroundImage: "radial-gradient(ellipse at 20% 50%, rgba(99,102,241,0.06) 0%, transparent 60%), radial-gradient(ellipse at 80% 20%, rgba(139,92,246,0.04) 0%, transparent 60%)"
+        backgroundImage: "radial-gradient(ellipse at 20% 50%, color-mix(in srgb, var(--l-action) 6%, transparent) 0%, transparent 60%), radial-gradient(ellipse at 80% 20%, color-mix(in srgb, var(--l-action) 4%, transparent) 0%, transparent 60%)"
       }}
     >
       {/* Background grid */}
       <div
         className="fixed inset-0 opacity-20 pointer-events-none"
         style={{
-          backgroundImage: "linear-gradient(rgba(99,102,241,0.1) 1px, transparent 1px), linear-gradient(90deg, rgba(99,102,241,0.1) 1px, transparent 1px)",
+          backgroundImage: "linear-gradient(color-mix(in srgb, var(--l-action) 10%, transparent) 1px, transparent 1px), linear-gradient(90deg, color-mix(in srgb, var(--l-action) 10%, transparent) 1px, transparent 1px)",
           backgroundSize: "48px 48px",
         }}
       />
@@ -85,7 +85,7 @@ export function AuthPage({ initialMode }: AuthPageProps) {
         <div className="text-center mb-8 flex flex-col items-center">
           <img src={logoImg} alt="LinguaAI Logo" style={{ width: "56px", height: "56px", objectFit: "contain", marginBottom: "12px" }} />
           <h1 style={{ fontSize: "28px", fontWeight: 800, letterSpacing: "-0.03em", color: "var(--l-text)" }}>
-            Lingua<span style={{ background: "linear-gradient(135deg, #6366F1, #8B5CF6)", WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent" }}>AI</span>
+            Lingua<span style={{ background: "var(--l-action)", WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent" }}>AI</span>
           </h1>
           <p style={{ fontSize: "14px", color: "var(--l-muted)", marginTop: "4px" }}>{t("your_ai_tutor")}</p>
         </div>
@@ -114,7 +114,7 @@ export function AuthPage({ initialMode }: AuthPageProps) {
           </div>
 
           {error && (
-            <div className="mb-4 p-3 rounded-lg text-sm font-medium" style={{ background: "rgba(239,68,68,0.1)", color: "#EF4444", border: "1px solid rgba(239,68,68,0.2)" }}>
+            <div className="mb-4 p-3 rounded-lg text-sm font-medium" style={{ background: "color-mix(in srgb, var(--l-negative) 10%, transparent)", color: "var(--l-negative)", border: "1px solid color-mix(in srgb, var(--l-negative) 20%, transparent)" }}>
               {error}
             </div>
           )}
@@ -197,7 +197,7 @@ export function AuthPage({ initialMode }: AuthPageProps) {
 
         <p className="text-center mt-4" style={{ fontSize: "13px", color: "var(--l-subtle)" }}>
           {mode === "login" ? t("dont_have_account") + " " : t("already_have_account") + " "}
-          <button type="button" onClick={() => setMode(mode === "login" ? "register" : "login")} style={{ color: "#6366F1", fontWeight: 600 }}>
+          <button type="button" onClick={() => setMode(mode === "login" ? "register" : "login")} style={{ color: "var(--l-action-text)", fontWeight: 600 }}>
             {mode === "login" ? t("sign_up_action") : t("sign_in_action")}
           </button>
         </p>

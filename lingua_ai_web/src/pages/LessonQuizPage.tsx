@@ -144,18 +144,18 @@ export function LessonQuizPage() {
     return (
       <div className="min-h-screen flex items-center justify-center p-6 animate-fade-in" style={{ background: "var(--l-bg)" }}>
         <div className="w-full max-w-sm text-center">
-          <div className="w-20 h-20 rounded-full flex items-center justify-center mx-auto mb-6" style={{ background: "linear-gradient(135deg, #F59E0B, #EF4444)", boxShadow: "0 0 40px rgba(245,158,11,0.3)" }}>
+          <div className="w-20 h-20 rounded-full flex items-center justify-center mx-auto mb-6" style={{ background: "linear-gradient(135deg, var(--l-highlight-text), var(--l-negative))", boxShadow: "0 0 40px color-mix(in srgb, var(--l-highlight) 30%, transparent)" }}>
             <Trophy size={36} color="white" />
           </div>
           <h2 style={{ fontSize: "28px", fontWeight: 800, color: "var(--l-text)", marginBottom: "8px" }}>{msg}</h2>
           <p style={{ fontSize: "14px", color: "var(--l-muted)", marginBottom: "32px" }}>{lesson.title}</p>
           <div className="grid grid-cols-2 gap-4 mb-8">
-            <div className="p-4 rounded-2xl" style={{ background: "rgba(99,102,241,0.12)", border: "1px solid rgba(99,102,241,0.2)" }}>
-              <div style={{ fontSize: "28px", fontWeight: 800, color: "#6366F1" }}>{score}/{lesson.questions.length}</div>
+            <div className="p-4 rounded-2xl" style={{ background: "color-mix(in srgb, var(--l-action) 12%, transparent)", border: "1px solid color-mix(in srgb, var(--l-action) 20%, transparent)" }}>
+              <div style={{ fontSize: "28px", fontWeight: 800, color: "var(--l-action-text)" }}>{score}/{lesson.questions.length}</div>
               <div style={{ fontSize: "12px", color: "var(--l-muted)" }}>{t('score')}</div>
             </div>
-            <div className="p-4 rounded-2xl" style={{ background: "rgba(245,158,11,0.12)", border: "1px solid rgba(245,158,11,0.2)" }}>
-              <div style={{ fontSize: "28px", fontWeight: 800, color: "#F59E0B" }}>+{lesson.xpReward}</div>
+            <div className="p-4 rounded-2xl" style={{ background: "color-mix(in srgb, var(--l-highlight) 12%, transparent)", border: "1px solid color-mix(in srgb, var(--l-highlight) 20%, transparent)" }}>
+              <div style={{ fontSize: "28px", fontWeight: 800, color: "var(--l-highlight-text)" }}>+{lesson.xpReward}</div>
               <div style={{ fontSize: "12px", color: "var(--l-muted)" }}>{t('xp_earned_label')}</div>
             </div>
           </div>
@@ -183,18 +183,18 @@ export function LessonQuizPage() {
           <div className="flex-1">
             <div className="flex items-center justify-between mb-1.5">
               <span style={{ fontSize: "12px", color: "var(--l-muted)" }}>{t('question')} {current + 1} {t('of')} {lesson.questions.length}</span>
-              <div className="flex items-center gap-1"><Zap size={12} color="#F59E0B" /><span style={{ fontSize: "12px", color: "#F59E0B", fontWeight: 600 }}>{t('xp_points')}</span></div>
+              <div className="flex items-center gap-1"><Zap size={12} color="var(--l-highlight-text)" /><span style={{ fontSize: "12px", color: "var(--l-highlight-text)", fontWeight: 600 }}>{t('xp_points')}</span></div>
             </div>
             <div className="h-2 rounded-full overflow-hidden" style={{ background: "var(--l-surface3)" }}>
-              <div className="h-full rounded-full transition-all duration-500" style={{ width: `${progress}%`, background: "linear-gradient(90deg, #6366F1, #8B5CF6)" }} />
+              <div className="h-full rounded-full transition-all duration-500" style={{ width: `${progress}%`, background: "var(--l-action)" }} />
             </div>
           </div>
         </div>
 
         {/* Question card */}
         <div className="p-6 rounded-2xl mb-6" style={{ background: "var(--l-surface)", border: "1px solid var(--l-border)" }}>
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full mb-4" style={{ background: "rgba(99,102,241,0.12)", border: "1px solid rgba(99,102,241,0.2)" }}>
-            <span style={{ fontSize: "11px", fontWeight: 700, color: "#6366F1" }}>
+          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full mb-4" style={{ background: "color-mix(in srgb, var(--l-action) 12%, transparent)", border: "1px solid color-mix(in srgb, var(--l-action) 20%, transparent)" }}>
+            <span style={{ fontSize: "11px", fontWeight: 700, color: "var(--l-action-text)" }}>
               {q.type === 'fill_blank' ? t('fill_blank') : q.type === 'meaning_match' ? t('match_meaning') : t('translate_label')}
             </span>
           </div>
@@ -209,8 +209,8 @@ export function LessonQuizPage() {
             let color = "var(--l-text2)";
             let icon = null;
             if (answerState !== "idle") {
-              if (idx === correctOptionIndex) { bg = "rgba(16,185,129,0.12)"; border = "rgba(16,185,129,0.4)"; color = "#10B981"; icon = <CheckCircle2 size={18} color="#10B981" />; }
-              else if (idx === selected && answerState === "incorrect") { bg = "rgba(239,68,68,0.12)"; border = "rgba(239,68,68,0.4)"; color = "#F87171"; icon = <XCircle size={18} color="#F87171" />; }
+              if (idx === correctOptionIndex) { bg = "color-mix(in srgb, var(--l-positive) 12%, transparent)"; border = "color-mix(in srgb, var(--l-positive) 40%, transparent)"; color = "var(--l-positive)"; icon = <CheckCircle2 size={18} color="var(--l-positive)" />; }
+              else if (idx === selected && answerState === "incorrect") { bg = "color-mix(in srgb, var(--l-negative) 12%, transparent)"; border = "color-mix(in srgb, var(--l-negative) 40%, transparent)"; color = "var(--l-negative)"; icon = <XCircle size={18} color="var(--l-negative)" />; }
               else { color = "var(--l-subtle)"; }
             }
             return (
@@ -219,7 +219,7 @@ export function LessonQuizPage() {
                 onClick={() => handleSelect(idx)}
                 className="w-full text-left px-5 py-4 rounded-xl flex items-center justify-between transition-all duration-200 border cursor-pointer"
                 style={{ background: bg, borderColor: border, color }}
-                onMouseEnter={(e) => { if (answerState === "idle") { (e.currentTarget as HTMLButtonElement).style.background = "var(--l-card-hover)"; (e.currentTarget as HTMLButtonElement).style.borderColor = "rgba(99,102,241,0.3)"; } }}
+                onMouseEnter={(e) => { if (answerState === "idle") { (e.currentTarget as HTMLButtonElement).style.background = "var(--l-card-hover)"; (e.currentTarget as HTMLButtonElement).style.borderColor = "color-mix(in srgb, var(--l-action) 30%, transparent)"; } }}
                 onMouseLeave={(e) => { if (answerState === "idle") { (e.currentTarget as HTMLButtonElement).style.background = "var(--l-input-bg)"; (e.currentTarget as HTMLButtonElement).style.borderColor = "var(--l-border)"; } }}
               >
                 <div className="flex items-center gap-3">
@@ -238,10 +238,10 @@ export function LessonQuizPage() {
         {answerState !== "idle" && (
           <div
             className="p-4 rounded-2xl flex items-center justify-between animate-fade-in"
-            style={{ background: answerState === "correct" ? "rgba(16,185,129,0.1)" : "rgba(239,68,68,0.1)", border: `1px solid ${answerState === "correct" ? "rgba(16,185,129,0.3)" : "rgba(239,68,68,0.3)"}` }}
+            style={{ background: answerState === "correct" ? "color-mix(in srgb, var(--l-positive) 10%, transparent)" : "color-mix(in srgb, var(--l-negative) 10%, transparent)", border: `1px solid ${answerState === "correct" ? "color-mix(in srgb, var(--l-positive) 30%, transparent)" : "color-mix(in srgb, var(--l-negative) 30%, transparent)"}` }}
           >
             <div>
-              <div style={{ fontSize: "14px", fontWeight: 700, color: answerState === "correct" ? "#10B981" : "#F87171" }}>
+              <div style={{ fontSize: "14px", fontWeight: 700, color: answerState === "correct" ? "var(--l-positive)" : "var(--l-negative)" }}>
                 {answerState === "correct" ? t('correct') : t('incorrect')}
               </div>
               {answerState === "incorrect" && <div style={{ fontSize: "12px", color: "var(--l-muted)", marginTop: "2px" }}>{t('correct_answer')} {q.correctAnswer}</div>}
@@ -249,7 +249,7 @@ export function LessonQuizPage() {
             <button
               onClick={handleNext}
               className="flex items-center gap-2 px-5 py-2.5 rounded-xl transition-all duration-200 hover:scale-105"
-              style={{ background: answerState === "correct" ? "rgba(16,185,129,0.2)" : "rgba(99,102,241,0.2)", color: answerState === "correct" ? "#10B981" : "#6366F1", fontSize: "13px", fontWeight: 700, border: `1px solid ${answerState === "correct" ? "rgba(16,185,129,0.3)" : "rgba(99,102,241,0.3)"}` }}
+              style={{ background: answerState === "correct" ? "color-mix(in srgb, var(--l-positive) 20%, transparent)" : "color-mix(in srgb, var(--l-action) 20%, transparent)", color: answerState === "correct" ? "var(--l-positive)" : "var(--l-action-text)", fontSize: "13px", fontWeight: 700, border: `1px solid ${answerState === "correct" ? "color-mix(in srgb, var(--l-positive) 30%, transparent)" : "color-mix(in srgb, var(--l-action) 30%, transparent)"}` }}
             >
               {current + 1 >= lesson.questions.length ? t('see_results') : t('next')} <ArrowRight size={14} />
             </button>

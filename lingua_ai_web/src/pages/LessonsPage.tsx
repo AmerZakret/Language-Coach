@@ -64,9 +64,9 @@ export function LessonsPage() {
   };
 
   const SECTIONS = [
-    { level: "Beginner", desc: t('beginner') + " — " + t('lesson_desc_beginner'), color: "#10B981" },
-    { level: "Elementary", desc: t('elementary') + " — " + t('lesson_desc_elementary'), color: "#6366F1" },
-    { level: "Pre-Intermediate", desc: t('pre_intermediate') + " — " + t('lesson_desc_pre_intermediate'), color: "#F59E0B" },
+    { level: "Beginner", desc: t('beginner') + " — " + t('lesson_desc_beginner'), color: "var(--l-positive)" },
+    { level: "Elementary", desc: t('elementary') + " — " + t('lesson_desc_elementary'), color: "var(--l-action-text)" },
+    { level: "Pre-Intermediate", desc: t('pre_intermediate') + " — " + t('lesson_desc_pre_intermediate'), color: "var(--l-highlight-text)" },
   ];
 
   const totalCompleted = lessons.filter(l => progress.completedLessonIds.includes(l.id)).length;
@@ -76,7 +76,7 @@ export function LessonsPage() {
       <div>
         <h1 style={{ color: "var(--l-text)", fontWeight: 800, fontSize: "26px", letterSpacing: "-0.02em" }}>{t('curriculum')}</h1>
         <p style={{ fontSize: "14px", color: "var(--l-muted)", marginTop: "4px" }}>
-          {t('lang_' + targetLanguage.toLowerCase())} {t('learning_path')} — <span style={{ color: "#6366F1" }}>{totalCompleted} {t('of')} {lessons.length}</span> {t('lessons_completed_of')}
+          {t('lang_' + targetLanguage.toLowerCase())} {t('learning_path')} — <span style={{ color: "var(--l-action-text)" }}>{totalCompleted} {t('of')} {lessons.length}</span> {t('lessons_completed_of')}
         </p>
       </div>
 
@@ -146,8 +146,8 @@ export function LessonsPage() {
           const completedCount = levelLessons.filter((l) => progress.completedLessonIds.includes(l.id)).length;
           const totalCount = levelLessons.length;
           const levelCompleted = completedCount === totalCount && totalCount > 0;
-          const levelAccentColor = levelCompleted ? "#22C55E" : "#6366F1";
-          const levelAccentBg = levelCompleted ? "rgba(34, 197, 94, 0.12)" : "rgba(99, 102, 241, 0.12)";
+          const levelAccentColor = levelCompleted ? "var(--l-positive)" : "var(--l-action-text)";
+          const levelAccentBg = levelCompleted ? "color-mix(in srgb, var(--l-positive) 12%, transparent)" : "color-mix(in srgb, var(--l-action) 12%, transparent)";
 
           return (
             <div key={section.level} className="space-y-5">
@@ -163,8 +163,8 @@ export function LessonsPage() {
                       style={{ 
                         fontSize: "11px", 
                         fontWeight: 600, 
-                        color: levelCompleted ? "#22C55E" : "var(--l-text2)", 
-                        background: levelCompleted ? "rgba(34, 197, 94, 0.12)" : "var(--l-surface3)", 
+                        color: levelCompleted ? "var(--l-positive)" : "var(--l-text2)", 
+                        background: levelCompleted ? "color-mix(in srgb, var(--l-positive) 12%, transparent)" : "var(--l-surface3)", 
                         padding: "2px 8px", 
                         borderRadius: "99px" 
                       }}
@@ -191,7 +191,7 @@ export function LessonsPage() {
                       className="premium-card p-6 flex flex-col justify-between transition-all duration-200 border"
                       style={{
                         background: locked ? "var(--l-surface2)" : "var(--l-surface)",
-                        borderColor: isCompleted ? "rgba(34, 197, 94, 0.15)" : "var(--l-border)",
+                        borderColor: isCompleted ? "color-mix(in srgb, var(--l-positive) 15%, transparent)" : "var(--l-border)",
                         opacity: locked ? 0.75 : 1,
                       }}
                     >
@@ -204,16 +204,16 @@ export function LessonsPage() {
                               background: locked 
                                 ? "var(--l-surface3)" 
                                 : isCompleted 
-                                  ? "rgba(34, 197, 94, 0.12)" 
-                                  : "rgba(99, 102, 241, 0.12)" 
+                                  ? "color-mix(in srgb, var(--l-positive) 12%, transparent)" 
+                                  : "color-mix(in srgb, var(--l-action) 12%, transparent)" 
                             }}
                           >
                             {isCompleted ? (
-                              <CheckCircle2 size={20} color="#22C55E" />
+                              <CheckCircle2 size={20} color="var(--l-positive)" />
                             ) : locked ? (
                               <Lock size={18} color="var(--l-subtle)" />
                             ) : (
-                              <BookOpen size={18} color="#6366F1" />
+                              <BookOpen size={18} color="var(--l-action-text)" />
                             )}
                           </div>
                           {/* Status Badge */}
@@ -224,13 +224,13 @@ export function LessonsPage() {
                               color: locked 
                                 ? "var(--l-subtle)" 
                                 : isCompleted 
-                                  ? "#22C55E" 
-                                  : "#6366F1",
+                                  ? "var(--l-positive)" 
+                                  : "var(--l-action-text)",
                               background: locked 
                                 ? "var(--l-surface3)" 
                                 : isCompleted 
-                                  ? "rgba(34, 197, 94, 0.12)" 
-                                  : "rgba(99, 102, 241, 0.12)",
+                                  ? "color-mix(in srgb, var(--l-positive) 12%, transparent)" 
+                                  : "color-mix(in srgb, var(--l-action) 12%, transparent)",
                               padding: "4px 10px", 
                               borderRadius: "999px" 
                             }}
@@ -241,7 +241,7 @@ export function LessonsPage() {
 
                         {/* Meta line */}
                         <div className="mb-2.5" style={{ fontSize: "12px" }}>
-                          <span style={{ fontWeight: 700, color: "#6366F1" }}>
+                          <span style={{ fontWeight: 700, color: "var(--l-action-text)" }}>
                             {t(lesson.category ? lesson.category.toLowerCase().replace(' ', '_') : 'general')}
                           </span>
                           <span style={{ color: "var(--l-subtle)", margin: "0 6px" }}>•</span>
@@ -319,7 +319,7 @@ export function LessonsPage() {
                       {/* Footer Area */}
                       <div className="flex items-center justify-between">
                         <div>
-                          <div style={{ fontSize: "16px", fontWeight: 800, color: locked ? "var(--l-subtle)" : "#F59E0B" }}>
+                          <div style={{ fontSize: "16px", fontWeight: 800, color: locked ? "var(--l-subtle)" : "var(--l-highlight-text)" }}>
                             {lesson.xpReward} XP
                           </div>
                           <div style={{ fontSize: "11px", color: "var(--l-muted)", fontWeight: 500 }}>
@@ -335,28 +335,28 @@ export function LessonsPage() {
                               ? "var(--l-surface3)" 
                               : isCompleted 
                                 ? "transparent" 
-                                : "linear-gradient(135deg, #6366F1, #8B5CF6)",
+                                : "var(--l-action)",
                             border: locked
                               ? "none"
                               : isCompleted 
-                                ? "1px solid rgba(99, 102, 241, 0.4)" 
+                                ? "1px solid color-mix(in srgb, var(--l-action) 40%, transparent)" 
                                 : "none",
                             color: locked
                               ? "var(--l-subtle)"
                               : isCompleted 
-                                ? "#6366F1" 
+                                ? "var(--l-action-text)" 
                                 : "white",
-                            boxShadow: locked || isCompleted ? "none" : "0 4px 14px rgba(99, 102, 241, 0.3)",
+                            boxShadow: locked || isCompleted ? "none" : "0 4px 14px color-mix(in srgb, var(--l-action) 30%, transparent)",
                             cursor: locked ? "not-allowed" : "pointer"
                           }}
                           onMouseEnter={(e) => {
                             const btn = e.currentTarget as HTMLButtonElement;
                             if (locked) return;
                             if (isCompleted) {
-                              btn.style.background = "rgba(99, 102, 241, 0.08)";
+                              btn.style.background = "color-mix(in srgb, var(--l-action) 8%, transparent)";
                             } else {
-                              btn.style.background = "linear-gradient(135deg, #4f46e5, #7c3aed)";
-                              btn.style.boxShadow = "0 6px 20px rgba(99, 102, 241, 0.45)";
+                              btn.style.background = "var(--l-action)";
+                              btn.style.boxShadow = "0 6px 20px color-mix(in srgb, var(--l-action) 45%, transparent)";
                               btn.style.transform = "translateY(-1px)";
                             }
                           }}
@@ -366,8 +366,8 @@ export function LessonsPage() {
                             if (isCompleted) {
                               btn.style.background = "transparent";
                             } else {
-                              btn.style.background = "linear-gradient(135deg, #6366F1, #8B5CF6)";
-                              btn.style.boxShadow = "0 4px 14px rgba(99, 102, 241, 0.3)";
+                              btn.style.background = "var(--l-action)";
+                              btn.style.boxShadow = "0 4px 14px color-mix(in srgb, var(--l-action) 30%, transparent)";
                               btn.style.transform = "none";
                             }
                           }}
