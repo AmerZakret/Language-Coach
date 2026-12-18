@@ -1,6 +1,6 @@
 import { subscribeIntentAcknowledgements } from '../utils/onlineIntents';
 import { useState, useRef, useEffect } from "react";
-import { Send, Trash2, Sparkles, User, Utensils, BookOpen, MessageSquare, ShoppingCart, WifiOff } from "lucide-react";
+import { Send, Trash2, Sparkles, Utensils, BookOpen, MessageSquare, ShoppingCart, WifiOff } from "lucide-react";
 import aiCoachImg from "../assets/images/ai-coach-icon.png";
 import { useAuth } from "../context/AuthContext";
 import { useLanguage } from "../context/LanguageContext";
@@ -154,30 +154,31 @@ export function AiCoachPage() {
 
   if (isOffline) {
     return (
-      <div className="flex flex-col items-center justify-center text-center p-8 border rounded-2xl h-[450px]" style={{ background: "var(--l-surface)", borderColor: "var(--l-border)", color: "var(--l-text)" }}>
-        <WifiOff size={48} className="text-amber-500 mb-4 animate-bounce" />
-        <h2 style={{ fontSize: "20px", fontWeight: 800 }}>{t("offline_only_title")}</h2>
-        <p style={{ fontSize: "14px", color: "var(--l-muted)", marginTop: "8px", maxWidth: "340px" }}>{t("offline_only_desc")}</p>
+      <div className="ui-empty ui-bubble">
+        <span className="ui-icon-tile ui-icon-tile--highlight ui-empty__icon"><WifiOff size={26} /></span>
+        <h2>{t("offline_only_title")}</h2>
+        <p className="ui-meta max-w-sm">{t("offline_only_desc")}</p>
       </div>
     );
   }
 
   return (
-    <div className="flex flex-col h-full animate-fade-in" style={{ background: "var(--l-bg)" }}>
-      {recoveryMessage && <div role="alert" className="p-4 text-amber-700">{recoveryMessage}
-        <button onClick={() => window.location.reload()} className="ml-3 underline">Reload and recover</button>
+    <div className="coach">
+      {recoveryMessage && <div role="alert" className="ui-alert coach__recovery">{recoveryMessage}
+        <button onClick={() => window.location.reload()} className="ml-3 underline font-bold">Reload and recover</button>
       </div>}
+
       {/* Header */}
-      <div className="flex items-center justify-between px-6 py-4 shrink-0" style={{ borderBottom: "1px solid var(--l-border-subtle)" }}>
-        <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl flex items-center justify-center" style={{ background: "var(--l-action)", boxShadow: "0 0 20px color-mix(in srgb, var(--l-action) 30%, transparent)" }}>
-            <img src={aiCoachImg} alt="AI Coach" style={{ width: "22px", height: "22px", objectFit: "contain", filter: "brightness(0) invert(1)" }} />
-          </div>
-          <div>
-            <h2 style={{ fontSize: "16px", fontWeight: 700, color: "var(--l-text)" }}>{t('ai_coach')}</h2>
+      <div className="coach__head">
+        <div className="flex items-center gap-3 min-w-0">
+          <span className="coach-avatar coach-avatar--lg">
+            <img src={aiCoachImg} alt="AI Coach" />
+          </span>
+          <div className="min-w-0">
+            <h2 className="ui-title">{t('ai_coach')}</h2>
             <div className="flex items-center gap-1.5">
-              <div className="w-1.5 h-1.5 rounded-full" style={{ background: "var(--l-positive)" }} />
-              <span style={{ fontSize: "11px", color: "var(--l-muted)" }}>{t("practicing_lang").replace("{lang}", t('lang_' + targetLanguage.toLowerCase()))}</span>
+              <span className="coach__status-dot" aria-hidden="true" />
+              <span className="ui-meta">{t("practicing_lang").replace("{lang}", t('lang_' + targetLanguage.toLowerCase()))}</span>
             </div>
           </div>
         </div>
@@ -185,33 +186,31 @@ export function AiCoachPage() {
           <button
             onClick={handleClearChat}
             disabled={historyLoading}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl transition-all"
-            style={{ background: "var(--l-card-hover)", border: "1px solid var(--l-border)", color: "var(--l-muted)", fontSize: "12px" }}
-            onMouseEnter={(e) => { (e.currentTarget as HTMLButtonElement).style.color = "var(--l-negative)"; (e.currentTarget as HTMLButtonElement).style.borderColor = "color-mix(in srgb, var(--l-negative) 30%, transparent)"; }}
-            onMouseLeave={(e) => { (e.currentTarget as HTMLButtonElement).style.color = "var(--l-muted)"; (e.currentTarget as HTMLButtonElement).style.borderColor = "var(--l-border)"; }}
+            className="btn-secondary coach__clear"
           >
-            <Trash2 size={13} />{t("clear_chat")}
+            <Trash2 size={14} />{t("clear_chat")}
           </button>
         )}
       </div>
 
       {/* Messages */}
-      <div className="flex-1 overflow-y-auto px-6 py-4 space-y-4">
+      <div className="coach__thread">
         {historyLoading ? (
-          <div className="flex items-center justify-center h-full">
-            <span style={{ color: "var(--l-text)" }}>{t("loading")}</span>
+          <div className="flex flex-col items-center justify-center gap-3 h-full">
+            <div className="spinner" />
+            <span className="ui-meta">{t("loading")}</span>
           </div>
         ) : messages.length === 0 ? (
-          <div className="flex flex-col items-center justify-center h-full text-center py-12">
-            <div className="w-20 h-20 rounded-full flex items-center justify-center mb-4" style={{ background: "color-mix(in srgb, var(--l-action) 10%, transparent)", border: "1px solid color-mix(in srgb, var(--l-action) 20%, transparent)" }}>
-              <img src={aiCoachImg} alt="AI Coach" style={{ width: "48px", height: "48px", objectFit: "contain" }} />
-            </div>
-            <h3 style={{ fontSize: "18px", fontWeight: 700, color: "var(--l-text)", marginBottom: "8px" }}>{t("ai_coach_welcome")}</h3>
-            <p style={{ fontSize: "14px", color: "var(--l-muted)", marginBottom: "32px", maxWidth: "320px" }}>
+          <div className="coach__welcome">
+            <span className="coach-avatar coach-avatar--xl ui-pop">
+              <img src={aiCoachImg} alt="AI Coach" />
+            </span>
+            <h3 className="coach__welcome-title">{t("ai_coach_welcome")}</h3>
+            <p className="ui-meta max-w-sm">
               {t("ai_coach_welcome_desc").replace("{lang}", t('lang_' + targetLanguage.toLowerCase()))}
             </p>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full max-w-md">
-              {STARTER_PROMPTS.map((p) => {
+            <div className="coach__starters">
+              {STARTER_PROMPTS.map((p, index) => {
                 const promptText = p.key === "prompt_grammar"
                   ? t("prompt_grammar").replace("{lang}", t('lang_' + targetLanguage.toLowerCase()))
                   : t(p.key);
@@ -219,15 +218,11 @@ export function AiCoachPage() {
                   <button
                     key={p.key}
                     onClick={() => handleSend(promptText)}
-                    className="flex items-start gap-3 p-4 rounded-2xl text-left transition-all duration-200"
-                    style={{ background: "color-mix(in srgb, var(--l-action) 6%, transparent)", border: "1px solid color-mix(in srgb, var(--l-action) 15%, transparent)" }}
-                    onMouseEnter={(e) => { (e.currentTarget as HTMLButtonElement).style.background = "color-mix(in srgb, var(--l-action) 12%, transparent)"; (e.currentTarget as HTMLButtonElement).style.borderColor = "color-mix(in srgb, var(--l-action) 30%, transparent)"; (e.currentTarget as HTMLButtonElement).style.transform = "translateY(-2px)"; }}
-                    onMouseLeave={(e) => { (e.currentTarget as HTMLButtonElement).style.background = "color-mix(in srgb, var(--l-action) 6%, transparent)"; (e.currentTarget as HTMLButtonElement).style.borderColor = "color-mix(in srgb, var(--l-action) 15%, transparent)"; (e.currentTarget as HTMLButtonElement).style.transform = "translateY(0)"; }}
+                    className="coach-starter ui-press ui-rise"
+                    style={{ ["--i" as string]: index + 1 }}
                   >
-                    <div style={{ width: "28px", height: "28px", display: "flex", alignItems: "center", justifyContent: "center", borderRadius: "8px", background: "color-mix(in srgb, var(--l-action) 12%, transparent)", flexShrink: 0 }}>
-                      <p.Icon size={14} color="var(--l-action-text)" />
-                    </div>
-                    <span style={{ fontSize: "13px", color: "var(--l-text2)", lineHeight: 1.4 }}>{promptText}</span>
+                    <span className="ui-icon-tile ui-icon-tile--action"><p.Icon size={15} /></span>
+                    <span>{promptText}</span>
                   </button>
                 );
               })}
@@ -236,27 +231,29 @@ export function AiCoachPage() {
         ) : (
           <>
             {messages.map((msg, i) => (
-              <div key={i} className={`flex gap-3 animate-slide-in ${msg.role === "user" ? "flex-row-reverse" : "flex-row"}`}>
-                <div className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0" style={{ background: msg.role === "assistant" ? "var(--l-action)" : "var(--l-surface)" }}>
-                  {msg.role === "assistant" ? <img src={aiCoachImg} alt="AI" style={{ width: "18px", height: "18px", objectFit: "contain", filter: "brightness(0) invert(1)" }} /> : <User size={14} color="var(--l-text)" />}
-                </div>
-                <div className="max-w-[75%]">
-                  <div className="px-4 py-3 rounded-2xl" style={{ background: msg.role === "user" ? "var(--l-action)" : "var(--l-surface)", border: msg.role === "assistant" ? "1px solid var(--l-border)" : "none", color: msg.role === "user" ? "white" : "var(--l-text)", fontSize: "14px", lineHeight: 1.6, whiteSpace: "pre-wrap" }}>
+              <div key={i} className={`coach-msg ${msg.role === "user" ? "coach-msg--user" : "coach-msg--ai"}`}>
+                {msg.role === "assistant" && (
+                  <span className="coach-avatar">
+                    <img src={aiCoachImg} alt="AI" />
+                  </span>
+                )}
+                <div className="coach-msg__col">
+                  <div className="coach-msg__bubble">
                     {msg.message}
                   </div>
-                  <div style={{ fontSize: "10px", color: "var(--l-subtle)", marginTop: "4px", textAlign: msg.role === "user" ? "right" : "left" }}>{formatTime(msg.createdAt)}</div>
+                  <div className="coach-msg__time">{formatTime(msg.createdAt)}</div>
                 </div>
               </div>
             ))}
             {isTyping && (
-              <div className="flex gap-3 animate-slide-in">
-                <div className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0" style={{ background: "var(--l-action)" }}>
-                  <img src={aiCoachImg} alt="AI" style={{ width: "18px", height: "18px", objectFit: "contain", filter: "brightness(0) invert(1)" }} />
-                </div>
-                <div className="px-4 py-3 rounded-2xl flex items-center gap-1.5" style={{ background: "var(--l-surface)", border: "1px solid var(--l-border)" }}>
-                  {[0, 1, 2].map((i) => (
-                    <div key={i} className="w-1.5 h-1.5 rounded-full" style={{ background: "var(--l-action-text)", animation: `bounce 1.2s ${i * 0.2}s infinite` }} />
-                  ))}
+              <div className="coach-msg coach-msg--ai">
+                <span className="coach-avatar">
+                  <img src={aiCoachImg} alt="AI" />
+                </span>
+                <div className="coach-msg__bubble coach-msg__bubble--typing" aria-label="typing">
+                  <span className="ui-typing-dot" />
+                  <span className="ui-typing-dot" />
+                  <span className="ui-typing-dot" />
                 </div>
               </div>
             )}
@@ -266,37 +263,31 @@ export function AiCoachPage() {
       </div>
 
       {/* Input */}
-      <form onSubmit={(e) => { e.preventDefault(); handleSend(input); }} className="px-6 py-4 shrink-0" style={{ borderTop: "1px solid var(--l-border-subtle)" }}>
-        <div className="flex items-end gap-3">
+      <form onSubmit={(e) => { e.preventDefault(); handleSend(input); }} className="coach__composer">
+        <div className="coach__inputrow">
           <input
             type="text"
             value={input}
             onChange={(e) => setInput(e.target.value)}
             disabled={isTyping || historyLoading}
             placeholder={`${t('type_message')}...`}
-            className="form-input"
+            className="coach__input"
+            aria-label={t('type_message')}
           />
           <button
             type="submit"
             disabled={!input.trim() || isTyping || historyLoading}
-            className="w-11 h-11 rounded-xl flex items-center justify-center transition-all duration-200 shrink-0 cursor-pointer"
-            style={{ 
-              background: input.trim() && !isTyping ? "var(--l-action)" : "var(--l-surface3)", 
-              color: input.trim() && !isTyping ? "white" : "var(--l-subtle)", 
-              boxShadow: input.trim() && !isTyping ? "0 4px 12px color-mix(in srgb, var(--l-action) 30%, transparent)" : "none", 
-              border: input.trim() && !isTyping ? "none" : "1px solid var(--l-border)" 
-            }}
+            className="coach__send"
+            aria-label="Send"
           >
-            <Send size={16} />
+            <Send size={17} />
           </button>
         </div>
-        <div className="flex items-center gap-2 mt-2">
-          <Sparkles size={12} color="var(--l-subtle)" />
-          <span style={{ fontSize: "11px", color: "var(--l-subtle)" }}>{t("ai_powered_coach")}</span>
+        <div className="flex items-center gap-2 mt-2 px-1">
+          <Sparkles size={12} className="text-[var(--l-subtle)]" />
+          <span className="ui-meta" style={{ fontSize: "0.75rem" }}>{t("ai_powered_coach")}</span>
         </div>
       </form>
-
-      <style>{`@keyframes bounce { 0%, 80%, 100% { transform: translateY(0); opacity: 0.5; } 40% { transform: translateY(-6px); opacity: 1; } }`}</style>
     </div>
   );
 }
