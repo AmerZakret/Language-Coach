@@ -20,21 +20,19 @@ interface Feedback {
 }
 
 function ScoreRing({ value, color, label }: { value: number; color: string; label: string }) {
-  const r = 28;
+  const r = 30;
   const circ = 2 * Math.PI * r;
   const offset = circ - (value / 100) * circ;
   return (
-    <div className="flex flex-col items-center gap-2">
-      <div className="relative w-16 h-16">
-        <svg width="64" height="64" className="-rotate-90">
-          <circle cx="32" cy="32" r={r} fill="none" stroke="var(--l-surface3)" strokeWidth="6" />
-          <circle cx="32" cy="32" r={r} fill="none" stroke={color} strokeWidth="6" strokeDasharray={circ} strokeDashoffset={offset} strokeLinecap="round" style={{ transition: "stroke-dashoffset 1s ease" }} />
+    <div className="score-ring">
+      <div className="score-ring__dial">
+        <svg width="72" height="72" viewBox="0 0 72 72" className="-rotate-90" aria-hidden="true">
+          <circle cx="36" cy="36" r={r} fill="none" stroke="var(--l-surface3)" strokeWidth="7" />
+          <circle className="score-ring__arc" cx="36" cy="36" r={r} fill="none" stroke={color} strokeWidth="7" strokeDasharray={circ} strokeDashoffset={offset} strokeLinecap="round" style={{ ["--circ" as string]: circ }} />
         </svg>
-        <div className="absolute inset-0 flex items-center justify-center">
-          <span style={{ fontSize: "13px", fontWeight: 800, color }}>{value}</span>
-        </div>
+        <span className="score-ring__value ui-number">{value}</span>
       </div>
-      <span style={{ fontSize: "11px", color: "var(--l-muted)" }}>{label}</span>
+      <span className="ui-meta">{label}</span>
     </div>
   );
 }
@@ -66,10 +64,10 @@ export function WritingPracticePage() {
 
   if (isOffline) {
     return (
-      <div className="flex flex-col items-center justify-center text-center p-8 border rounded-2xl h-[450px]" style={{ background: "var(--l-surface)", borderColor: "var(--l-border)", color: "var(--l-text)" }}>
-        <WifiOff size={48} className="text-amber-500 mb-4 animate-bounce" />
-        <h2 style={{ fontSize: "20px", fontWeight: 800 }}>{t("offline_only_title")}</h2>
-        <p style={{ fontSize: "14px", color: "var(--l-muted)", marginTop: "8px", maxWidth: "340px" }}>{t("offline_only_desc")}</p>
+      <div className="ui-empty ui-bubble">
+        <span className="ui-icon-tile ui-icon-tile--highlight ui-empty__icon"><WifiOff size={26} /></span>
+        <h2>{t("offline_only_title")}</h2>
+        <p className="ui-meta max-w-sm">{t("offline_only_desc")}</p>
       </div>
     );
   }
@@ -128,109 +126,120 @@ export function WritingPracticePage() {
   };
 
   return (
-    <div className="p-6 max-w-3xl mx-auto space-y-6 animate-fade-in" style={{ background: "var(--l-bg)", minHeight: "100vh" }}>
-      <div>
-        <h1 style={{ color: "var(--l-text)", fontWeight: 800, fontSize: "26px", letterSpacing: "-0.02em" }}>{t('writing_practice')}</h1>
-        <p style={{ fontSize: "14px", color: "var(--l-muted)", marginTop: "4px" }}>{t('writing_subtitle').replace('{lang}', t('lang_' + targetLanguage.toLowerCase()))}</p>
-      </div>
+    <div className="page page--narrow">
+      <header className="page-head ui-rise">
+        <h1>{t('writing_practice')}</h1>
+        <p className="ui-lede">{t('writing_subtitle').replace('{lang}', t('lang_' + targetLanguage.toLowerCase()))}</p>
+      </header>
 
-      {error && <p role="alert" className="text-red-500">{error}</p>}
-      {/* Topic selector */}
-      <div>
-        <label style={{ fontSize: "12px", fontWeight: 700, color: "var(--l-muted)", textTransform: "uppercase", letterSpacing: "0.05em", display: "block", marginBottom: "8px" }}>{t('topic')}</label>
-        <div className="flex gap-2">
-          <div className="relative flex-1">
+      {error && <p role="alert" className="ui-alert ui-shake">{error}</p>}
+
+      {/* Composer */}
+      <section className="composer ui-bubble ui-rise" style={{ ["--i" as string]: 1 }}>
+        <div className="composer__topic">
+          <label className="composer__label" htmlFor="writing-topic">{t('topic')}</label>
+          <div className="flex flex-col sm:flex-row gap-2">
             <input
+              id="writing-topic"
               type="text"
               value={topic}
               onChange={(e) => setTopic(e.target.value)}
               placeholder={t('topic_placeholder')}
-              className="form-input"
+              className="form-input flex-1"
             />
+            <button
+              onClick={handleSuggestTopic}
+              className="btn-secondary shrink-0"
+            >
+              <Sparkles size={15} className="text-[var(--l-highlight-text)]" />
+              {t('suggest_topic')}
+            </button>
           </div>
+        </div>
+
+        <div className="composer__body">
+          <div className="flex items-center justify-between mb-2">
+            <label className="composer__label" htmlFor="writing-text">{t('your_writing')}</label>
+            <div className="flex items-center gap-3 ui-number">
+              <span className={`ui-meta${wordCount >= 50 ? " composer__count--ok" : ""}`}>{wordCount} {t('words')}</span>
+              <span className="ui-meta">{charCount} {t('chars')}</span>
+            </div>
+          </div>
+          <textarea
+            id="writing-text"
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            placeholder={topic.trim()
+              ? t('write_about_topic').replace('{topic}', topic).replace('{lang}', t('lang_' + targetLanguage.toLowerCase()))
+              : t('write_about_your_topic').replace('{lang}', t('lang_' + targetLanguage.toLowerCase()))}
+            rows={9}
+            className="form-textarea composer__textarea resize-none"
+            disabled={loading}
+          />
+        </div>
+
+        <div className="composer__foot">
           <button
-            onClick={handleSuggestTopic}
-            className="btn-secondary flex items-center gap-2 font-bold shrink-0"
+            onClick={handleSubmit}
+            disabled={!topic.trim() || !text.trim() || text.length < 20 || loading}
+            className="btn-primary composer__submit"
           >
-            <Sparkles size={14} color="var(--l-action-text)" />
-            {t('suggest_topic')}
+            {loading ? (<><span className="ui-btn-spinner" />{t('analyzing')}</>) : (<><Sparkles size={16} />{t('check_writing')}</>)}
           </button>
         </div>
-      </div>
-
-      {/* Writing area */}
-      <div>
-        <div className="flex items-center justify-between mb-2">
-          <label style={{ fontSize: "12px", fontWeight: 700, color: "var(--l-muted)", textTransform: "uppercase", letterSpacing: "0.05em" }}>{t('your_writing')}</label>
-          <div className="flex items-center gap-3">
-            <span style={{ fontSize: "11px", color: wordCount >= 50 ? "var(--l-positive)" : "var(--l-muted)" }}>{wordCount} {t('words')}</span>
-            <span style={{ fontSize: "11px", color: "var(--l-subtle)" }}>{charCount} {t('chars')}</span>
-          </div>
-        </div>
-        <textarea
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          placeholder={topic.trim() 
-            ? t('write_about_topic').replace('{topic}', topic).replace('{lang}', t('lang_' + targetLanguage.toLowerCase())) 
-            : t('write_about_your_topic').replace('{lang}', t('lang_' + targetLanguage.toLowerCase()))}
-          rows={8}
-          className="form-textarea resize-none"
-          disabled={loading}
-        />
-        <button
-          onClick={handleSubmit}
-          disabled={!topic.trim() || !text.trim() || text.length < 20 || loading}
-          className="btn-primary mt-3"
-        >
-          {loading ? (<><div className="w-4 h-4 rounded-full border-2 border-white/30 border-t-white animate-spin" />{t('analyzing')}</>) : (<><Sparkles size={15} />{t('check_writing')}</>)}
-        </button>
-      </div>
+      </section>
 
       {/* Feedback */}
       {feedback && (
-        <div className="space-y-4 animate-fade-in">
-          <div className="p-5 rounded-2xl" style={{ background: "linear-gradient(135deg, color-mix(in srgb, var(--l-action) 10%, transparent), color-mix(in srgb, var(--l-action) 8%, transparent))", border: "1px solid color-mix(in srgb, var(--l-action) 20%, transparent)" }}>
-            <div className="flex items-center justify-between mb-4">
+        <section className="space-y-4">
+          <div className="feedback-score ui-bubble ui-rise">
+            <div className="feedback-score__head">
               <div>
-                <div style={{ fontSize: "14px", fontWeight: 700, color: "var(--l-text)" }}>{t('ai_feedback_label')}</div>
-                <div style={{ fontSize: "12px", color: "var(--l-muted)" }}>{t('overall_assessment')}</div>
+                <h2 className="ui-title">{t('ai_feedback_label')}</h2>
+                <div className="ui-meta">{t('overall_assessment')}</div>
               </div>
-              <div className="text-right">
-                <div style={{ fontSize: "38px", fontWeight: 900, color: "var(--l-action-text)", lineHeight: 1 }}>{feedback.score}</div>
-                <div style={{ fontSize: "11px", color: "var(--l-muted)" }}>/ 100</div>
+              <div className="feedback-score__total ui-pop">
+                <span className="ui-number" style={{ fontSize: "38px" }}>{feedback.score}</span>
+                <span className="ui-meta">/ 100</span>
               </div>
             </div>
-            <p style={{ color: "var(--l-text2)", marginBottom: 16 }}>{feedback.assessment}</p>
-            <div className="flex items-center justify-center gap-8">
-              <ScoreRing value={feedback.grammar} color="var(--l-action-text)" label={t('grammar')} />
+            <p className="feedback-score__text">{feedback.assessment}</p>
+            <div className="feedback-score__rings">
+              <ScoreRing value={feedback.grammar} color="var(--l-action)" label={t('grammar')} />
               <ScoreRing value={feedback.vocabulary} color="var(--l-positive)" label={t('vocabulary')} />
-              <ScoreRing value={feedback.clarity} color="var(--l-highlight-text)" label={t('clarity')} />
+              <ScoreRing value={feedback.clarity} color="var(--l-highlight)" label={t('clarity')} />
             </div>
           </div>
 
-          <div className="p-5 rounded-2xl" style={{ background: "var(--l-surface)", border: "1px solid color-mix(in srgb, var(--l-positive) 20%, transparent)" }}>
-            <div className="flex items-center gap-2 mb-3"><CheckCircle2 size={15} color="var(--l-positive)" /><span style={{ fontSize: "13px", fontWeight: 700, color: "var(--l-positive)" }}>{t('corrected_version')}</span></div>
-            <p style={{ fontSize: "14px", color: "var(--l-text2)", lineHeight: 1.8, fontStyle: "italic" }}>"{feedback.corrected}"</p>
+          <div className="feedback-corrected ui-bubble ui-bubble--right ui-rise" style={{ ["--i" as string]: 1 }}>
+            <div className="flex items-center gap-2 mb-3">
+              <CheckCircle2 size={17} className="text-[var(--l-positive)]" />
+              <span className="ui-title text-[var(--l-positive)]">{t('corrected_version')}</span>
+            </div>
+            <p className="feedback-corrected__text">"{feedback.corrected}"</p>
           </div>
 
           {feedback.mistakes && feedback.mistakes.length > 0 && (
-            <div className="p-5 rounded-2xl" style={{ background: "var(--l-surface)", border: "1px solid var(--l-border)" }}>
-              <div className="flex items-center gap-2 mb-4"><AlertCircle size={15} color="var(--l-highlight-text)" /><span style={{ fontSize: "13px", fontWeight: 700, color: "var(--l-text)" }}>{t('mistakes')}</span></div>
-              <div className="space-y-3">
-                {feedback.mistakes.map((m, i) => (
-                  <div key={i} className="p-4 rounded-xl" style={{ background: "var(--l-card-hover)", border: "1px solid var(--l-border-subtle)" }}>
-                    <div className="flex items-start gap-2 mb-2 flex-wrap">
-                      <span className="px-2 py-0.5 rounded-md" style={{ background: "color-mix(in srgb, var(--l-negative) 12%, transparent)", fontSize: "11px", color: "var(--l-negative)", fontWeight: 600, textDecoration: "line-through" }}>{m.original}</span>
-                      <span style={{ color: "var(--l-subtle)", fontSize: "12px" }}>→</span>
-                      <span className="px-2 py-0.5 rounded-md" style={{ background: "color-mix(in srgb, var(--l-positive) 12%, transparent)", fontSize: "11px", color: "var(--l-positive)", fontWeight: 600 }}>{m.correction}</span>
-                    </div>
-                    <p style={{ fontSize: "12px", color: "var(--l-muted)" }}>{m.explanation}</p>
-                  </div>
-                ))}
+            <div className="ui-card ui-rise" style={{ ["--i" as string]: 2 }}>
+              <div className="flex items-center gap-2 mb-4">
+                <AlertCircle size={17} className="text-[var(--l-highlight-text)]" />
+                <span className="ui-title">{t('mistakes')}</span>
               </div>
+              <ul className="mistakes">
+                {feedback.mistakes.map((m, i) => (
+                  <li key={i} className="mistake">
+                    <div className="mistake__diff">
+                      <span className="mistake__from">{m.original}</span>
+                      <span className="mistake__arrow" aria-hidden="true">→</span>
+                      <span className="mistake__to">{m.correction}</span>
+                    </div>
+                    <p className="ui-meta">{m.explanation}</p>
+                  </li>
+                ))}
+              </ul>
             </div>
           )}
-        </div>
+        </section>
       )}
     </div>
   );
