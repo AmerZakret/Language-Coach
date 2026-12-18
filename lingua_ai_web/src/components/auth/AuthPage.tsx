@@ -63,50 +63,38 @@ export function AuthPage({ initialMode }: AuthPageProps) {
   };
 
   return (
-    <div
-      className="min-h-screen flex items-center justify-center p-4 relative animate-fade-in"
-      style={{
-        background: "var(--l-bg)",
-        // adding a subtle radial gradient specific to auth page
-        backgroundImage: "radial-gradient(ellipse at 20% 50%, color-mix(in srgb, var(--l-action) 6%, transparent) 0%, transparent 60%), radial-gradient(ellipse at 80% 20%, color-mix(in srgb, var(--l-action) 4%, transparent) 0%, transparent 60%)"
-      }}
-    >
-      {/* Background grid */}
-      <div
-        className="fixed inset-0 opacity-20 pointer-events-none"
-        style={{
-          backgroundImage: "linear-gradient(color-mix(in srgb, var(--l-action) 10%, transparent) 1px, transparent 1px), linear-gradient(90deg, color-mix(in srgb, var(--l-action) 10%, transparent) 1px, transparent 1px)",
-          backgroundSize: "48px 48px",
-        }}
-      />
-
-      <div className="w-full max-w-sm relative">
-        {/* Logo */}
-        <div className="text-center mb-8 flex flex-col items-center">
-          <img src={logoImg} alt="LinguaAI Logo" style={{ width: "56px", height: "56px", objectFit: "contain", marginBottom: "12px" }} />
-          <h1 style={{ fontSize: "28px", fontWeight: 800, letterSpacing: "-0.03em", color: "var(--l-text)" }}>
-            Lingua<span style={{ background: "var(--l-action)", WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent" }}>AI</span>
-          </h1>
-          <p style={{ fontSize: "14px", color: "var(--l-muted)", marginTop: "4px" }}>{t("your_ai_tutor")}</p>
+    <div className="auth">
+      {/* Visual side: speech bubbles taken from the logo */}
+      <aside className="auth-art" aria-hidden="true">
+        <div className="auth-art__bubbles">
+          <span className="auth-bubble auth-bubble--yellow ui-pop" style={{ ["--i" as string]: 1 }}>Hola</span>
+          <span className="auth-bubble auth-bubble--blue ui-pop" style={{ ["--i" as string]: 2 }}>Hello</span>
+          <span className="auth-bubble auth-bubble--paper ui-pop" style={{ ["--i" as string]: 3 }}>Merhaba</span>
+          <span className="auth-bubble auth-bubble--ink ui-pop" style={{ ["--i" as string]: 4 }}>Hallo</span>
         </div>
+      </aside>
 
-        {/* Card */}
-        <div
-          className="rounded-2xl p-6 relative z-10"
-          style={{
-            background: "var(--l-surface)",
-            border: "1px solid var(--l-border)",
-            boxShadow: "0 24px 48px rgba(0,0,0,0.15)",
-          }}
-        >
-          {/* Tabs */}
-          <div className="flex p-1 rounded-xl mb-6" style={{ background: "var(--l-card-hover)" }}>
+      <main className="auth-panel">
+        <div className="auth-panel__inner ui-rise">
+          {/* Logo */}
+          <div className="auth-brand">
+            <img src={logoImg} alt="LinguaAI Logo" width={52} height={52} />
+            <div>
+              <h1 className="auth-brand__word">LinguaAI</h1>
+              <p className="ui-meta">{t("your_ai_tutor")}</p>
+            </div>
+          </div>
+
+          {/* Mode switch */}
+          <div className="auth-tabs" role="tablist">
             {(["login", "register"] as const).map((m) => (
               <button
                 key={m}
                 type="button"
+                role="tab"
+                aria-selected={mode === m}
                 onClick={() => setMode(m)}
-                className={`flex-1 py-2 rounded-lg transition-all duration-200 border text-xs font-bold ${mode === m ? 'bg-indigo-500/15 text-indigo-500 border-indigo-500/30 shadow-sm' : 'border-transparent text-[var(--l-muted)] hover:bg-[var(--l-card-hover)]'}`}
+                className={`auth-tab${mode === m ? " is-active" : ""}`}
               >
                 {m === "login" ? t("sign_in") : t("create_account")}
               </button>
@@ -114,15 +102,15 @@ export function AuthPage({ initialMode }: AuthPageProps) {
           </div>
 
           {error && (
-            <div className="mb-4 p-3 rounded-lg text-sm font-medium" style={{ background: "color-mix(in srgb, var(--l-negative) 10%, transparent)", color: "var(--l-negative)", border: "1px solid color-mix(in srgb, var(--l-negative) 20%, transparent)" }}>
+            <div className="auth-error ui-shake" role="alert">
               {error}
             </div>
           )}
 
           <form onSubmit={handleSubmit} className="space-y-4">
             {mode === "register" && (
-              <div className="animate-fade-in">
-                <label style={{ fontSize: "12px", fontWeight: 600, color: "var(--l-muted)", textTransform: "uppercase", letterSpacing: "0.05em" }}>{t("full_name")}</label>
+              <div className="ui-slide-down">
+                <label className="auth-label">{t("full_name")}</label>
                 <input
                   type="text"
                   value={name}
@@ -135,7 +123,7 @@ export function AuthPage({ initialMode }: AuthPageProps) {
             )}
 
             <div>
-              <label style={{ fontSize: "12px", fontWeight: 600, color: "var(--l-muted)", textTransform: "uppercase", letterSpacing: "0.05em" }}>{t("email")}</label>
+              <label className="auth-label">{t("email")}</label>
               <input
                 type="email"
                 value={email}
@@ -147,7 +135,7 @@ export function AuthPage({ initialMode }: AuthPageProps) {
             </div>
 
             <div>
-              <label style={{ fontSize: "12px", fontWeight: 600, color: "var(--l-muted)", textTransform: "uppercase", letterSpacing: "0.05em" }}>{t("password")}</label>
+              <label className="auth-label">{t("password")}</label>
               <div className="relative mt-1.5">
                 <input
                   type={showPassword ? "text" : "password"}
@@ -155,15 +143,15 @@ export function AuthPage({ initialMode }: AuthPageProps) {
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
                   required
-                  className="form-input pr-11"
+                  className="form-input pr-12"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2"
-                  style={{ color: "var(--l-muted)" }}
+                  className="auth-eye"
+                  aria-label={showPassword ? "Hide password" : "Show password"}
                 >
-                  {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                  {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
                 </button>
               </div>
             </div>
@@ -171,37 +159,37 @@ export function AuthPage({ initialMode }: AuthPageProps) {
             <button
               type="submit"
               disabled={loading}
-              className="w-full btn-primary mt-2"
+              className="w-full btn-primary auth-submit"
               style={{ opacity: loading ? 0.7 : 1 }}
             >
               {loading ? t("please_wait") : (mode === "login" ? t("sign_in") : t("create_account"))}
-              {!loading && <ArrowRight size={16} />}
+              {!loading && <ArrowRight size={17} strokeWidth={2.5} />}
             </button>
           </form>
 
-          <div className="flex items-center gap-3 my-4">
-            <div className="flex-1 h-px" style={{ background: "var(--l-border)" }} />
-            <span style={{ fontSize: "12px", color: "var(--l-subtle)" }}>{t("or")}</span>
-            <div className="flex-1 h-px" style={{ background: "var(--l-border)" }} />
+          <div className="auth-or">
+            <span />
+            <span className="ui-meta">{t("or")}</span>
+            <span />
           </div>
 
           <button
             onClick={handleGuest}
             type="button"
-            className="w-full btn-secondary"
+            className="w-full btn-secondary auth-submit"
           >
-            <Sparkles size={16} className="text-indigo-500" />
+            <Sparkles size={16} className="auth-guest-icon" />
             {t("continue_as_guest")}
           </button>
-        </div>
 
-        <p className="text-center mt-4" style={{ fontSize: "13px", color: "var(--l-subtle)" }}>
-          {mode === "login" ? t("dont_have_account") + " " : t("already_have_account") + " "}
-          <button type="button" onClick={() => setMode(mode === "login" ? "register" : "login")} style={{ color: "var(--l-action-text)", fontWeight: 600 }}>
-            {mode === "login" ? t("sign_up_action") : t("sign_in_action")}
-          </button>
-        </p>
-      </div>
+          <p className="auth-switch">
+            {mode === "login" ? t("dont_have_account") + " " : t("already_have_account") + " "}
+            <button type="button" onClick={() => setMode(mode === "login" ? "register" : "login")}>
+              {mode === "login" ? t("sign_up_action") : t("sign_in_action")}
+            </button>
+          </p>
+        </div>
+      </main>
     </div>
   );
 }

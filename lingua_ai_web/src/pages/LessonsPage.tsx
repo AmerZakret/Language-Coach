@@ -71,315 +71,111 @@ export function LessonsPage() {
 
   const totalCompleted = lessons.filter(l => progress.completedLessonIds.includes(l.id)).length;
 
+  const levelKey = (level: string) => level.toLowerCase().replace(' ', '_').replace('-', '_');
+
   return (
-    <div className="p-6 max-w-4xl mx-auto space-y-8 animate-fade-in">
-      <div>
-        <h1 style={{ color: "var(--l-text)", fontWeight: 800, fontSize: "26px", letterSpacing: "-0.02em" }}>{t('curriculum')}</h1>
-        <p style={{ fontSize: "14px", color: "var(--l-muted)", marginTop: "4px" }}>
-          {t('lang_' + targetLanguage.toLowerCase())} {t('learning_path')} — <span style={{ color: "var(--l-action-text)" }}>{totalCompleted} {t('of')} {lessons.length}</span> {t('lessons_completed_of')}
+    <div className="page page--narrow">
+      <header className="page-head ui-rise">
+        <h1>{t('curriculum')}</h1>
+        <p className="ui-lede">
+          {t('lang_' + targetLanguage.toLowerCase())} {t('learning_path')} · <strong className="text-[var(--l-text)]">{totalCompleted} {t('of')} {lessons.length}</strong> {t('lessons_completed_of')}
         </p>
-      </div>
+      </header>
 
       {loading ? (
-        /* Skeleton Grid loader matching the cards layout */
-        <div className="space-y-8 animate-fade-in">
-          {[1, 2].map((groupIndex) => (
-            <div key={groupIndex} className="space-y-5">
-              <div className="h-24 rounded-2xl bg-[var(--l-surface)] border border-[var(--l-border)] p-5 flex flex-col justify-between animate-pulse">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-[var(--l-surface3)]" />
-                  <div className="space-y-2 flex-1">
-                    <div className="w-32 h-5 bg-[var(--l-surface3)] rounded" />
-                    <div className="w-2/3 h-4 bg-[var(--l-surface3)] rounded" />
-                  </div>
-                </div>
+        <div className="space-y-4" aria-busy="true">
+          {[0, 1, 2, 3].map((i) => (
+            <div key={i} className="route-row ui-skeleton-row">
+              <div className="ui-skeleton w-10 h-10 rounded-full" />
+              <div className="flex-1 space-y-2">
+                <div className="ui-skeleton h-4 w-1/3" />
+                <div className="ui-skeleton h-3.5 w-2/3" />
               </div>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-5 animate-pulse">
-                {[1, 2].map((cardIndex) => (
-                  <div key={cardIndex} className="p-6 rounded-2xl border border-[var(--l-border)] bg-[var(--l-surface)] h-[270px] flex flex-col justify-between">
-                    <div>
-                      <div className="flex items-center justify-between mb-4">
-                        <div className="w-11 h-11 rounded-xl bg-[var(--l-surface3)]" />
-                        <div className="w-20 h-6 bg-[var(--l-surface3)] rounded-full" />
-                      </div>
-                      <div className="w-24 h-4 bg-[var(--l-surface3)] rounded mb-2" />
-                      <div className="w-3/4 h-6 bg-[var(--l-surface3)] rounded mb-3" />
-                      <div className="w-full h-4 bg-[var(--l-surface3)] rounded mb-1.5" />
-                      <div className="w-5/6 h-4 bg-[var(--l-surface3)] rounded" />
-                    </div>
-                    <div className="space-y-4">
-                      <div className="h-px bg-[var(--l-border-subtle)] w-full" />
-                      <div className="flex items-center justify-between">
-                        <div className="space-y-1">
-                          <div className="w-16 h-5 bg-[var(--l-surface3)] rounded" />
-                          <div className="w-12 h-3.5 bg-[var(--l-surface3)] rounded" />
-                        </div>
-                        <div className="w-24 h-9 bg-[var(--l-surface3)] rounded-xl" />
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
+              <div className="ui-skeleton h-10 w-24 rounded-xl" />
             </div>
           ))}
         </div>
       ) : lessons.length === 0 ? (
-        /* Premium Centered Empty State */
-        <div 
-          className="p-12 text-center rounded-2xl border flex flex-col items-center justify-center space-y-4" 
-          style={{ background: "var(--l-surface)", borderColor: "var(--l-border)", minHeight: "300px" }}
-        >
-          <BookOpen size={48} color="var(--l-muted)" className="animate-pulse" />
-          <h3 style={{ fontSize: "18px", fontWeight: 800, color: "var(--l-text)" }}>
-            {t('no_lessons_title')}
-          </h3>
-          <p style={{ fontSize: "14px", color: "var(--l-muted)", maxWidth: "360px", lineHeight: 1.5 }}>
+        <div className="ui-empty ui-bubble">
+          <span className="ui-icon-tile ui-icon-tile--action ui-empty__icon"><BookOpen size={26} /></span>
+          <h3>{t('no_lessons_title')}</h3>
+          <p className="ui-meta max-w-sm">
             {t('no_lessons_available')} {t('lang_' + targetLanguage.toLowerCase())}. {t('check_back_later')}
           </p>
         </div>
       ) : (
-        SECTIONS.map((section) => {
+        SECTIONS.map((section, sectionIndex) => {
           const levelLessons = groupedLessons[section.level];
           if (!levelLessons || levelLessons.length === 0) return null;
-
           const isLocked = isSectionLocked(section.level);
           const completedCount = levelLessons.filter((l) => progress.completedLessonIds.includes(l.id)).length;
           const totalCount = levelLessons.length;
           const levelCompleted = completedCount === totalCount && totalCount > 0;
-          const levelAccentColor = levelCompleted ? "var(--l-positive)" : "var(--l-action-text)";
-          const levelAccentBg = levelCompleted ? "color-mix(in srgb, var(--l-positive) 12%, transparent)" : "color-mix(in srgb, var(--l-action) 12%, transparent)";
 
           return (
-            <div key={section.level} className="space-y-5">
-              {/* Level Section header card */}
-              <div className="flex items-start gap-4 p-5 rounded-2xl border animate-fade-in" style={{ background: "var(--l-surface)", borderColor: "var(--l-border)" }}>
-                <div className="w-10 h-10 rounded-xl flex items-center justify-center mt-0.5 shrink-0" style={{ background: levelAccentBg }}>
-                  <Star size={18} color={levelAccentColor} />
-                </div>
+            <section key={section.level} className={`route ui-rise${isLocked ? " is-locked" : ""}`} style={{ ["--i" as string]: sectionIndex + 1 }}>
+              {/* Level header */}
+              <div className="route-head">
+                <span className={`ui-icon-tile ${levelCompleted ? "ui-icon-tile--positive" : isLocked ? "" : "ui-icon-tile--action"}`}>
+                  {isLocked ? <Lock size={17} /> : <Star size={18} />}
+                </span>
                 <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-3 mb-1">
-                    <h2 style={{ fontSize: "16px", fontWeight: 800, color: "var(--l-text)" }}>{t(section.level.toLowerCase().replace(' ', '_').replace('-', '_'))}</h2>
-                    <span 
-                      style={{ 
-                        fontSize: "11px", 
-                        fontWeight: 600, 
-                        color: levelCompleted ? "var(--l-positive)" : "var(--l-text2)", 
-                        background: levelCompleted ? "color-mix(in srgb, var(--l-positive) 12%, transparent)" : "var(--l-surface3)", 
-                        padding: "2px 8px", 
-                        borderRadius: "99px" 
-                      }}
-                    >
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <h2 className="route-head__title">{t(levelKey(section.level))}</h2>
+                    <span className={`ui-chip ${levelCompleted ? "ui-chip--positive" : ""}`}>
                       {completedCount}/{totalCount} {t('done_badge')}
                     </span>
                   </div>
-                  <p style={{ fontSize: "13px", color: "var(--l-muted)", marginBottom: "12px" }}>{section.desc}</p>
-                  <div className="h-2 rounded-full overflow-hidden" style={{ background: "var(--l-surface3)" }}>
-                    <div className="h-full rounded-full" style={{ width: `${(completedCount / totalCount) * 100}%`, background: `linear-gradient(90deg, ${levelAccentColor}, ${levelAccentColor}88)` }} />
+                  <p className="ui-meta mt-1">{section.desc}</p>
+                  <div className="ui-progress mt-3" style={{ height: 8 }}>
+                    <div className={`ui-progress__fill${levelCompleted ? " ui-progress__fill--positive" : ""}`} style={{ width: `${(completedCount / totalCount) * 100}%` }} />
                   </div>
                 </div>
               </div>
 
-              {/* Redesigned clean card-based grid matching user request */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                {levelLessons.map((lesson) => {
+              {/* Lessons, in order */}
+              <ol className="route-list">
+                {levelLessons.map((lesson, index) => {
                   const isCompleted = progress.completedLessonIds.includes(lesson.id);
                   const locked = isLocked;
-
                   return (
-                    <div
-                      key={lesson.id}
-                      className="premium-card p-6 flex flex-col justify-between transition-all duration-200 border"
-                      style={{
-                        background: locked ? "var(--l-surface2)" : "var(--l-surface)",
-                        borderColor: isCompleted ? "color-mix(in srgb, var(--l-positive) 15%, transparent)" : "var(--l-border)",
-                        opacity: locked ? 0.75 : 1,
-                      }}
-                    >
-                      <div>
-                        {/* Header Row */}
-                        <div className="flex items-center justify-between mb-4">
-                          <div 
-                            className="w-11 h-11 rounded-xl flex items-center justify-center shrink-0" 
-                            style={{ 
-                              background: locked 
-                                ? "var(--l-surface3)" 
-                                : isCompleted 
-                                  ? "color-mix(in srgb, var(--l-positive) 12%, transparent)" 
-                                  : "color-mix(in srgb, var(--l-action) 12%, transparent)" 
-                            }}
-                          >
-                            {isCompleted ? (
-                              <CheckCircle2 size={20} color="var(--l-positive)" />
-                            ) : locked ? (
-                              <Lock size={18} color="var(--l-subtle)" />
-                            ) : (
-                              <BookOpen size={18} color="var(--l-action-text)" />
-                            )}
-                          </div>
-                          {/* Status Badge */}
-                          <span 
-                            style={{ 
-                              fontSize: "11px", 
-                              fontWeight: 700, 
-                              color: locked 
-                                ? "var(--l-subtle)" 
-                                : isCompleted 
-                                  ? "var(--l-positive)" 
-                                  : "var(--l-action-text)",
-                              background: locked 
-                                ? "var(--l-surface3)" 
-                                : isCompleted 
-                                  ? "color-mix(in srgb, var(--l-positive) 12%, transparent)" 
-                                  : "color-mix(in srgb, var(--l-action) 12%, transparent)",
-                              padding: "4px 10px", 
-                              borderRadius: "999px" 
-                            }}
-                          >
-                            {locked ? t('locked') : isCompleted ? t('completed') : t('start')}
-                          </span>
+                    <li key={lesson.id} className={`route-row${isCompleted ? " is-done" : ""}${locked ? " is-locked" : ""}`}>
+                      <span className="route-node" aria-hidden="true">
+                        {isCompleted ? <CheckCircle2 size={18} strokeWidth={2.6} /> : locked ? <Lock size={14} /> : <span className="ui-number">{index + 1}</span>}
+                      </span>
+
+                      <div className="route-row__body">
+                        <div className="route-row__meta">
+                          <span className="route-row__category">{t(lesson.category ? lesson.category.toLowerCase().replace(' ', '_') : 'general')}</span>
+                          <span className="ui-meta">{t(levelKey(section.level))}</span>
                         </div>
-
-                        {/* Meta line */}
-                        <div className="mb-2.5" style={{ fontSize: "12px" }}>
-                          <span style={{ fontWeight: 700, color: "var(--l-action-text)" }}>
-                            {t(lesson.category ? lesson.category.toLowerCase().replace(' ', '_') : 'general')}
-                          </span>
-                          <span style={{ color: "var(--l-subtle)", margin: "0 6px" }}>•</span>
-                          <span style={{ color: "var(--l-muted)", fontWeight: 500 }}>
-                            {t(section.level.toLowerCase().replace(' ', '_').replace('-', '_'))}
-                          </span>
-                        </div>
-
-                        {/* Title */}
-                        <h3 
-                          className="line-clamp-1"
-                          style={{ 
-                            fontSize: "18px", 
-                            fontWeight: 800, 
-                            color: locked ? "var(--l-subtle)" : "var(--l-text)", 
-                            letterSpacing: "-0.015em",
-                            marginBottom: "8px" 
-                          }}
-                        >
-                          {lesson.title}
-                        </h3>
-
-                        {/* Description */}
-                        <p className="line-clamp-2" style={{ fontSize: "13px", color: "var(--l-muted)", lineHeight: 1.5, marginBottom: "16px", minHeight: "39px" }}>
-                          {lesson.description}
-                        </p>
-
-                        {/* Tag Pills */}
-                        <div className="flex flex-wrap gap-2 mb-5">
-                          <span 
-                            style={{ 
-                              fontSize: "11px", 
-                              fontWeight: 600, 
-                              color: "var(--l-text2)", 
-                              background: "var(--l-surface3)", 
-                              padding: "3px 10px", 
-                              borderRadius: "999px",
-                              border: "1px solid var(--l-border-subtle)" 
-                            }}
-                          >
-                            {t('difficulty_' + (lesson.difficulty || "Medium").toLowerCase())}
-                          </span>
-                          <span 
-                            style={{ 
-                              fontSize: "11px", 
-                              fontWeight: 600, 
-                              color: "var(--l-text2)", 
-                              background: "var(--l-surface3)", 
-                              padding: "3px 10px", 
-                              borderRadius: "999px",
-                              border: "1px solid var(--l-border-subtle)" 
-                            }}
-                          >
-                            {lesson.duration} {t('min')}
-                          </span>
-                          <span 
-                            style={{ 
-                              fontSize: "11px", 
-                              fontWeight: 600, 
-                              color: "var(--l-text2)", 
-                              background: "var(--l-surface3)", 
-                              padding: "3px 10px", 
-                              borderRadius: "999px",
-                              border: "1px solid var(--l-border-subtle)" 
-                            }}
-                          >
-                            {lesson.questions?.length || 10} {t('questions')}
-                          </span>
+                        <h3 className="route-row__title">{lesson.title}</h3>
+                        <p className="route-row__desc">{lesson.description}</p>
+                        <div className="flex flex-wrap gap-1.5 mt-2.5">
+                          <span className="ui-chip">{t('difficulty_' + (lesson.difficulty || "Medium").toLowerCase())}</span>
+                          <span className="ui-chip">{lesson.duration} {t('min')}</span>
+                          <span className="ui-chip">{lesson.questions?.length || 10} {t('questions')}</span>
                         </div>
                       </div>
 
-                      {/* Separator line */}
-                      <div className="h-px w-full mb-4" style={{ background: "var(--l-border-subtle)" }} />
-
-                      {/* Footer Area */}
-                      <div className="flex items-center justify-between">
-                        <div>
-                          <div style={{ fontSize: "16px", fontWeight: 800, color: locked ? "var(--l-subtle)" : "var(--l-highlight-text)" }}>
-                            {lesson.xpReward} XP
-                          </div>
-                          <div style={{ fontSize: "11px", color: "var(--l-muted)", fontWeight: 500 }}>
-                            {t('xp_reward_label')}
-                          </div>
+                      <div className="route-row__aside">
+                        <div className="route-row__xpwrap">
+                          <div className="route-row__xp ui-number">{lesson.xpReward} XP</div>
+                          <div className="ui-meta">{t('xp_reward_label')}</div>
                         </div>
                         <button
                           disabled={locked}
                           onClick={() => navigate(`/lessons/${lesson.id}`)}
-                          className="btn-primary py-2 px-5 text-xs font-bold transition-all"
-                          style={{
-                            background: locked 
-                              ? "var(--l-surface3)" 
-                              : isCompleted 
-                                ? "transparent" 
-                                : "var(--l-action)",
-                            border: locked
-                              ? "none"
-                              : isCompleted 
-                                ? "1px solid color-mix(in srgb, var(--l-action) 40%, transparent)" 
-                                : "none",
-                            color: locked
-                              ? "var(--l-subtle)"
-                              : isCompleted 
-                                ? "var(--l-action-text)" 
-                                : "white",
-                            boxShadow: locked || isCompleted ? "none" : "0 4px 14px color-mix(in srgb, var(--l-action) 30%, transparent)",
-                            cursor: locked ? "not-allowed" : "pointer"
-                          }}
-                          onMouseEnter={(e) => {
-                            const btn = e.currentTarget as HTMLButtonElement;
-                            if (locked) return;
-                            if (isCompleted) {
-                              btn.style.background = "color-mix(in srgb, var(--l-action) 8%, transparent)";
-                            } else {
-                              btn.style.background = "var(--l-action)";
-                              btn.style.boxShadow = "0 6px 20px color-mix(in srgb, var(--l-action) 45%, transparent)";
-                              btn.style.transform = "translateY(-1px)";
-                            }
-                          }}
-                          onMouseLeave={(e) => {
-                            const btn = e.currentTarget as HTMLButtonElement;
-                            if (locked) return;
-                            if (isCompleted) {
-                              btn.style.background = "transparent";
-                            } else {
-                              btn.style.background = "var(--l-action)";
-                              btn.style.boxShadow = "0 4px 14px color-mix(in srgb, var(--l-action) 30%, transparent)";
-                              btn.style.transform = "none";
-                            }
-                          }}
+                          className={isCompleted ? "btn-secondary route-row__cta" : "btn-primary route-row__cta"}
                         >
                           {locked ? t('locked') : isCompleted ? t('review') : t('start')}
                         </button>
                       </div>
-                    </div>
+                    </li>
                   );
                 })}
-              </div>
-            </div>
+              </ol>
+            </section>
           );
         })
       )}
