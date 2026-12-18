@@ -1622,4 +1622,35 @@
 .profile-danger { padding: 22px 24px; border-radius: var(--r-lg); color: var(--l-negative); background: var(--l-negative-soft); border: 1.5px solid color-mix(in srgb, var(--l-negative) 30%, transparent); }
 .profile-danger__confirm { padding: 16px; border-radius: var(--r-md); background: var(--l-surface); border: 1.5px solid color-mix(in srgb, var(--l-negative) 40%, transparent); }
 .profile-logout:hover:not(:disabled) { color: var(--l-negative); border-color: var(--l-negative); background: var(--l-negative-soft); }
+
+/* ==========================================================================
+   Community
+   ========================================================================== */
+.comm-filter { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; }
+.comm-filter__chip { flex-shrink: 0; padding: 8px 14px; border-radius: var(--r-pill); border: 1.5px solid var(--l-border); background: var(--l-surface); color: var(--l-muted); font-size: 0.85rem; font-weight: 700; cursor: pointer; }
+.comm-filter__chip:hover { color: var(--l-text); border-color: var(--l-stroke-strong); }
+.comm-filter__chip.is-active { background: var(--l-text); color: var(--l-bg); border-color: var(--l-text); }
+
+.comm-avatar { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; width: 42px; height: 42px; border-radius: 14px 14px 14px 4px; background: var(--l-action-soft); color: var(--l-action-text); font-size: 0.85rem; font-weight: 800; }
+.comm-avatar--me { background: var(--l-highlight); color: var(--l-on-highlight); border: 1.5px solid var(--raw-ink-950); }
+
+.comm-composer { display: flex; flex-direction: column; gap: 14px; padding: 20px; }
+.comm-composer__input { width: 100%; padding: 8px 0; resize: none; border: 0; outline: none; background: transparent; color: var(--l-text); font-size: 1rem; line-height: 1.6; }
+.comm-composer__input::placeholder { color: var(--l-subtle); }
+.comm-composer__input:focus-visible { outline: none; }
+.comm-composer__bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding-top: 14px; border-top: 1.5px solid var(--l-border-subtle); }
+.comm-tool { display: inline-flex; align-items: center; gap: 6px; padding: 8px 12px; border-radius: 10px; border: 0; background: transparent; color: var(--l-text2); font-size: 0.85rem; font-weight: 700; cursor: pointer; }
+.comm-tool:hover:not(:disabled) { background: var(--l-card-hover); }
+.comm-tool:disabled { opacity: 0.5; cursor: not-allowed; }
+.comm-lang-select { padding: 9px 12px; border-radius: 10px; border: 1.5px solid var(--l-border); background: var(--l-input-bg); color: var(--l-text2); font-size: 0.85rem; font-weight: 700; cursor: pointer; }
+.comm-lang-select option { background: var(--l-surface); color: var(--l-text); }
+
+.comm-empty { border: 2px dashed var(--l-border); border-radius: var(--r-xl) var(--r-xl) var(--r-xl) var(--r-tail); color: var(--l-muted); }
+.comm-post { display: flex; flex-direction: column; gap: 14px; padding: 20px; background: var(--l-surface); border: 1.5px solid var(--l-border); border-radius: var(--r-xl) var(--r-xl) var(--r-xl) var(--r-tail); }
+.comm-post__text { font-size: 1rem; line-height: 1.65; color: var(--l-text); white-space: pre-wrap; overflow-wrap: anywhere; }
+.comm-post__media { max-height: 420px; width: 100%; overflow: hidden; border-radius: var(--r-lg); border: 1.5px solid var(--l-border-subtle); background: var(--l-surface2); }
+.comm-post__foot { display: flex; align-items: center; gap: 16px; padding-top: 12px; border-top: 1.5px solid var(--l-border-subtle); }
+.comm-like { display: inline-flex; align-items: center; gap: 7px; padding: 6px 10px; margin-left: -10px; border-radius: 10px; border: 0; background: transparent; color: var(--l-muted); font-size: 0.85rem; font-weight: 700; cursor: pointer; transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out); }
+.comm-like:hover { background: var(--l-negative-soft); color: var(--l-negative); }
+.comm-like.is-liked { color: var(--l-negative); }
 }

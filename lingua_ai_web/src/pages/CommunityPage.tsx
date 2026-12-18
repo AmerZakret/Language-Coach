@@ -326,72 +326,67 @@ export function CommunityPage() {
   };
 
   return (
-    <div className="p-6 max-w-[780px] mx-auto space-y-6 animate-fade-in" style={{ background: "var(--l-bg)", minHeight: "100vh" }}>
+    <div className="page" style={{ maxWidth: 760 }}>
       {isOffline && (
-        <div className="flex items-center gap-2 p-3 text-xs font-bold rounded-xl animate-fade-in shrink-0" style={{ background: "color-mix(in srgb, var(--l-highlight) 12%, transparent)", color: "var(--l-highlight-text)", border: "1px solid color-mix(in srgb, var(--l-highlight) 20%, transparent)" }}>
-          <WifiOff size={14} />
+        <div className="ui-alert ui-alert--warning flex items-center gap-2 animate-fade-in">
+          <WifiOff size={15} />
           <span>{t("offline_community_feed")}</span>
         </div>
       )}
       {/* Header */}
-      <div>
-        <h1 style={{ color: "var(--l-text)", fontWeight: 800, fontSize: "26px", letterSpacing: "-0.02em" }}>{t("community")}</h1>
-        <p style={{ fontSize: "14px", color: "var(--l-muted)", marginTop: "4px" }}>{t("share_tip_desc")}</p>
-      </div>
+      <header className="page-head ui-rise">
+        <h1>{t("community")}</h1>
+        <p className="ui-lede">{t("share_tip_desc")}</p>
+      </header>
 
-      {/* Language Filter */}
-      <div className="flex gap-2 pb-2 overflow-x-auto scrollbar-hide border-b" style={{ borderColor: "var(--l-border-subtle)" }}>
+      {/* Language filter */}
+      <div className="comm-filter scrollbar-hide" role="tablist">
         {LANGUAGES.map((lang) => (
           <button
             key={lang}
+            role="tab"
+            aria-selected={selectedLanguage === lang}
             onClick={() => setSelectedLanguage(lang)}
-            className="py-2 px-4 rounded-xl text-xs font-bold transition-all shrink-0 hover:scale-105"
-            style={{
-              background: selectedLanguage === lang ? "color-mix(in srgb, var(--l-action) 15%, transparent)" : "var(--l-surface)",
-              color: selectedLanguage === lang ? "var(--l-action-text)" : "var(--l-muted)",
-              border: selectedLanguage === lang ? "1px solid color-mix(in srgb, var(--l-action) 30%, transparent)" : "1px solid var(--l-border)",
-              cursor: "pointer"
-            }}
+            className={`comm-filter__chip ui-press${selectedLanguage === lang ? " is-active" : ""}`}
           >
             {lang === "All" ? t("all_languages") : `${LANGUAGE_FLAGS[lang] || ""} ${t('lang_' + lang.toLowerCase())}`}
           </button>
         ))}
       </div>
 
-      {/* Create Post Composer Card */}
+      {/* Composer */}
       <form
         onSubmit={handleCreatePost}
-        className="premium-card p-5 space-y-4 animate-fade-in"
-        style={{ background: "var(--l-surface)", border: "1px solid var(--l-border)" }}
+        className="comm-composer ui-bubble ui-rise"
+        style={{ ["--i" as string]: 1 }}
       >
-        <div className="flex items-start gap-4">
-          {/* User initials avatar */}
-          <div className="w-10 h-10 rounded-full flex items-center justify-center font-bold text-white text-sm shrink-0" style={{ background: "var(--l-action)" }}>
+        <div className="flex items-start gap-3.5">
+          <div className="comm-avatar comm-avatar--me">
             {user?.name ? user.name.substring(0, 2).toUpperCase() : "G"}
           </div>
 
-          <div className="flex-1 space-y-3">
+          <div className="flex-1 min-w-0 space-y-3">
             <textarea
               value={newPostText}
               onChange={(e) => setNewPostText(e.target.value)}
               placeholder={isOffline ? "Posting is disabled offline" : t("share_placeholder")}
               rows={3}
               maxLength={1000}
-              className="w-full bg-transparent resize-none outline-none border-0 p-0 text-sm focus:ring-0 text-[var(--l-text)] placeholder-[var(--l-subtle)]"
-              style={{ lineHeight: 1.5 }}
+              className="comm-composer__input"
               disabled={isOffline || isPosting}
+              aria-label={t("share_placeholder")}
             />
 
-            {/* Image Preview inside composer if picked */}
             {newPostImagePreview && (
-              <div className="relative rounded-xl overflow-hidden border max-w-md" style={{ borderColor: "var(--l-border)" }}>
-                <img src={newPostImagePreview} alt="upload preview" className="w-full h-40 object-cover" />
+              <div className="relative rounded-xl overflow-hidden border-[1.5px] border-[var(--l-border)] max-w-md ui-pop">
+                <img src={newPostImagePreview} alt="upload preview" className="w-full h-44 object-cover" />
                 <button
                   type="button"
                   onClick={clearImage}
-                  className="absolute top-2 right-2 p-1.5 rounded-full bg-black/60 text-white hover:bg-black/80 transition-colors"
+                  className="absolute top-2 right-2 p-1.5 rounded-full bg-black/65 text-white hover:bg-black/85 transition-colors"
+                  aria-label="Remove image"
                 >
-                  <X size={12} />
+                  <X size={13} />
                 </button>
               </div>
             )}
@@ -407,32 +402,28 @@ export function CommunityPage() {
           className="hidden"
         />
 
-        <div className="h-px w-full" style={{ background: "var(--l-border-subtle)" }} />
-
-        {/* Bottom Actions bar */}
-        <div className="flex items-center justify-between">
+        <div className="comm-composer__bar">
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            className="flex items-center gap-1.5 text-xs font-bold px-3 py-2 rounded-xl transition-all hover:bg-[var(--l-card-hover)] cursor-pointer"
-            style={{ color: "var(--l-muted)" }}
+            className="comm-tool"
             disabled={isOffline}
           >
-            <Image size={15} className="text-indigo-500" />
+            <Image size={16} className="text-[var(--l-action-text)]" />
             <span>{t("add_image")}</span>
           </button>
 
-          <div className="flex items-center gap-3">
-            <span className="text-[10px] text-[var(--l-subtle)] font-medium">{newPostText.length} / 1000</span>
+          <div className="flex flex-wrap items-center justify-end gap-2.5">
+            <span className="ui-meta ui-number">{newPostText.length} / 1000</span>
             <select
               value={learningLanguage}
               onChange={(e) => setLearningLanguage(e.target.value as any)}
-              className="bg-transparent text-xs font-semibold py-1.5 px-3 border-0 outline-none cursor-pointer rounded-lg hover:bg-[var(--l-card-hover)]"
-              style={{ color: "var(--l-muted)" }}
+              className="comm-lang-select"
               disabled={isOffline}
+              aria-label={t("learning")}
             >
               {LANGUAGES.filter(l => l !== "All").map((lang) => (
-                <option key={lang} value={lang} className="bg-[var(--l-surface)]">
+                <option key={lang} value={lang}>
                   {t('lang_' + lang.toLowerCase())}
                 </option>
               ))}
@@ -441,12 +432,11 @@ export function CommunityPage() {
             <button
               type="submit"
               disabled={isOffline || isPosting || (!newPostText.trim() && !newPostImage)}
-              className="btn-primary py-2 px-5 text-xs font-bold flex items-center gap-1.5 shadow-md transition-all"
-              style={{ cursor: (isOffline || isPosting || (!newPostText.trim() && !newPostImage)) ? "not-allowed" : "pointer" }}
+              className="btn-primary"
             >
               {isPosting ? (
                 <>
-                  <Loader size={12} className="animate-spin" />
+                  <Loader size={14} className="animate-spin" />
                   {t("posting")}
                 </>
               ) : (
@@ -457,42 +447,41 @@ export function CommunityPage() {
         </div>
 
         {postSuccess && (
-          <div className="flex items-center gap-1.5 p-2.5 rounded-xl text-[11px] font-semibold animate-fade-in justify-center animate-pulse"
-               style={{ background: "color-mix(in srgb, var(--l-positive) 10%, transparent)", color: "var(--l-positive)", border: "1px solid color-mix(in srgb, var(--l-positive) 20%, transparent)" }}>
-            <CheckCircle size={14} />
+          <div className="ui-alert ui-alert--positive flex items-center justify-center gap-1.5 ui-pop">
+            <CheckCircle size={15} />
             <span>{t("posted_successfully")}</span>
           </div>
         )}
       </form>
 
-      {/* Feed List */}
-      <div className="space-y-5">
+      {/* Feed */}
+      <div className="space-y-4">
         {loading && posts.length === 0 ? (
-          <div className="text-center py-20" style={{ color: "var(--l-muted)" }}>
-            <Loader size={36} className="animate-spin mx-auto opacity-50 mb-3" />
-            <div className="font-bold text-sm">{t("loading_posts")}</div>
+          <div className="flex flex-col items-center gap-3 py-16">
+            <div className="spinner" />
+            <div className="ui-meta font-bold">{t("loading_posts")}</div>
           </div>
         ) : error ? (
-          <div className="p-6 rounded-2xl text-center border space-y-2" style={{ background: "var(--l-surface)", borderColor: "color-mix(in srgb, var(--l-negative) 20%, transparent)" }}>
-            <AlertCircle size={32} className="mx-auto text-red-500" />
-            <div className="font-bold text-red-500 text-sm">{error}</div>
+          <div className="ui-empty ui-card" style={{ minHeight: 0, borderColor: "color-mix(in srgb, var(--l-negative) 35%, var(--l-border))" }}>
+            <span className="ui-icon-tile ui-icon-tile--negative ui-empty__icon"><AlertCircle size={26} /></span>
+            <div className="font-bold text-[var(--l-negative)]">{error}</div>
             <button
               onClick={fetchFeed}
-              className="btn-secondary py-1.5 px-4 mt-2"
+              className="btn-secondary"
             >
               {t("try_again")}
             </button>
           </div>
         ) : posts.length === 0 ? (
-          <div className="p-12 text-center border-2 border-dashed rounded-2xl flex flex-col items-center justify-center space-y-3 min-h-[300px]" style={{ borderColor: "var(--l-border)", color: "var(--l-muted)" }}>
-            <Globe size={36} className="opacity-40" />
-            <div className="font-bold text-sm">{t("no_posts_yet")}</div>
+          <div className="ui-empty comm-empty">
+            <span className="ui-icon-tile ui-empty__icon"><Globe size={26} /></span>
+            <div className="ui-title">{t("no_posts_yet")}</div>
           </div>
         ) : (
-          posts.map((post: CommunityPost) => {
+          posts.map((post: CommunityPost, index: number) => {
             const isOwner = post.userId === user?.id;
             const hasLiked = post.likedByMe;
-            
+
             // Resolve absolute image URL
             const imageUrl = post.imageUrl
               ? (post.imageUrl.startsWith("http")
@@ -501,120 +490,110 @@ export function CommunityPage() {
               : null;
 
             return (
-              <div
+              <article
                 key={post._id}
-                className="p-6 rounded-2xl space-y-4 relative transition-all hover:shadow-md border"
-                style={{ background: "var(--l-surface)", border: "1px solid var(--l-border)" }}
+                className="comm-post ui-rise"
+                style={{ ["--i" as string]: Math.min(index, 6) }}
               >
-                {/* Card Header */}
                 <div className="flex items-center gap-3">
-                  {/* User Initials Circle */}
-                  <div className="w-10 h-10 rounded-full flex items-center justify-center font-bold text-white text-sm shrink-0" style={{ background: "var(--l-action)" }}>
+                  <div className="comm-avatar">
                     {post.userName ? post.userName.substring(0, 2).toUpperCase() : "U"}
                   </div>
 
                   <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span style={{ fontSize: "14px", fontWeight: 800, color: "var(--l-text)" }}>{post.userName}</span>
-                    </div>
-                    <div className="flex items-center gap-2 text-xs" style={{ color: "var(--l-muted)" }}>
-                      <span
-                        className="text-[10px] font-bold uppercase tracking-wider text-indigo-500"
-                      >
+                    <div className="font-bold text-[0.95rem] text-[var(--l-text)] truncate">{post.userName}</div>
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 ui-meta">
+                      <span className="font-bold text-[var(--l-action-text)]">
                         {language === "en" ? `Learning ${t('lang_' + post.learningLanguage.toLowerCase())}` : `${t('lang_' + post.learningLanguage.toLowerCase())} öğreniyor`}
                       </span>
-                      <span>•</span>
+                      <span aria-hidden="true">·</span>
                       <span>{formatTime(post.createdAt)}</span>
                     </div>
                   </div>
 
-                  {/* Owner Options */}
                   {isOwner && (
                     <div className="ml-auto flex items-center gap-1">
                       <button
                         onClick={() => startEditing(post)}
-                        className="p-1.5 rounded-lg hover:bg-[var(--l-card-hover)] transition-colors text-gray-400 hover:text-indigo-500 cursor-pointer"
+                        className="fc-mini-btn"
                         title={t("edit")}
+                        aria-label={t("edit")}
                       >
-                        <Edit3 size={14} />
+                        <Edit3 size={15} />
                       </button>
                       <button
                         onClick={() => setDeletingPostId(post._id)}
-                        className="p-1.5 rounded-lg hover:bg-red-500/10 transition-colors text-gray-400 hover:text-red-500 cursor-pointer"
+                        className="fc-mini-btn fc-mini-btn--danger"
                         title={t("delete")}
+                        aria-label={t("delete")}
                       >
-                        <Trash2 size={14} />
+                        <Trash2 size={15} />
                       </button>
                     </div>
                   )}
                 </div>
 
-                {/* Card Body */}
                 <div className="space-y-3">
                   {editingPostId === post._id ? (
                     <div className="space-y-2">
                       <textarea
                         value={editingText}
                         onChange={(e) => setEditingText(e.target.value)}
-                        className="form-textarea resize-none text-sm"
+                        className="form-textarea resize-none"
                         rows={3}
                       />
                       <div className="flex gap-2 justify-end">
                         <button
                           onClick={() => setEditingPostId(null)}
-                          className="btn-secondary py-1 px-3 text-xs"
+                          className="btn-secondary"
                         >
                           {t("cancel")}
                         </button>
                         <button
                           onClick={() => handleUpdatePost(post._id)}
                           disabled={isUpdating || (!editingText.trim() && !post.imageUrl)}
-                          className="btn-primary py-1 px-3 text-xs"
+                          className="btn-primary"
                         >
                           {isUpdating ? t("updating") : t("save")}
                         </button>
                       </div>
                     </div>
                   ) : (
-                    <p style={{ fontSize: "14px", color: "var(--l-text2)", whiteSpace: "pre-wrap", lineHeight: 1.5 }}>{post.text}</p>
+                    <p className="comm-post__text">{post.text}</p>
                   )}
 
                   {imageUrl && (
-                    <div className="rounded-2xl overflow-hidden border max-h-[400px] w-full" style={{ borderColor: "var(--l-border-subtle)", background: "var(--l-surface2)" }}>
+                    <div className="comm-post__media">
                       <CommunityImage src={imageUrl} token={token} baseUrl={backendBaseUrl} />
                     </div>
                   )}
                 </div>
 
-                {/* Card Footer Actions */}
-                <div className="flex items-center gap-6 pt-3 border-t" style={{ borderColor: "var(--l-border-subtle)" }}>
+                <div className="comm-post__foot">
                   <button
                     onClick={() => handleToggleLike(post._id)}
-                    className="flex items-center gap-1.5 text-xs font-bold transition-all"
-                    style={{ color: hasLiked ? "var(--l-negative)" : "var(--l-muted)", cursor: "pointer" }}
+                    className={`comm-like${hasLiked ? " is-liked" : ""}`}
+                    aria-pressed={hasLiked}
                   >
-                    <Heart size={16} fill={hasLiked ? "var(--l-negative)" : "none"} strokeWidth={2} />
+                    <Heart key={hasLiked ? "on" : "off"} size={17} fill={hasLiked ? "currentColor" : "none"} strokeWidth={2.2} className={hasLiked ? "ui-pop" : undefined} />
                     <span>{post.likesCount} {t("like")}</span>
                   </button>
                 </div>
-              </div>
+              </article>
             );
           })
         )}
       </div>
 
-      {/* Delete Confirmation Modal */}
+      {/* Delete confirmation */}
       {deletingPostId && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm animate-fade-in">
-          <div
-            className="p-6 rounded-2xl max-w-sm w-full space-y-4 shadow-xl"
-            style={{ background: "var(--l-surface)", border: "1px solid var(--l-border)" }}
-          >
-            <div className="flex items-center gap-3 text-red-500">
+        <div className="ui-modal-scrim animate-fade-in">
+          <div className="ui-modal ui-modal--sm ui-rise space-y-4" role="alertdialog" aria-modal="true">
+            <div className="flex items-center gap-3 text-[var(--l-negative)]">
               <AlertCircle size={24} />
-              <h3 style={{ fontSize: "16px", fontWeight: 800 }}>{t("delete_post_title")}</h3>
+              <h3 className="ui-modal__title" style={{ color: "inherit" }}>{t("delete_post_title")}</h3>
             </div>
-            <p style={{ fontSize: "13px", color: "var(--l-muted)" }}>{t("confirm_delete")}</p>
+            <p className="ui-meta">{t("confirm_delete")}</p>
             <div className="flex gap-2 justify-end pt-2">
               <button
                 onClick={() => setDeletingPostId(null)}
