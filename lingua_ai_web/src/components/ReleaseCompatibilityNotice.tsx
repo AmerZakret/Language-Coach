@@ -5,7 +5,7 @@ export function ReleaseCompatibilityNotice() {
   const state = useSyncExternalStore(releaseCompatibility.subscribe, releaseCompatibility.snapshot);
   useEffect(() => { releaseCompatibility.start(); return () => releaseCompatibility.stop(); }, []);
   if (!state.updateRequired && !state.newBuildAvailable) return null;
-  return <aside role="alert" style={{ padding: 16, background: '#FEF3C7', color: '#78350F' }}>
+  return <aside role="alert" className="sys-notice sys-notice--strong">
     {state.updateRequired ? 'Client update or pending-work reconciliation is required. Mutations are paused.' : 'A different deployed build is available.'}
     {' Saved work and account data are preserved. '}
     <button onClick={() => window.location.reload()}>Reload application</button>

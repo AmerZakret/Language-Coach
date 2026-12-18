@@ -16,21 +16,19 @@ interface Flashcard {
 }
 
 function ScoreRing({ value, color, label }: { value: number; color: string; label: string }) {
-  const r = 36;
+  const r = 46;
   const circ = 2 * Math.PI * r;
   const offset = circ - (value / 100) * circ;
   return (
-    <div className="flex flex-col items-center gap-2">
-      <div className="relative w-24 h-24">
-        <svg width="96" height="96" className="-rotate-90">
-          <circle cx="48" cy="48" r={r} fill="none" stroke="var(--l-surface3)" strokeWidth="8" />
-          <circle cx="48" cy="48" r={r} fill="none" stroke={color} strokeWidth="8" strokeDasharray={circ} strokeDashoffset={offset} strokeLinecap="round" style={{ transition: "stroke-dashoffset 1s ease" }} />
+    <div className="score-ring">
+      <div className="score-ring__dial score-ring__dial--lg">
+        <svg width="112" height="112" viewBox="0 0 112 112" className="-rotate-90" aria-hidden="true">
+          <circle cx="56" cy="56" r={r} fill="none" stroke="var(--l-surface3)" strokeWidth="10" />
+          <circle className="score-ring__arc" cx="56" cy="56" r={r} fill="none" stroke={color} strokeWidth="10" strokeDasharray={circ} strokeDashoffset={offset} strokeLinecap="round" style={{ ["--circ" as string]: circ }} />
         </svg>
-        <div className="absolute inset-0 flex items-center justify-center">
-          <span style={{ fontSize: "20px", fontWeight: 900, color }}>{value}</span>
-        </div>
+        <span className="score-ring__value ui-number" style={{ fontSize: "1.8rem", color }}>{value}</span>
       </div>
-      <span style={{ fontSize: "12px", fontWeight: 700, color: "var(--l-muted)" }}>{label}</span>
+      <span className="ui-title" style={{ color }}>{label}</span>
     </div>
   );
 }
@@ -218,76 +216,76 @@ export function PronunciationPracticePage() {
 
   if (isOffline) {
     return (
-      <div className="flex flex-col items-center justify-center text-center p-8 border rounded-2xl h-[450px]" style={{ background: "var(--l-surface)", borderColor: "var(--l-border)", color: "var(--l-text)" }}>
-        <WifiOff size={48} className="text-amber-500 mb-4 animate-bounce" />
-        <h2 style={{ fontSize: "20px", fontWeight: 800 }}>{t("offline_only_title")}</h2>
-        <p style={{ fontSize: "14px", color: "var(--l-muted)", marginTop: "8px", maxWidth: "340px" }}>{t("offline_only_desc")}</p>
+      <div className="ui-empty ui-bubble">
+        <span className="ui-icon-tile ui-icon-tile--highlight ui-empty__icon"><WifiOff size={26} /></span>
+        <h2>{t("offline_only_title")}</h2>
+        <p className="ui-meta max-w-sm">{t("offline_only_desc")}</p>
       </div>
     );
   }
 
-
   return (
-    <div className="p-6 max-w-5xl mx-auto space-y-6 animate-fade-in" style={{ background: "var(--l-bg)", minHeight: "100vh" }}>
-      <div>
-        <h1 style={{ color: "var(--l-text)", fontWeight: 800, fontSize: "26px", letterSpacing: "-0.02em" }}>{t('pronunciation_practice')}</h1>
-        <p style={{ fontSize: "14px", color: "var(--l-muted)", marginTop: "4px" }}>{t('pronunciation_subtitle')}</p>
-      </div>
+    <div className="page">
+      <header className="page-head ui-rise">
+        <h1>{t('pronunciation_practice')}</h1>
+        <p className="ui-lede">{t('pronunciation_subtitle')}</p>
+      </header>
 
-      <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-start">
-        {/* Left Column: Source selector, Input card, and practice area (Spans 7 of 12) */}
-        <div className="md:col-span-7 space-y-6">
-          
-          {/* Source Tabs */}
-          <div className="flex gap-2 p-1.5 rounded-xl w-full" style={{ background: "var(--l-surface2)", border: "1px solid var(--l-border)" }}>
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* Left column: source, input and practice */}
+        <div className="lg:col-span-7 space-y-5">
+
+          {/* Source tabs */}
+          <div className="auth-tabs" style={{ marginBottom: 0 }} role="tablist">
             {(["manual", "flashcard"] as const).map((type) => (
               <button
                 key={type}
+                role="tab"
+                aria-selected={sourceType === type}
                 onClick={() => setSourceType(type)}
-                className="flex-1 py-2 px-4 rounded-lg text-sm font-bold capitalize transition-all"
-                style={{
-                  background: sourceType === type ? "var(--l-surface)" : "transparent",
-                  color: sourceType === type ? "var(--l-action-text)" : "var(--l-muted)",
-                  boxShadow: sourceType === type ? "0 4px 12px color-mix(in srgb, var(--l-action) 8%, transparent)" : "none",
-                  cursor: "pointer"
-                }}
+                className={`auth-tab${sourceType === type ? " is-active" : ""}`}
               >
                 {type === "manual" ? t('manual_input') : t('from_flashcards')}
               </button>
             ))}
           </div>
 
-          {/* Input Area Card */}
-          <div className="p-6 rounded-2xl space-y-5" style={{ background: "var(--l-surface)", border: "1px solid var(--l-border)", boxShadow: "0 4px 20px rgba(0,0,0,0.02)" }}>
+          {/* Input */}
+          <div className="ui-card">
             {sourceType === "manual" ? (
-              <div className="space-y-3.5 animate-fade-in">
-                <label style={{ fontSize: "11px", fontWeight: 800, color: "var(--l-muted)", textTransform: "uppercase", letterSpacing: "0.05em" }}>{t('target_sentence')}</label>
-                <textarea
-                  value={targetText}
-                  onChange={(e) => setTargetText(e.target.value)}
-                  placeholder={`${t('target_sentence')}...`}
-                  rows={3}
-                  className="form-textarea resize-none"
-                />
-                
-                <label style={{ fontSize: "11px", fontWeight: 800, color: "var(--l-muted)", textTransform: "uppercase", letterSpacing: "0.05em" }}>{t('translation_optional')}</label>
-                <input
-                  type="text"
-                  value={nativeTranslation}
-                  onChange={(e) => setNativeTranslation(e.target.value)}
-                  placeholder={t('translation_optional_placeholder')}
-                  className="form-input"
-                />
+              <div className="space-y-4 animate-fade-in">
+                <div>
+                  <label className="composer__label" htmlFor="pron-target">{t('target_sentence')}</label>
+                  <textarea
+                    id="pron-target"
+                    value={targetText}
+                    onChange={(e) => setTargetText(e.target.value)}
+                    placeholder={`${t('target_sentence')}...`}
+                    rows={3}
+                    className="form-textarea resize-none"
+                  />
+                </div>
+                <div>
+                  <label className="composer__label" htmlFor="pron-translation">{t('translation_optional')}</label>
+                  <input
+                    id="pron-translation"
+                    type="text"
+                    value={nativeTranslation}
+                    onChange={(e) => setNativeTranslation(e.target.value)}
+                    placeholder={t('translation_optional_placeholder')}
+                    className="form-input"
+                  />
+                </div>
               </div>
             ) : (
-              <div className="space-y-3.5 animate-fade-in">
-                <label style={{ fontSize: "11px", fontWeight: 800, color: "var(--l-muted)", textTransform: "uppercase", letterSpacing: "0.05em" }}>{t('select_flashcard_word')}</label>
+              <div className="space-y-3 animate-fade-in">
+                <span className="composer__label">{t('select_flashcard_word')}</span>
                 {flashcards.length === 0 ? (
-                  <div className="p-8 text-center rounded-xl" style={{ background: "var(--l-surface2)", color: "var(--l-muted)", fontSize: "14px" }}>
+                  <div className="pron-empty">
                     {t('no_flashcards_available')}
                   </div>
                 ) : (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-48 overflow-y-auto pr-1">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-56 overflow-y-auto pr-1">
                     {flashcards.map((card) => (
                       <button
                         key={card._id}
@@ -295,15 +293,10 @@ export function PronunciationPracticePage() {
                           setTargetText(card.targetWord);
                           setNativeTranslation(card.turkishTranslation);
                         }}
-                        className="p-3.5 rounded-xl text-left transition-all border flex flex-col hover:bg-[var(--l-card-hover)] cursor-pointer"
-                        style={{
-                          background: targetText === card.targetWord ? "color-mix(in srgb, var(--l-action) 6%, transparent)" : "transparent",
-                          borderColor: targetText === card.targetWord ? "var(--l-action-text)" : "var(--l-border)",
-                          color: "var(--l-text)",
-                        }}
+                        className={`pron-word ui-press${targetText === card.targetWord ? " is-selected" : ""}`}
                       >
-                        <span className="font-bold text-sm">{card.targetWord}</span>
-                        <span className="text-xs" style={{ color: "var(--l-muted)" }}>{card.turkishTranslation}</span>
+                        <span className="pron-word__target">{card.targetWord}</span>
+                        <span className="ui-meta">{card.turkishTranslation}</span>
                       </button>
                     ))}
                   </div>
@@ -312,30 +305,29 @@ export function PronunciationPracticePage() {
             )}
           </div>
 
-          {/* Active Speaking Practice Panel */}
+          {/* Speaking practice */}
           {targetText.trim() && (
-            <div className="p-8 rounded-2xl space-y-6 text-center animate-fade-in" style={{ background: "var(--l-surface)", border: "1px solid var(--l-border)", boxShadow: "0 10px 30px rgba(0,0,0,0.02)" }}>
-              <div className="space-y-2.5">
-                <span className="text-[11px] font-bold uppercase tracking-widest text-indigo-500">{t('practice_phrase')}</span>
+            <div className="pron-stage ui-bubble ui-rise">
+              <div className="space-y-2">
+                <span className="ui-chip ui-chip--action">{t('practice_phrase')}</span>
                 <h2
                   dir={targetLanguage === 'Arabic' ? 'rtl' : 'ltr'}
-                  style={{ fontSize: "32px", fontWeight: 900, color: "var(--l-text)", lineHeight: 1.2, letterSpacing: "-0.015em", textAlign: targetLanguage === 'Arabic' ? 'right' : 'center' }}
+                  className="pron-stage__phrase"
+                  style={{ textAlign: targetLanguage === 'Arabic' ? 'right' : 'center' }}
                 >
                   "{targetText}"
                 </h2>
                 {nativeTranslation && (
-                  <p style={{ fontSize: "15px", color: "var(--l-muted)", fontWeight: 500 }}>({nativeTranslation})</p>
+                  <p className="ui-meta" style={{ fontSize: "1rem" }}>({nativeTranslation})</p>
                 )}
               </div>
 
-              {/* Action Buttons: Listen & Record */}
-              <div className="flex items-center justify-center gap-4">
+              <div className="flex flex-wrap items-center justify-center gap-3">
                 <button
                   onClick={handleListen}
-                  className="btn-secondary py-3 px-6 text-xs font-bold"
-                  style={{ border: "1px solid color-mix(in srgb, var(--l-action) 40%, transparent)", color: "var(--l-action-text)" }}
+                  className="btn-secondary pron-btn"
                 >
-                  <Volume2 size={16} />
+                  <Volume2 size={18} />
                   {t('listen')}
                 </button>
 
@@ -343,52 +335,49 @@ export function PronunciationPracticePage() {
                   <button
                     onClick={startRecording}
                     disabled={loading}
-                    className="btn-primary py-3 px-6 text-xs font-bold shadow-lg shadow-indigo-500/20"
+                    className="btn-primary pron-btn"
                   >
-                    <Mic size={16} />
+                    <Mic size={18} />
                     {t('record')}
                   </button>
                 ) : (
                   <button
                     onClick={stopRecording}
-                    className="btn-danger py-3 px-6 text-xs font-bold animate-pulse shadow-lg shadow-red-500/25"
+                    className="btn-danger pron-btn pron-btn--recording"
                   >
-                    <Square size={16} fill="white" />
+                    <Square size={16} fill="currentColor" />
                     {t('stop')} ({recordDuration}s)
                   </button>
                 )}
               </div>
 
-              {/* Error messages */}
               {micPermissionError && (
-                <div className="flex items-center gap-2 p-4 rounded-xl text-red-600 bg-red-500/10 text-xs max-w-md mx-auto border border-red-500/20">
-                  <AlertCircle size={16} className="shrink-0" />
-                  <span className="text-left font-semibold">{micPermissionError}</span>
+                <div className="ui-alert flex items-center gap-2 max-w-md mx-auto text-left">
+                  <AlertCircle size={17} className="shrink-0" />
+                  <span>{micPermissionError}</span>
                 </div>
               )}
 
-              {/* Status Label & Submit Section (No Audio Player Preview!) */}
               {audioUrl && !isRecording && (
-                <div className="pt-5 border-t space-y-4 animate-fade-in" style={{ borderColor: "var(--l-border-subtle)" }}>
-                  {/* Simple Status instead of player */}
-                  <div className="flex items-center justify-center gap-2 text-xs font-bold text-emerald-500 bg-emerald-500/8 px-4 py-2.5 rounded-xl border border-emerald-500/15 max-w-xs mx-auto">
-                    <CheckCircle2 size={14} className="animate-pulse" />
+                <div className="pron-ready animate-fade-in">
+                  <div className="ui-chip ui-chip--positive mx-auto">
+                    <CheckCircle2 size={14} />
                     <span>Recording ready for assessment</span>
                   </div>
 
                   <button
                     onClick={handleSubmitAssessment}
                     disabled={loading}
-                    className="w-full btn-primary py-3.5 text-xs font-bold shadow-xl shadow-indigo-600/15"
+                    className="w-full btn-primary quiz-cta"
                   >
                     {loading ? (
                       <>
-                        <Loader size={16} className="animate-spin" />
+                        <Loader size={17} className="animate-spin" />
                         {t('analyzing_speech')}
                       </>
                     ) : (
                       <>
-                        <Sparkles size={16} />
+                        <Sparkles size={17} />
                         {t('submit_for_assessment')}
                       </>
                     )}
@@ -396,41 +385,37 @@ export function PronunciationPracticePage() {
                 </div>
               )}
 
-              {/* Helpful tip if not recorded yet */}
               {!audioUrl && !isRecording && (
-                <p className="text-[11px] text-gray-400 font-medium">{t('click_record_tip')}</p>
+                <p className="ui-meta">{t('click_record_tip')}</p>
               )}
             </div>
           )}
         </div>
 
-        {/* Right Column: Waiting State OR Assessment Results (Spans 5 of 12) */}
-        <div className="md:col-span-5">
+        {/* Right column: waiting state or results */}
+        <div className="lg:col-span-5">
           {loading && (
-            <div className="p-8 rounded-2xl flex flex-col items-center justify-center space-y-4 animate-fade-in" style={{ background: "var(--l-surface)", border: "1px solid var(--l-border)", minHeight: "360px" }}>
-              <div className="relative w-14 h-14">
-                <div className="absolute inset-0 rounded-full border-4 border-indigo-100 dark:border-indigo-950" />
-                <div className="absolute inset-0 rounded-full border-4 border-indigo-500 border-t-transparent animate-spin" />
-              </div>
-              <span className="font-bold text-sm" style={{ color: "var(--l-text)" }}>{t('analyzing_speech')}</span>
-              <p className="text-xs text-center leading-relaxed" style={{ color: "var(--l-muted)", maxWidth: "240px" }}>{t('analyzing_speech_desc')}</p>
+            <div className="pron-side ui-card animate-fade-in">
+              <div className="spinner" style={{ width: 52, height: 52, borderWidth: 4 }} />
+              <span className="ui-title">{t('analyzing_speech')}</span>
+              <p className="ui-meta max-w-[260px]">{t('analyzing_speech_desc')}</p>
             </div>
           )}
 
           {error && !loading && (
-            <div className="p-6 rounded-2xl space-y-4 text-center animate-fade-in border" style={{ background: "var(--l-surface)", borderColor: "var(--l-negative)" }}>
-              <AlertCircle size={36} className="mx-auto text-red-500" />
-              <h3 className="font-bold text-sm text-red-600">{t('evaluation_failed')}</h3>
-              <p className="text-xs leading-relaxed" style={{ color: "var(--l-text)" }}>{error}</p>
-              <p className="text-[10px]" style={{ color: "var(--l-muted)" }}>Pronunciation feedback is temporarily unavailable. Check your connection and try again.</p>
+            <div className="pron-side ui-card pron-side--error ui-shake">
+              <span className="ui-icon-tile ui-icon-tile--negative ui-empty__icon"><AlertCircle size={26} /></span>
+              <h3 className="text-[var(--l-negative)]">{t('evaluation_failed')}</h3>
+              <p className="text-sm">{error}</p>
+              <p className="ui-meta">Pronunciation feedback is temporarily unavailable. Check your connection and try again.</p>
             </div>
           )}
 
           {result && !loading && (
-            <div className="p-6 rounded-2xl space-y-5 animate-fade-in border" style={{ background: "var(--l-surface)", borderColor: "var(--l-border)" }}>
-              <h3 className="font-bold text-sm text-center border-b pb-3" style={{ color: "var(--l-text)", borderColor: "var(--l-border-subtle)" }}>{t('assessment_result')}</h3>
-              
-              <div className="flex justify-center">
+            <div className="ui-card space-y-5 ui-rise">
+              <h3 className="ui-title text-center pb-3 border-b-[1.5px] border-[var(--l-border-subtle)]">{t('assessment_result')}</h3>
+
+              <div className="flex justify-center ui-pop">
                 <ScoreRing
                   value={result.pronunciationScore}
                   color={getResultColor(result.pronunciationScore)}
@@ -438,49 +423,45 @@ export function PronunciationPracticePage() {
                 />
               </div>
 
-              {/* Text Comparisons */}
-              <div className="space-y-3 text-xs">
-                <div className="p-3.5 rounded-xl space-y-1" style={{ background: "var(--l-surface2)" }}>
-                  <span className="text-[10px] font-bold text-indigo-500 uppercase tracking-widest">{t('expected')}</span>
+              <div className="space-y-2.5">
+                <div className="pron-compare">
+                  <span className="pron-compare__label">{t('expected')}</span>
                   <div
                     dir={targetLanguage === 'Arabic' ? 'rtl' : 'ltr'}
-                    className="font-bold text-sm"
-                    style={{ color: "var(--l-text)", textAlign: targetLanguage === 'Arabic' ? 'right' : 'left' }}
+                    className="pron-compare__text"
+                    style={{ textAlign: targetLanguage === 'Arabic' ? 'right' : 'left' }}
                   >
                     {result.targetText}
                   </div>
                 </div>
 
-                <div className="p-3.5 rounded-xl space-y-1" style={{ background: "var(--l-surface2)" }}>
-                  <span className="text-[10px] font-bold uppercase tracking-widest" style={{ color: getResultColor(result.pronunciationScore) }}>{t('transcribed')}</span>
+                <div className="pron-compare">
+                  <span className="pron-compare__label" style={{ color: getResultColor(result.pronunciationScore) }}>{t('transcribed')}</span>
                   <div
                     dir={targetLanguage === 'Arabic' ? 'rtl' : 'ltr'}
-                    className="font-bold text-sm"
-                    style={{ color: "var(--l-text)", textAlign: targetLanguage === 'Arabic' ? 'right' : 'left' }}
+                    className="pron-compare__text"
+                    style={{ textAlign: targetLanguage === 'Arabic' ? 'right' : 'left' }}
                   >
                     {result.recognizedText || "(No speech detected)"}
                   </div>
                 </div>
               </div>
 
-              {/* Gemini Feedback */}
-              <div className="p-4 rounded-xl border space-y-2" style={{ background: "color-mix(in srgb, var(--l-action) 3%, transparent)", borderColor: "color-mix(in srgb, var(--l-action) 15%, transparent)" }}>
-                <div className="flex items-center gap-1.5 text-indigo-600">
-                  <Sparkles size={13} />
-                  <span className="text-[10px] font-bold uppercase tracking-wider">{t('ai_coaching_feedback')}</span>
+              <div className="pron-ai ui-bubble">
+                <div className="flex items-center gap-1.5 text-[var(--l-action-text)]">
+                  <Sparkles size={14} />
+                  <span className="text-xs font-bold">{t('ai_coaching_feedback')}</span>
                 </div>
-                <p className="text-xs leading-relaxed font-semibold" style={{ color: "var(--l-text2)" }}>{result.aiFeedback}</p>
+                <p className="text-sm leading-relaxed text-[var(--l-text2)]">{result.aiFeedback}</p>
               </div>
-
-
             </div>
           )}
 
           {!result && !loading && !error && (
-            <div className="p-8 rounded-2xl text-center border border-dashed flex flex-col items-center justify-center space-y-3 min-h-[360px]" style={{ borderColor: "var(--l-border)", color: "var(--l-muted)", background: "var(--l-surface)" }}>
-              <Mic size={32} className="opacity-30" />
-              <div className="font-bold text-sm" style={{ color: "var(--l-text)" }}>{t('waiting_for_speech')}</div>
-              <p className="text-xs leading-relaxed max-w-[220px]" style={{ color: "var(--l-muted)" }}>{t('waiting_for_speech_desc')}</p>
+            <div className="pron-side pron-side--waiting">
+              <span className="ui-icon-tile ui-empty__icon"><Mic size={26} /></span>
+              <div className="ui-title">{t('waiting_for_speech')}</div>
+              <p className="ui-meta max-w-[240px]">{t('waiting_for_speech_desc')}</p>
             </div>
           )}
         </div>

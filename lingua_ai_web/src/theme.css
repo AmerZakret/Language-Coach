@@ -1535,4 +1535,57 @@
 .fc-rate__num { font-size: 1.15rem; font-weight: 800; line-height: 1.1; }
 .fc-rate__label { font-size: 0.7rem; font-weight: 700; line-height: 1.15; text-align: center; }
 .fc-controls { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+
+/* ==========================================================================
+   System notices (recovery, release, timeline)
+   ========================================================================== */
+.sys-notice {
+  display: block;
+  padding: 10px clamp(16px, 3vw, 32px);
+  font-size: 0.86rem;
+  font-weight: 600;
+  line-height: 1.5;
+  background: var(--l-highlight);
+  color: var(--l-on-highlight);
+  border-bottom: 2px solid var(--raw-ink-950);
+}
+.sys-notice--strong { padding-top: 14px; padding-bottom: 14px; font-size: 0.92rem; }
+.sys-notice pre { margin-top: 8px; padding: 10px; border-radius: 8px; background: rgba(14, 17, 23, 0.08); font-size: 0.78rem; }
+.sys-notice__action, .sys-notice button {
+  margin-left: 10px;
+  padding: 3px 10px;
+  border-radius: 8px;
+  border: 1.5px solid var(--raw-ink-950);
+  background: transparent;
+  color: var(--raw-ink-950);
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.sys-notice__action:hover, .sys-notice button:hover { background: var(--raw-ink-950); color: var(--raw-yellow-500); }
+.sys-notice button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* ==========================================================================
+   Pronunciation
+   ========================================================================== */
+.score-ring__dial--lg { width: 112px; height: 112px; }
+.pron-empty { padding: 28px; border-radius: var(--r-md); text-align: center; background: var(--l-surface2); color: var(--l-muted); font-size: 0.9rem; }
+.pron-word { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 12px 14px; border-radius: var(--r-md) var(--r-md) var(--r-md) 4px; border: 1.5px solid var(--l-border); background: transparent; color: var(--l-text); text-align: left; cursor: pointer; }
+.pron-word:hover { background: var(--l-card-hover); }
+.pron-word.is-selected { border-color: var(--l-action); background: var(--l-action-soft); }
+.pron-word__target { font-weight: 700; font-size: 0.95rem; }
+.pron-stage { display: flex; flex-direction: column; align-items: center; gap: 22px; padding: clamp(24px, 4vw, 36px); text-align: center; }
+.pron-stage__phrase { font-size: clamp(1.8rem, 1.3rem + 1.8vw, 2.5rem); font-weight: 800; line-height: 1.15; letter-spacing: -0.03em; overflow-wrap: anywhere; }
+.pron-btn { min-height: 50px; padding: 0 26px; font-size: 0.95rem; }
+.pron-btn--recording { position: relative; }
+.pron-btn--recording::after { content: ""; position: absolute; inset: -5px; border-radius: 16px; border: 2px solid var(--l-negative); animation: ui-ping 1.2s var(--ease-out) infinite; pointer-events: none; }
+@keyframes ui-ping { from { opacity: 0.8; transform: scale(0.96); } to { opacity: 0; transform: scale(1.12); } }
+.pron-ready { display: flex; flex-direction: column; gap: 14px; width: 100%; padding-top: 20px; border-top: 1.5px solid var(--l-border-subtle); }
+.pron-side { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; min-height: 360px; text-align: center; }
+.pron-side--error { border-color: var(--l-negative); }
+.pron-side--waiting { padding: 32px; border-radius: var(--r-xl) var(--r-xl) var(--r-xl) var(--r-tail); border: 2px dashed var(--l-border); color: var(--l-muted); }
+.pron-compare { padding: 12px 14px; border-radius: var(--r-md); background: var(--l-surface2); }
+.pron-compare__label { font-size: 0.75rem; font-weight: 700; color: var(--l-action-text); }
+.pron-compare__text { font-weight: 700; font-size: 1rem; color: var(--l-text); }
+.pron-ai { display: flex; flex-direction: column; gap: 6px; padding: 14px 16px; background: var(--l-action-soft); border-color: var(--l-action-line); }
 }

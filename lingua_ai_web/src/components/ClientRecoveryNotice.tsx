@@ -35,18 +35,18 @@ export function ClientRecoveryNotice() {
     return () => { active = false; unsubscribe(); unsubscribeQueue(); unsubscribeTimeline(); };
   }, [token, user?.id]);
   if (!message && !review.length) return null;
-  return <aside role="status" className="p-4 bg-amber-50 text-amber-900">{message}
+  return <aside role="status" className="sys-notice">{message}
     {!!review.length && <p>Some saved actions were created before server data was restored, or their origin cannot be verified. Review current data, then re-enter any desired action as a new action.</p>}
     {review.map(item => <details key={item.id}>
       <summary>Review saved {item.kind.replaceAll('-', ' ')} action</summary>
       <pre className="whitespace-pre-wrap">{JSON.stringify(item.payload, (key, value) => key === 'base64' ? '[saved image]' : value, 2)}</pre>
-      <button className="underline" onClick={async () => {
+      <button className="sys-notice__action" onClick={async () => {
         if (!window.confirm('Discard this selected local action and its saved evidence?')) return;
         if (item.journal) await discardOnlineIntent(item.id);
         else await discardOfflineAction(item.id);
       }}>Discard selected local action</button>
     </details>)}
-    <button disabled={isOffline} className="ml-3 underline" onClick={async () => {
+    <button disabled={isOffline} className="sys-notice__action" onClick={async () => {
       try { await recoverOnlineIntents('community'); await recoverOnlineIntents('ai'); }
       catch { /* The journal and its explicit recovery state remain visible. */ }
     }}>Recover saved actions</button>
