@@ -5,7 +5,6 @@ import type { TargetLanguageCode } from '../types/language';
 import { useState, useEffect, useRef, useCallback } from "react";
 import { ArrowLeft, ArrowRight, Plus, Edit2, Trash2, BookOpen, GraduationCap, X, Calendar, MessageSquare, AlertCircle, Volume2, Star, Play, Pause, Shuffle, Maximize2, Lightbulb } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
-import { useTheme } from "../context/ThemeContext";
 import { useLanguage } from "../context/LanguageContext";
 import { useTargetLanguage } from "../context/TargetLanguageContext";
 import apiClient from "../api/apiClient";
@@ -69,7 +68,6 @@ export function FlashcardsPage() {
   const { user, isGuest, token } = useAuth();
   const queueOwner = getUserProgressKey(user, isGuest, token);
   const localOnly = queueOwner === 'local_guest';
-  const { isDark } = useTheme();
   const { t } = useLanguage();
   const { targetLanguage } = useTargetLanguage();
   const captureContext = useSessionGuard(queueOwner, targetLanguage);
@@ -551,9 +549,9 @@ export function FlashcardsPage() {
 
   if (loading && allCards.length === 0) {
     return (
-      <div className="min-h-screen flex items-center justify-center flex-col" style={{ background: "var(--l-bg)", color: "var(--l-text)" }}>
-        <div className="w-10 h-10 border-4 border-indigo-500 border-t-transparent rounded-full animate-spin mb-4"></div>
-        <p className="font-semibold">{t("loading_vocab")}</p>
+      <div className="quiz-state" aria-busy="true">
+        <div className="spinner" />
+        <p className="ui-meta">{t("loading_vocab")}</p>
       </div>
     );
   }
@@ -562,79 +560,61 @@ export function FlashcardsPage() {
   const progressPercent = dueCards.length > 0 ? ((currentStudyIndex) / dueCards.length) * 100 : 0;
 
   return (
-    <div className="min-h-screen p-6 max-w-6xl mx-auto animate-fade-in" style={{ color: "var(--l-text)" }}>
+    <div className="page fc">
       
       {/* Notifications */}
       {error && (
-        <div className="fixed bottom-6 right-6 p-4 rounded-xl flex items-center gap-2 shadow-lg animate-fade-in z-50" style={{ background: "#FEE2E2", border: "1px solid #FCA5A5", color: "#B91C1C" }}>
+        <div className="ui-toast ui-toast--negative" role="alert">
           <AlertCircle size={18} />
-          <span style={{ fontSize: "13px", fontWeight: 600 }}>{error}</span>
-          <button onClick={() => setError(null)} className="ml-2 hover:opacity-70"><X size={14} /></button>
+          <span>{error}</span>
+          <button onClick={() => setError(null)} className="ui-toast__close" aria-label="Dismiss"><X size={14} /></button>
         </div>
       )}
       {failedReviewCount < 0 && (
-        <div role="alert" className="p-4 mb-4 rounded-xl">
+        <div role="alert" className="ui-alert">
           Saved review work cannot be read. It has been preserved. Recover local storage before submitting reviews.
         </div>
       )}
       {failedReviewCount > 0 && (
-        <div role="alert" className="p-4 mb-4 rounded-xl" style={{ background: "var(--l-surface)", border: "1px solid var(--l-highlight-text)" }}>
+        <div role="alert" className="ui-alert ui-alert--warning">
           {failedReviewCount} review(s) could not be saved and were retained for inspection. They will not retry automatically.
           Refresh your cards to reconcile server state, then review the affected cards again.
-          <button onClick={() => { void fetchCards(); }} className="ml-2 underline">Refresh cards</button>
+          <button onClick={() => { void fetchCards(); }} className="ml-2 underline font-bold">Refresh cards</button>
         </div>
       )}
       {successMsg && (
-        <div className="fixed bottom-6 right-6 p-4 rounded-xl flex items-center gap-2 shadow-lg animate-fade-in z-50" style={{ background: "#D1FAE5", border: "1px solid #6EE7B7", color: "#065F46" }}>
-          <span style={{ fontSize: "13px", fontWeight: 600 }}>{successMsg}</span>
-          <button onClick={() => setSuccessMsg(null)} className="ml-2 hover:opacity-70"><X size={14} /></button>
+        <div className="ui-toast ui-toast--positive" role="status">
+          <span>{successMsg}</span>
+          <button onClick={() => setSuccessMsg(null)} className="ui-toast__close" aria-label="Dismiss"><X size={14} /></button>
         </div>
       )}
 
       {view === "list" ? (
         <>
           {/* Header */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
-            <div>
-              <h1 style={{ fontSize: "28px", fontWeight: 800, letterSpacing: "-0.02em" }}>{t("flashcards")}</h1>
-              <p style={{ fontSize: "14px", color: "var(--l-muted)", marginTop: "2px" }}>
-                {t("flashcards_subtitle")}
-              </p>
+          <header className="page-head page-head--row ui-rise">
+            <div className="flex flex-col gap-1.5">
+              <h1>{t("flashcards")}</h1>
+              <p className="ui-lede">{t("flashcards_subtitle")}</p>
             </div>
-            <div className="flex gap-3">
-              <button
-                onClick={handleOpenAdd}
-                className="flex items-center gap-2 px-5 py-2.5 rounded-xl transition-all duration-200"
-                style={{ background: "var(--l-action)", color: "white", fontSize: "13px", fontWeight: 700, boxShadow: "0 4px 14px color-mix(in srgb, var(--l-action) 30%, transparent)" }}
-              >
-                <Plus size={16} /> {t("add_new_card")}
-              </button>
+            <div className="flex flex-wrap gap-2.5">
               {dueCards.length > 0 && (
-                <button
-                  onClick={startStudy}
-                  className="flex items-center gap-2 px-5 py-2.5 rounded-xl transition-all duration-200"
-                  style={{ background: "color-mix(in srgb, var(--l-positive) 12%, transparent)", border: "1px solid color-mix(in srgb, var(--l-positive) 25%, transparent)", color: "var(--l-positive)", fontSize: "13px", fontWeight: 700 }}
-                >
-                  <GraduationCap size={16} /> {t("study_due")} ({dueCards.length})
+                <button onClick={startStudy} className="btn-secondary fc-study-btn">
+                  <GraduationCap size={17} /> {t("study_due")} <span className="ui-chip ui-chip--positive ui-number">{dueCards.length}</span>
                 </button>
               )}
+              <button onClick={handleOpenAdd} className="btn-primary">
+                <Plus size={17} strokeWidth={2.5} /> {t("add_new_card")}
+              </button>
             </div>
-          </div>
+          </header>
           {/* Cards Grid */}
           {allCards.length === 0 ? (
-            <div className="p-12 rounded-2xl flex flex-col items-center justify-center text-center" style={{ background: "var(--l-surface)", border: "1px solid var(--l-border)" }}>
-              <div className="w-12 h-12 rounded-full flex items-center justify-center mb-4" style={{ background: "color-mix(in srgb, var(--l-action) 12%, transparent)" }}>
-                <BookOpen size={22} color="var(--l-action-text)" />
-              </div>
-              <h3 style={{ fontSize: "18px", fontWeight: 700, marginBottom: "6px" }}>{t("no_cards_title")}</h3>
-              <p style={{ fontSize: "13px", color: "var(--l-muted)", maxWidth: "320px", marginBottom: "20px" }}>
-                {t("no_cards_desc_language")}
-              </p>
-              <button
-                onClick={handleOpenAdd}
-                className="px-6 py-2.5 rounded-xl text-white font-bold"
-                style={{ background: "var(--l-action-text)", fontSize: "13px" }}
-              >
+            <div className="ui-empty ui-bubble">
+              <span className="ui-icon-tile ui-icon-tile--action ui-empty__icon"><BookOpen size={26} /></span>
+              <h3>{t("no_cards_title")}</h3>
+              <p className="ui-meta max-w-sm">{t("no_cards_desc_language")}</p>
+              <button onClick={handleOpenAdd} className="btn-primary mt-2">
                 {t("add_first_card")}
               </button>
             </div>
@@ -647,90 +627,69 @@ export function FlashcardsPage() {
                   <div
                     key={card._id}
                     onClick={() => toggleListCardFlip(card._id)}
-                    className="relative cursor-pointer select-none"
-                    style={{ perspective: "1000px", height: "220px" }}
+                    className="fc-tile ui-rise"
+                    style={{ ["--i" as string]: Math.min(allCards.indexOf(card), 8) }}
                   >
                     <div
-                      className="absolute inset-0 transition-transform duration-500"
-                      style={{
-                        transformStyle: "preserve-3d",
-                        transform: isFlipped ? "rotateY(180deg)" : "rotateY(0deg)",
-                      }}
+                      className={`fc-flip${isFlipped ? " is-flipped" : ""}`}
                     >
                       {/* FRONT OF LIST CARD */}
-                      <div
-                        className="absolute inset-0 p-5 rounded-2xl flex flex-col justify-between"
-                        style={{
-                          backfaceVisibility: "hidden",
-                          background: "var(--l-surface)",
-                          border: isDue ? "1.5px solid var(--l-positive)" : "1px solid var(--l-border)",
-                          boxShadow: "0 4px 12px rgba(0,0,0,0.03)",
-                        }}
-                      >
+                      <div className={`fc-face${isDue ? " is-due" : ""}`}>
                         <div className="flex justify-between items-start gap-2 mb-3">
-                          <span className="px-2.5 py-0.5 rounded-md font-bold" style={{ fontSize: "10px", background: isDue ? "color-mix(in srgb, var(--l-positive) 15%, transparent)" : "var(--l-surface3)", color: isDue ? "var(--l-positive)" : "var(--l-muted)" }}>
+                          <span className={`ui-chip${isDue ? " ui-chip--positive" : ""}`}>
                             {isDue ? t("due_now") : t("learning_badge")}
                           </span>
-                          <div className="flex gap-2">
-                            <button onClick={(e) => { e.stopPropagation(); handleOpenEdit(card); }} className="p-1.5 rounded-lg hover:bg-[var(--l-card-hover)] transition-colors" style={{ color: "var(--l-muted)" }}>
-                              <Edit2 size={14} />
+                          <div className="flex gap-1">
+                            <button onClick={(e) => { e.stopPropagation(); handleOpenEdit(card); }} className="fc-mini-btn" aria-label={t("edit_flashcard_modal")}>
+                              <Edit2 size={15} />
                             </button>
-                            <button onClick={(e) => { e.stopPropagation(); setDeleteConfirmId(card._id); }} className="p-1.5 rounded-lg hover:bg-red-50 transition-colors" style={{ color: "var(--l-negative)" }}>
-                              <Trash2 size={14} />
+                            <button onClick={(e) => { e.stopPropagation(); setDeleteConfirmId(card._id); }} className="fc-mini-btn fc-mini-btn--danger" aria-label={t("delete")}>
+                              <Trash2 size={15} />
                             </button>
                           </div>
                         </div>
 
                         <div className="flex-1 flex items-center justify-center">
-                          <div style={{ fontSize: "24px", fontWeight: 800, color: "var(--l-text)", textAlign: "center" }}>{card.targetWord}</div>
+                          <div className="fc-word">{card.targetWord}</div>
                         </div>
 
-                        <div className="text-center text-[10px] font-semibold text-[var(--l-muted)] mt-2">
+                        <div className="fc-hint">
                           {t("click_to_flip")}
                         </div>
                       </div>
 
                       {/* BACK OF LIST CARD */}
-                      <div
-                        className="absolute inset-0 p-5 rounded-2xl flex flex-col justify-between"
-                        style={{
-                          backfaceVisibility: "hidden",
-                          transform: "rotateY(180deg)",
-                          background: "var(--l-surface)",
-                          border: isDue ? "1.5px solid var(--l-positive)" : "1px solid var(--l-border)",
-                          boxShadow: "0 4px 12px rgba(0,0,0,0.03)",
-                        }}
-                      >
+                      <div className={`fc-face fc-face--back${isDue ? " is-due" : ""}`}>
                         <div className="flex justify-between items-start gap-2 mb-2">
-                          <span className="text-[10px] font-bold text-indigo-500 uppercase tracking-widest">
+                          <span className="fc-label">
                             {t("translation_label")}
                           </span>
                           <button
                             onClick={(e) => { e.stopPropagation(); speakWord(card.turkishTranslation, 'tr', e); }}
-                            className="p-1.5 rounded-lg hover:bg-[var(--l-card-hover)] transition-colors"
-                            style={{ color: "var(--l-muted)" }}
+                            className="fc-mini-btn"
+                            aria-label="Listen"
                           >
-                            <Volume2 size={14} />
+                            <Volume2 size={15} />
                           </button>
                         </div>
 
                         <div className="flex-1 flex flex-col items-center justify-center overflow-y-auto max-h-[110px] py-1">
-                          <div style={{ fontSize: "20px", fontWeight: 800, color: "var(--l-text)", textAlign: "center" }}>{card.turkishTranslation}</div>
+                          <div className="fc-word fc-word--sm">{card.turkishTranslation}</div>
                           {card.exampleSentence && (
-                            <div className="mt-2 p-1.5 rounded-lg text-[10px] w-full text-center italic" style={{ background: "var(--l-surface3)", color: "var(--l-text2)" }}>
+                            <div className="fc-example">
                               "{card.exampleSentence}"
                             </div>
                           )}
                           {card.note && (
-                            <div className="mt-1 text-[10px] flex gap-1 items-center justify-center text-[var(--l-muted)]">
-                              <MessageSquare size={10} className="flex-shrink-0" />
+                            <div className="mt-1.5 text-xs flex gap-1 items-center justify-center text-[var(--l-muted)]">
+                              <MessageSquare size={12} className="flex-shrink-0" />
                               <span className="truncate max-w-[150px]">{card.note}</span>
                             </div>
                           )}
                         </div>
 
-                        <div className="mt-2 pt-2 flex items-center justify-between border-t" style={{ borderColor: "var(--l-border-subtle)", fontSize: "10px", color: "var(--l-subtle)" }}>
-                          <span className="flex items-center gap-1"><Calendar size={10} /> {new Date(card.nextReviewDate).toLocaleDateString()}</span>
+                        <div className="fc-foot">
+                          <span className="flex items-center gap-1"><Calendar size={12} /> {new Date(card.nextReviewDate).toLocaleDateString()}</span>
                           <span>{t("reviews")} {card.reviewCount || 0}</span>
                         </div>
                       </div>
@@ -744,29 +703,25 @@ export function FlashcardsPage() {
         </>
       ) : (
         /* STUDY VIEW (QUIZLET STYLE REDESIGN) */
-        <div id="study-container" className={`max-w-3xl mx-auto py-6 px-4 flex flex-col justify-center ${isFullscreen ? 'h-screen w-full flex justify-center flex-col p-12 bg-slate-900 text-white' : ''}`}>
+        <div id="study-container" className={`fc-study${isFullscreen ? ' is-fullscreen' : ''}`}>
           {studyFinished ? (
-            <div className="flex flex-col items-center justify-center p-8 rounded-2xl text-center" style={{ background: "var(--l-surface)", border: "1px solid var(--l-border)", color: "var(--l-text)" }}>
-              <div className="w-16 h-16 rounded-full flex items-center justify-center mb-6" style={{ background: "linear-gradient(135deg, var(--l-positive), var(--l-action-text))", boxShadow: "0 0 40px color-mix(in srgb, var(--l-positive) 30%, transparent)" }}>
-                <GraduationCap size={28} color="white" />
+            <div className="quiz-result mx-auto">
+              <div className="quiz-result__badge ui-pop" aria-hidden="true">
+                <GraduationCap size={40} strokeWidth={2.2} />
               </div>
-              <h2 style={{ fontSize: "24px", fontWeight: 800, marginBottom: "8px" }}>{t("great_job")}</h2>
-              <p style={{ fontSize: "14px", color: "var(--l-muted)", marginBottom: "24px" }}>
+              <h2 className="quiz-result__title">{t("great_job")}</h2>
+              <p className="ui-meta">
                 {t("finished_reviewing")} {dueCards.length} {t("cards_today")}
               </p>
-              
-              <div className="px-6 py-4 rounded-xl mb-8" style={{ background: "color-mix(in srgb, var(--l-positive) 10%, transparent)", border: "1px solid color-mix(in srgb, var(--l-positive) 20%, transparent)" }}>
-                <div style={{ fontSize: "30px", fontWeight: 800, color: "var(--l-positive)" }}>
-                  {studyResults.length > 0 ? (studyResults.reduce((a, b) => a + b, 0) / studyResults.length).toFixed(1) : "5.0"}/5
+              <div className="quiz-result__stats" style={{ gridTemplateColumns: "1fr" }}>
+                <div className="quiz-result__stat">
+                  <div className="quiz-result__num ui-number" style={{ color: "var(--l-positive)" }}>
+                    {studyResults.length > 0 ? (studyResults.reduce((a, b) => a + b, 0) / studyResults.length).toFixed(1) : "5.0"}/5
+                  </div>
+                  <div className="ui-meta">{t("average_score")}</div>
                 </div>
-                <div style={{ fontSize: "12px", color: "var(--l-muted)" }}>{t("average_score")}</div>
               </div>
-
-              <button
-                onClick={finishStudy}
-                className="w-full py-3 rounded-xl text-white font-bold transition-transform hover:scale-102"
-                style={{ background: "var(--l-action)" }}
-              >
+              <button onClick={finishStudy} className="btn-primary w-full quiz-cta">
                 {t("back_to_list")}
               </button>
             </div>
@@ -774,10 +729,10 @@ export function FlashcardsPage() {
             <>
               {/* Study Header Navigation */}
               <div className="flex items-center justify-between mb-4">
-                <button onClick={finishStudy} className="flex items-center gap-1.5 text-xs font-bold text-indigo-500 hover:underline">
+                <button onClick={finishStudy} className="btn-secondary fc-exit">
                   {t("exit_study")}
                 </button>
-                <div className="text-xs font-bold" style={{ color: "var(--l-muted)" }}>
+                <div className="ui-chip ui-chip--action">
                   {t("spaced_rep")}
                 </div>
               </div>
@@ -789,29 +744,11 @@ export function FlashcardsPage() {
                   {/* Large White Rounded Study Card */}
                   <div
                     onClick={() => setFlipped(!flipped)}
-                    className="relative cursor-pointer select-none mb-6 w-full"
-                    style={{ perspective: "1200px", height: "380px" }}
+                    className="fc-tile fc-tile--study"
                   >
-                    <div
-                      style={{
-                        position: "absolute",
-                        inset: 0,
-                        transformStyle: "preserve-3d",
-                        transition: "transform 0.6s cubic-bezier(0.4, 0, 0.2, 1)",
-                        transform: flipped ? "rotateY(180deg)" : "rotateY(0deg)",
-                      }}
-                    >
+                    <div className={`fc-flip fc-flip--slow${flipped ? " is-flipped" : ""}`}>
                       {/* FRONT CARD */}
-                      <div
-                        className="absolute inset-0 flex flex-col justify-between rounded-3xl p-8"
-                        style={{
-                          backfaceVisibility: "hidden",
-                          background: "var(--l-surface)",
-                          border: "1px solid var(--l-border)",
-                          boxShadow: isDark ? "none" : "0 10px 30px rgba(0,0,0,0.04)",
-                          color: "var(--l-text)",
-                        }}
-                      >
+                      <div className="fc-face fc-face--study">
                         {/* Front Card Header */}
                         <div className="flex justify-between items-center w-full">
                           <button
@@ -819,24 +756,24 @@ export function FlashcardsPage() {
                               e.stopPropagation();
                               setHintVisible(!hintVisible);
                             }}
-                            className="flex items-center gap-1 text-sm font-semibold hover:opacity-75"
-                            style={{ color: "var(--l-text2)" }}
+                            className="fc-hint-btn"
                           >
-                            <Lightbulb size={15} /> {t("get_hint")}
+                            <Lightbulb size={16} /> {t("get_hint")}
                           </button>
                           
-                          <div className="flex items-center gap-4">
+                          <div className="flex items-center gap-2">
                             <button
                               onClick={(e) => speakWord(dueCards[currentStudyIndex].targetWord, 'target', e)}
-                              className="p-2 rounded-full hover:bg-[var(--l-card-hover)] transition-colors"
-                              style={{ color: "var(--l-text2)" }}
+                              className="ui-icon-btn"
+                              aria-label="Listen"
                             >
                               <Volume2 size={18} />
                             </button>
                             <button
                               onClick={(e) => toggleStar(dueCards[currentStudyIndex]._id, e)}
-                              className="p-2 rounded-full hover:bg-[var(--l-card-hover)] transition-colors"
-                              style={{ color: starredCards[dueCards[currentStudyIndex]._id] ? "var(--l-highlight-text)" : "#94a3b8" }}
+                              className="ui-icon-btn"
+                              style={{ color: starredCards[dueCards[currentStudyIndex]._id] ? "var(--l-highlight-text)" : undefined }}
+                              aria-label="Star"
                             >
                               <Star size={18} fill={starredCards[dueCards[currentStudyIndex]._id] ? "var(--l-highlight-text)" : "transparent"} />
                             </button>
@@ -845,51 +782,42 @@ export function FlashcardsPage() {
 
                         {/* Front Card Middle Text */}
                         <div className="flex-1 flex flex-col items-center justify-center">
-                          <div className="text-5xl sm:text-6xl font-bold tracking-tight text-center px-4" style={{ fontFamily: "'Outfit', 'Inter', sans-serif" }}>
+                          <div className="fc-word fc-word--xl">
                             {dueCards[currentStudyIndex].targetWord}
                           </div>
                           {hintVisible && (
-                            <div className={`mt-6 text-sm font-medium px-4 py-2 rounded-xl border animate-fade-in ${isDark ? 'bg-amber-500/10 border-amber-500/20 text-amber-200' : 'bg-amber-50 border-amber-100 text-amber-800'}`}>
+                            <div className="fc-hint-box ui-pop">
                               {getHintText(dueCards[currentStudyIndex])}
                             </div>
                           )}
                         </div>
 
                         {/* Front Card Footer Tip */}
-                        <div className="text-center text-xs font-semibold text-[var(--l-muted)]">
+                        <div className="fc-hint">
                           {t("click_to_flip")}
                         </div>
                       </div>
 
                       {/* BACK CARD */}
-                      <div
-                        className="absolute inset-0 flex flex-col justify-between rounded-3xl p-8"
-                        style={{
-                          backfaceVisibility: "hidden",
-                          transform: "rotateY(180deg)",
-                          background: "var(--l-surface)",
-                          border: "1px solid var(--l-border)",
-                          boxShadow: isDark ? "none" : "0 10px 30px rgba(0,0,0,0.04)",
-                          color: "var(--l-text)",
-                        }}
-                      >
+                      <div className="fc-face fc-face--study fc-face--back">
                         {/* Back Card Header */}
                         <div className="flex justify-between items-center w-full">
-                          <div className="text-xs font-bold text-indigo-500 uppercase tracking-widest">
+                          <div className="fc-label">
                             {t("translation_label")}
                           </div>
-                          <div className="flex items-center gap-4">
+                          <div className="flex items-center gap-2">
                             <button
                               onClick={(e) => speakWord(dueCards[currentStudyIndex].turkishTranslation, 'tr', e)}
-                              className="p-2 rounded-full hover:bg-[var(--l-card-hover)] transition-colors"
-                              style={{ color: "var(--l-text2)" }}
+                              className="ui-icon-btn"
+                              aria-label="Listen"
                             >
                               <Volume2 size={18} />
                             </button>
                             <button
                               onClick={(e) => toggleStar(dueCards[currentStudyIndex]._id, e)}
-                              className="p-2 rounded-full hover:bg-[var(--l-card-hover)] transition-colors"
-                              style={{ color: starredCards[dueCards[currentStudyIndex]._id] ? "var(--l-highlight-text)" : "#94a3b8" }}
+                              className="ui-icon-btn"
+                              style={{ color: starredCards[dueCards[currentStudyIndex]._id] ? "var(--l-highlight-text)" : undefined }}
+                              aria-label="Star"
                             >
                               <Star size={18} fill={starredCards[dueCards[currentStudyIndex]._id] ? "var(--l-highlight-text)" : "transparent"} />
                             </button>
@@ -898,27 +826,27 @@ export function FlashcardsPage() {
 
                         {/* Back Card Middle Text */}
                         <div className="flex-1 flex flex-col items-center justify-center overflow-y-auto max-h-[220px] py-4">
-                          <div className="text-4xl sm:text-5xl font-bold tracking-tight text-center px-4 mb-4">
+                          <div className="fc-word fc-word--lg mb-4">
                             {dueCards[currentStudyIndex].turkishTranslation}
                           </div>
                           
                           {dueCards[currentStudyIndex].exampleSentence && (
-                            <div className={`w-full max-w-md p-3 rounded-xl text-left border mb-2 ${isDark ? 'bg-slate-900/40 border-slate-800 text-slate-300' : 'bg-slate-50 border-slate-100 text-slate-700'}`}>
-                              <div className="text-[10px] font-bold text-slate-400 uppercase mb-0.5">{t("example_label")}</div>
-                              <div className="text-xs italic">"{dueCards[currentStudyIndex].exampleSentence}"</div>
+                            <div className="fc-note mb-2">
+                              <div className="fc-note__label">{t("example_label")}</div>
+                              <div className="italic">"{dueCards[currentStudyIndex].exampleSentence}"</div>
                             </div>
                           )}
 
                           {dueCards[currentStudyIndex].note && (
-                            <div className={`w-full max-w-md p-3 rounded-xl text-left border ${isDark ? 'bg-slate-900/40 border-slate-800 text-slate-300' : 'bg-slate-50 border-slate-100 text-slate-700'}`}>
-                              <div className="text-[10px] font-bold text-slate-400 uppercase mb-0.5">{t("note_label")}</div>
-                              <div className="text-xs">{dueCards[currentStudyIndex].note}</div>
+                            <div className="fc-note">
+                              <div className="fc-note__label">{t("note_label")}</div>
+                              <div>{dueCards[currentStudyIndex].note}</div>
                             </div>
                           )}
                         </div>
 
                         {/* Back Card Footer Tip */}
-                        <div className="text-center text-xs font-semibold text-[var(--l-muted)]">
+                        <div className="fc-hint">
                           {t("click_to_flip")}
                         </div>
                       </div>
@@ -927,60 +855,41 @@ export function FlashcardsPage() {
                   </div>
 
                   {/* Rating Buttons - Fades in below the card ONLY when card is flipped */}
-                  <div className={`transition-all duration-300 overflow-hidden ${flipped ? 'opacity-100 max-h-48 mb-6' : 'opacity-0 max-h-0 pointer-events-none'}`}>
-                    <div className="p-4 rounded-2xl bg-[var(--l-surface)] border border-[var(--l-border)] shadow-sm">
-                      <div className="text-center text-xs font-bold text-[var(--l-muted)] mb-3 uppercase tracking-wider">{t("how_well_knew_sm2")}</div>
-                      <div className="grid grid-cols-6 gap-2">
-                        {SCORE_KEYS.map((key, i) => {
-                          const colors = isDark ? [
-                            { bg: "color-mix(in srgb, var(--l-negative) 15%, transparent)", border: "color-mix(in srgb, var(--l-negative) 30%, transparent)", text: "var(--l-negative)" },
-                            { bg: "rgba(217, 119, 6, 0.15)", border: "rgba(217, 119, 6, 0.3)", text: "var(--l-highlight-text)" },
-                            { bg: "rgba(202, 138, 4, 0.15)", border: "rgba(202, 138, 4, 0.3)", text: "#FACC15" },
-                            { bg: "color-mix(in srgb, var(--l-positive) 15%, transparent)", border: "color-mix(in srgb, var(--l-positive) 30%, transparent)", text: "#34D399" },
-                            { bg: "rgba(8, 145, 178, 0.15)", border: "rgba(8, 145, 178, 0.3)", text: "#22D3EE" },
-                            { bg: "color-mix(in srgb, var(--l-action) 15%, transparent)", border: "color-mix(in srgb, var(--l-action) 30%, transparent)", text: "var(--l-action-text)" },
-                          ] : [
-                            { bg: "#FEF2F2", border: "#FCA5A5", text: "var(--l-negative)" },
-                            { bg: "#FFFBEB", border: "#FCD34D", text: "var(--l-highlight-text)" },
-                            { bg: "#FEFCE8", border: "#FDE047", text: "#CA8A04" },
-                            { bg: "#ECFDF5", border: "#6EE7B7", text: "var(--l-positive)" },
-                            { bg: "#ECFEFF", border: "#67E8F9", text: "#0891B2" },
-                            { bg: "#EEF2FF", border: "#A5B4FC", text: "var(--l-action-text)" },
-                          ];
-                          const c = colors[i];
-                          return (
-                            <button
-                              key={i}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                void handleStudyScore(i);
-                              }}
-                              className="flex flex-col items-center py-2.5 rounded-xl border hover:-translate-y-0.5 transition-all duration-200"
-                              style={{ background: c.bg, borderColor: c.border }}
-                            >
-                              <span style={{ fontSize: "16px", fontWeight: 800, color: c.text }}>{i}</span>
-                              <span style={{ fontSize: "9px", color: c.text, textAlign: "center", fontWeight: 700, lineHeight: 1.1, marginTop: "2px" }}>{t(key)}</span>
-                            </button>
-                          );
-                        })}
+                  <div className={`fc-rate-wrap${flipped ? ' is-open' : ''}`}>
+                    <div className="fc-rate-panel">
+                      <div className="fc-rate-panel__title">{t("how_well_knew_sm2")}</div>
+                      <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+                        {SCORE_KEYS.map((key, i) => (
+                          <button
+                            key={i}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              void handleStudyScore(i);
+                            }}
+                            className={`fc-rate fc-rate--${i}`}
+                          >
+                            <span className="fc-rate__num ui-number">{i}</span>
+                            <span className="fc-rate__label">{t(key)}</span>
+                          </button>
+                        ))}
                       </div>
                     </div>
                   </div>
 
                   {/* Navigation Control Bar */}
-                  <div className="flex items-center justify-between px-2 mb-4 w-full">
+                  <div className="fc-controls">
                     {/* Play/Pause Slideshow Button */}
                     <div className="flex items-center gap-1.5">
                       <button
                         onClick={toggleShuffle}
-                        className={`p-3 rounded-full transition-all ${isShuffled ? 'bg-indigo-500/15 text-indigo-500' : 'hover:bg-[var(--l-card-hover)] text-[var(--l-muted)]'}`}
+                        className={`ui-icon-btn${isShuffled ? ' is-on' : ''}`}
                         title={t("shuffle_deck")}
                       >
                         <Shuffle size={18} />
                       </button>
                       <button
                         onClick={() => setIsPlaying(!isPlaying)}
-                        className={`p-3 rounded-full transition-all ${isPlaying ? 'bg-indigo-500/15 text-indigo-500' : 'hover:bg-[var(--l-card-hover)] text-[var(--l-muted)]'}`}
+                        className={`ui-icon-btn${isPlaying ? ' is-on' : ''}`}
                         title={isPlaying ? t("pause_slideshow") : t("play_slideshow")}
                       >
                         {isPlaying ? <Pause size={18} /> : <Play size={18} />}
@@ -988,23 +897,25 @@ export function FlashcardsPage() {
                     </div>
 
                     {/* Centered Controls */}
-                    <div className="flex items-center gap-6">
+                    <div className="flex items-center gap-4">
                       <button
                         onClick={handlePrevCard}
                         disabled={currentStudyIndex === 0}
-                        className="p-3 rounded-full hover:bg-[var(--l-card-hover)] disabled:opacity-30 disabled:pointer-events-none transition-colors text-[var(--l-muted)]"
+                        className="ui-icon-btn disabled:opacity-30 disabled:pointer-events-none"
+                        aria-label="Previous"
                       >
                         <ArrowLeft size={20} />
                       </button>
                       
-                      <span className="text-sm font-semibold tracking-wide text-[var(--l-text2)]">
+                      <span className="ui-number font-bold text-[var(--l-text2)]">
                         {currentStudyIndex + 1} / {dueCards.length}
                       </span>
 
                       <button
                         onClick={handleNextCard}
                         disabled={currentStudyIndex + 1 >= dueCards.length}
-                        className="p-3 rounded-full hover:bg-[var(--l-card-hover)] disabled:opacity-30 disabled:pointer-events-none transition-colors text-[var(--l-muted)] border border-[var(--l-border)]"
+                        className="ui-icon-btn disabled:opacity-30 disabled:pointer-events-none"
+                        aria-label="Next"
                       >
                         <ArrowRight size={20} />
                       </button>
@@ -1013,17 +924,18 @@ export function FlashcardsPage() {
                     {/* Fullscreen Button */}
                     <button
                       onClick={toggleFullscreen}
-                      className="p-3 rounded-full hover:bg-[var(--l-card-hover)] transition-colors text-[var(--l-muted)]"
+                      className="ui-icon-btn"
                       title={t("fullscreen_mode")}
+                      aria-label={t("fullscreen_mode")}
                     >
                       <Maximize2 size={18} />
                     </button>
                   </div>
 
                   {/* Horizontal Linear Progress Bar */}
-                  <div className="w-full h-1.5 rounded-full overflow-hidden" style={{ background: "var(--l-border-subtle)" }}>
+                  <div className="ui-progress" style={{ height: 8 }}>
                     <div
-                      className="h-full bg-indigo-500 rounded-full transition-all duration-300"
+                      className="ui-progress__fill quiz-progress"
                       style={{ width: `${progressPercent}%` }}
                     />
                   </div>
@@ -1037,16 +949,16 @@ export function FlashcardsPage() {
 
       {/* Add / Edit Modal */}
       {modal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: "rgba(0,0,0,0.5)", backdropFilter: "blur(4px)" }}>
-          <div className="w-full max-w-md p-6 rounded-2xl shadow-2xl animate-fade-in" style={{ background: "var(--l-surface)", border: "1px solid var(--l-border)" }}>
+        <div className="ui-modal-scrim animate-fade-in">
+          <div className="ui-modal ui-rise" role="dialog" aria-modal="true">
             <div className="flex justify-between items-center mb-4">
-              <h2 style={{ fontSize: "18px", fontWeight: 800 }}>{modal === "add" ? t("add_flashcard_modal") : t("edit_flashcard_modal")}</h2>
-              <button onClick={() => setModal(null)} className="p-1.5 rounded-lg hover:bg-[var(--l-card-hover)]"><X size={16} /></button>
+              <h2 className="ui-modal__title">{modal === "add" ? t("add_flashcard_modal") : t("edit_flashcard_modal")}</h2>
+              <button onClick={() => setModal(null)} className="ui-icon-btn" aria-label={t("cancel")}><X size={17} /></button>
             </div>
 
             <form onSubmit={handleSaveCard} className="space-y-4">
               <div>
-                <label className="block text-xs font-bold mb-1.5" style={{ color: "var(--l-muted)" }}>{t("english_word_label")}</label>
+                <label className="auth-label mb-1.5">{t("english_word_label")}</label>
                 <input
                   type="text"
                   required
@@ -1058,7 +970,7 @@ export function FlashcardsPage() {
               </div>
 
               <div>
-                <label className="block text-xs font-bold mb-1.5" style={{ color: "var(--l-muted)" }}>{t("turkish_translation_label")}</label>
+                <label className="auth-label mb-1.5">{t("turkish_translation_label")}</label>
                 <input
                   type="text"
                   required
@@ -1070,7 +982,7 @@ export function FlashcardsPage() {
               </div>
 
               <div>
-                <label className="block text-xs font-bold mb-1.5" style={{ color: "var(--l-muted)" }}>{t("example_sentence_optional")}</label>
+                <label className="auth-label mb-1.5">{t("example_sentence_optional")}</label>
                 <textarea
                   placeholder={t("placeholder_example")}
                   value={formData.exampleSentence}
@@ -1081,7 +993,7 @@ export function FlashcardsPage() {
               </div>
 
               <div>
-                <label className="block text-xs font-bold mb-1.5" style={{ color: "var(--l-muted)" }}>{t("note_optional")}</label>
+                <label className="auth-label mb-1.5">{t("note_optional")}</label>
                 <input
                   type="text"
                   placeholder={t("placeholder_note")}
@@ -1113,10 +1025,10 @@ export function FlashcardsPage() {
 
       {/* Delete Confirmation Modal */}
       {deleteConfirmId && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: "rgba(0,0,0,0.5)", backdropFilter: "blur(4px)" }}>
-          <div className="w-full max-w-sm p-6 rounded-2xl shadow-2xl animate-fade-in" style={{ background: "var(--l-surface)", border: "1px solid var(--l-border)" }}>
-            <h3 style={{ fontSize: "16px", fontWeight: 800, marginBottom: "8px" }}>{t("delete_flashcard_title")}</h3>
-            <p style={{ fontSize: "13px", color: "var(--l-muted)", marginBottom: "20px" }}>
+        <div className="ui-modal-scrim animate-fade-in">
+          <div className="ui-modal ui-modal--sm ui-rise" role="alertdialog" aria-modal="true">
+            <h3 className="ui-modal__title mb-2">{t("delete_flashcard_title")}</h3>
+            <p className="ui-meta mb-5">
               {t("delete_flashcard_warning")}
             </p>
             <div className="flex justify-end gap-3">
