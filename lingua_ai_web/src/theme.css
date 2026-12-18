@@ -1588,4 +1588,38 @@
 .pron-compare__label { font-size: 0.75rem; font-weight: 700; color: var(--l-action-text); }
 .pron-compare__text { font-weight: 700; font-size: 1rem; color: var(--l-text); }
 .pron-ai { display: flex; flex-direction: column; gap: 6px; padding: 14px 16px; background: var(--l-action-soft); border-color: var(--l-action-line); }
+
+/* ==========================================================================
+   Select, menu, switch
+   ========================================================================== */
+.ui-select { display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 12px 16px; border-radius: var(--r-md); border: 1.5px solid var(--l-border); background: var(--l-input-bg); color: var(--l-text); font-size: 0.95rem; font-weight: 600; cursor: pointer; transition: border-color var(--dur-fast) var(--ease-out); }
+.ui-select:hover { border-color: var(--l-stroke-strong); }
+.ui-select.is-open { border-color: var(--l-action); box-shadow: 0 0 0 4px var(--l-action-soft); }
+.ui-select__chev { color: var(--l-muted); transition: transform var(--dur-base) var(--ease-out); }
+.ui-select.is-open .ui-select__chev { transform: rotate(180deg); }
+.ui-menu { position: absolute; top: calc(100% + 6px); left: 0; right: 0; z-index: 20; padding: 6px; border-radius: var(--r-md); background: var(--l-surface); border: 1.5px solid var(--l-border); box-shadow: var(--l-elev-2); }
+.ui-menu__item { display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 9px 12px; border-radius: 8px; border: 0; background: transparent; color: var(--l-text2); font-size: 0.9rem; text-align: left; cursor: pointer; }
+.ui-menu__item:hover { background: var(--l-card-hover); }
+.ui-menu__item.is-selected { color: var(--l-action-text); background: var(--l-action-soft); font-weight: 700; }
+
+.ui-switch { position: relative; flex-shrink: 0; width: 50px; height: 28px; border-radius: var(--r-pill); border: 0; background: var(--l-surface3); cursor: pointer; transition: background-color var(--dur-base) var(--ease-out); }
+.ui-switch.is-on { background: var(--l-action); }
+.ui-switch__thumb { position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #FFFFFF; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25); transition: transform var(--dur-base) var(--ease-snappy); }
+.ui-switch.is-on .ui-switch__thumb { transform: translateX(22px); }
+
+/* ==========================================================================
+   Profile
+   ========================================================================== */
+.profile-id { display: flex; align-items: center; gap: 18px; padding: 24px; }
+.profile-id__avatar { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; width: 68px; height: 68px; border-radius: 22px 22px 22px 6px; background: var(--raw-ink-950); color: var(--raw-yellow-500); }
+.profile-id__name { font-family: var(--font-display); font-size: 1.6rem; font-weight: 800; letter-spacing: -0.03em; line-height: 1.1; }
+.profile-id__email { font-size: 0.9rem; opacity: 0.75; overflow: hidden; text-overflow: ellipsis; }
+.profile-id__chip { display: inline-flex; align-items: center; padding: 4px 10px; border-radius: var(--r-pill); border: 1.5px solid var(--raw-ink-950); font-size: 0.78rem; font-weight: 700; background: rgba(255, 255, 255, 0.45); }
+.profile-label { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; font-size: 0.85rem; font-weight: 700; color: var(--l-text2); }
+.profile-label svg { color: var(--l-muted); }
+.profile-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-top: 18px; border-top: 1.5px solid var(--l-border-subtle); }
+.profile-saved { color: var(--l-positive); border-color: var(--l-positive); }
+.profile-danger { padding: 22px 24px; border-radius: var(--r-lg); color: var(--l-negative); background: var(--l-negative-soft); border: 1.5px solid color-mix(in srgb, var(--l-negative) 30%, transparent); }
+.profile-danger__confirm { padding: 16px; border-radius: var(--r-md); background: var(--l-surface); border: 1.5px solid color-mix(in srgb, var(--l-negative) 40%, transparent); }
+.profile-logout:hover:not(:disabled) { color: var(--l-negative); border-color: var(--l-negative); background: var(--l-negative-soft); }
 }
