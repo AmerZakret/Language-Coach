@@ -73,18 +73,21 @@ export function LessonQuizPage() {
     return () => { active = false; };
   }, [id, targetLanguage, userProgress.completedLessonIds]);
 
-  if (loading) return <div className="min-h-screen flex items-center justify-center" style={{ background: "var(--l-bg)", color: "var(--l-text)" }}>{t('loading')}</div>;
+  if (loading) return (
+    <div className="quiz-state" aria-busy="true">
+      <div className="spinner" />
+      <span className="ui-meta">{t('loading')}</span>
+    </div>
+  );
 
   if (isLocked) {
     return (
-      <div className="min-h-screen flex items-center justify-center p-6 animate-fade-in" style={{ background: "var(--l-bg)" }}>
-        <div className="w-full max-w-sm text-center">
-          <div className="w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-6 bg-[var(--l-surface3)]">
-            <Lock size={28} color="var(--l-subtle)" />
-          </div>
-          <h2 style={{ fontSize: "24px", fontWeight: 800, color: "var(--l-text)", marginBottom: "8px" }}>{t('lesson_locked_title') || 'Lesson Locked'}</h2>
-          <p style={{ fontSize: "14px", color: "var(--l-muted)", marginBottom: "32px" }}>{t('lesson_locked_desc') || 'Please complete the previous lessons first to unlock this lesson.'}</p>
-          <button onClick={() => navigate("/lessons")} className="btn-primary w-full py-3">
+      <div className="quiz-state animate-fade-in">
+        <div className="quiz-state__card">
+          <span className="ui-icon-tile quiz-state__icon"><Lock size={28} /></span>
+          <h2>{t('lesson_locked_title') || 'Lesson Locked'}</h2>
+          <p className="ui-meta">{t('lesson_locked_desc') || 'Please complete the previous lessons first to unlock this lesson.'}</p>
+          <button onClick={() => navigate("/lessons")} className="btn-primary w-full">
             {t('back_to_lessons')}
           </button>
         </div>
@@ -94,11 +97,11 @@ export function LessonQuizPage() {
 
   if (!lesson || !lesson.questions || lesson.questions.length === 0) {
     return (
-      <div className="min-h-screen flex items-center justify-center p-6" style={{ background: "var(--l-bg)" }}>
-        <div className="w-full max-w-sm text-center">
-          <h2 style={{ fontSize: "28px", fontWeight: 800, color: "var(--l-text)", marginBottom: "8px" }}>{t('lesson_unavailable')}</h2>
-          <p style={{ fontSize: "14px", color: "var(--l-muted)", marginBottom: "32px" }}>{t('no_questions_found')}</p>
-          <button onClick={() => navigate("/lessons")} className="w-full py-3 rounded-xl" style={{ background: "var(--l-card-hover)", color: "var(--l-text)", border: "1px solid var(--l-border)", fontSize: "14px", fontWeight: 700 }}>
+      <div className="quiz-state">
+        <div className="quiz-state__card">
+          <h2>{t('lesson_unavailable')}</h2>
+          <p className="ui-meta">{t('no_questions_found')}</p>
+          <button onClick={() => navigate("/lessons")} className="btn-secondary w-full">
             {t('back_to_lessons')}
           </button>
         </div>
@@ -142,24 +145,24 @@ export function LessonQuizPage() {
     const pct = Math.round((score / lesson.questions.length) * 100);
     const msg = pct >= 80 ? t('excellent_result') : pct >= 60 ? t('good_job_result') : t('keep_practicing');
     return (
-      <div className="min-h-screen flex items-center justify-center p-6 animate-fade-in" style={{ background: "var(--l-bg)" }}>
-        <div className="w-full max-w-sm text-center">
-          <div className="w-20 h-20 rounded-full flex items-center justify-center mx-auto mb-6" style={{ background: "linear-gradient(135deg, var(--l-highlight-text), var(--l-negative))", boxShadow: "0 0 40px color-mix(in srgb, var(--l-highlight) 30%, transparent)" }}>
-            <Trophy size={36} color="white" />
+      <div className="quiz-state">
+        <div className="quiz-result">
+          <div className="quiz-result__badge ui-pop" aria-hidden="true">
+            <Trophy size={40} strokeWidth={2.2} />
           </div>
-          <h2 style={{ fontSize: "28px", fontWeight: 800, color: "var(--l-text)", marginBottom: "8px" }}>{msg}</h2>
-          <p style={{ fontSize: "14px", color: "var(--l-muted)", marginBottom: "32px" }}>{lesson.title}</p>
-          <div className="grid grid-cols-2 gap-4 mb-8">
-            <div className="p-4 rounded-2xl" style={{ background: "color-mix(in srgb, var(--l-action) 12%, transparent)", border: "1px solid color-mix(in srgb, var(--l-action) 20%, transparent)" }}>
-              <div style={{ fontSize: "28px", fontWeight: 800, color: "var(--l-action-text)" }}>{score}/{lesson.questions.length}</div>
-              <div style={{ fontSize: "12px", color: "var(--l-muted)" }}>{t('score')}</div>
+          <h2 className="quiz-result__title ui-rise" style={{ ["--i" as string]: 2 }}>{msg}</h2>
+          <p className="ui-meta ui-rise" style={{ ["--i" as string]: 3 }}>{lesson.title}</p>
+          <div className="quiz-result__stats ui-rise" style={{ ["--i" as string]: 4 }}>
+            <div className="quiz-result__stat">
+              <div className="quiz-result__num ui-number">{score}/{lesson.questions.length}</div>
+              <div className="ui-meta">{t('score')}</div>
             </div>
-            <div className="p-4 rounded-2xl" style={{ background: "color-mix(in srgb, var(--l-highlight) 12%, transparent)", border: "1px solid color-mix(in srgb, var(--l-highlight) 20%, transparent)" }}>
-              <div style={{ fontSize: "28px", fontWeight: 800, color: "var(--l-highlight-text)" }}>+{lesson.xpReward}</div>
-              <div style={{ fontSize: "12px", color: "var(--l-muted)" }}>{t('xp_earned_label')}</div>
+            <div className="quiz-result__stat quiz-result__stat--xp">
+              <div className="quiz-result__num ui-number">+{lesson.xpReward}</div>
+              <div className="ui-meta">{t('xp_earned_label')}</div>
             </div>
           </div>
-          <button onClick={() => navigate("/lessons")} className="btn-primary w-full py-3">
+          <button onClick={() => navigate("/lessons")} className="btn-primary w-full quiz-cta ui-rise" style={{ ["--i" as string]: 5 }}>
             {t('continue')}
           </button>
         </div>
@@ -170,92 +173,83 @@ export function LessonQuizPage() {
   const correctOptionIndex = q.options.indexOf(q.correctAnswer);
 
   return (
-    <div className="min-h-screen p-6 animate-fade-in" style={{ background: "var(--l-bg)" }}>
-      <div className="max-w-xl mx-auto">
-        {/* Header */}
-        <div className="flex items-center gap-4 mb-8">
-          <button
-            onClick={() => navigate("/lessons")}
-            className="btn-secondary w-9 h-9 p-0 flex items-center justify-center"
-          >
-            <ArrowLeft size={16} />
-          </button>
-          <div className="flex-1">
-            <div className="flex items-center justify-between mb-1.5">
-              <span style={{ fontSize: "12px", color: "var(--l-muted)" }}>{t('question')} {current + 1} {t('of')} {lesson.questions.length}</span>
-              <div className="flex items-center gap-1"><Zap size={12} color="var(--l-highlight-text)" /><span style={{ fontSize: "12px", color: "var(--l-highlight-text)", fontWeight: 600 }}>{t('xp_points')}</span></div>
-            </div>
-            <div className="h-2 rounded-full overflow-hidden" style={{ background: "var(--l-surface3)" }}>
-              <div className="h-full rounded-full transition-all duration-500" style={{ width: `${progress}%`, background: "var(--l-action)" }} />
-            </div>
+    <div className="quiz">
+      {/* Header */}
+      <div className="quiz-head">
+        <button
+          onClick={() => navigate("/lessons")}
+          className="ui-icon-btn"
+          aria-label={t('back_to_lessons')}
+        >
+          <ArrowLeft size={18} />
+        </button>
+        <div className="flex-1">
+          <div className="flex items-center justify-between mb-2">
+            <span className="ui-meta ui-number">{t('question')} {current + 1} {t('of')} {lesson.questions.length}</span>
+            <span className="ui-chip ui-chip--highlight"><Zap size={12} strokeWidth={2.6} />{t('xp_points')}</span>
+          </div>
+          <div className="ui-progress" role="progressbar" aria-valuenow={Math.round(progress)} aria-valuemin={0} aria-valuemax={100}>
+            <div className="ui-progress__fill quiz-progress" style={{ width: `${progress}%` }} />
           </div>
         </div>
+      </div>
 
-        {/* Question card */}
-        <div className="p-6 rounded-2xl mb-6" style={{ background: "var(--l-surface)", border: "1px solid var(--l-border)" }}>
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full mb-4" style={{ background: "color-mix(in srgb, var(--l-action) 12%, transparent)", border: "1px solid color-mix(in srgb, var(--l-action) 20%, transparent)" }}>
-            <span style={{ fontSize: "11px", fontWeight: 700, color: "var(--l-action-text)" }}>
-              {q.type === 'fill_blank' ? t('fill_blank') : q.type === 'meaning_match' ? t('match_meaning') : t('translate_label')}
+      {/* Question: shown as the tutor's speech bubble */}
+      <div key={current} className="quiz-question ui-bubble ui-rise">
+        <span className="ui-chip ui-chip--action">
+          {q.type === 'fill_blank' ? t('fill_blank') : q.type === 'meaning_match' ? t('match_meaning') : t('translate_label')}
+        </span>
+        <p className="quiz-question__text">{q.question}</p>
+      </div>
+
+      {/* Options */}
+      <div className="quiz-options">
+        {q.options.map((opt, idx) => {
+          let state = "";
+          let icon = null;
+          if (answerState !== "idle") {
+            if (idx === correctOptionIndex) { state = " is-correct"; icon = <CheckCircle2 size={20} strokeWidth={2.4} className="ui-pop" />; }
+            else if (idx === selected && answerState === "incorrect") { state = " is-wrong ui-shake"; icon = <XCircle size={20} strokeWidth={2.4} />; }
+            else { state = " is-muted"; }
+          }
+          return (
+            <button
+              key={`${current}-${idx}`}
+              onClick={() => handleSelect(idx)}
+              className={`quiz-option ui-slide${state}`}
+              style={{ ["--i" as string]: idx + 1 }}
+              aria-disabled={answerState !== "idle" || undefined}
+            >
+              <span className="quiz-option__key">{String.fromCharCode(65 + idx)}</span>
+              <span className="quiz-option__label">{opt}</span>
+              {icon}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Feedback */}
+      {answerState !== "idle" && (
+        <div className={`quiz-feedback ui-rise ${answerState === "correct" ? "is-correct" : "is-wrong"}`} role="status">
+          <div className="flex items-center gap-3 min-w-0">
+            <span className={`ui-icon-tile ${answerState === "correct" ? "ui-icon-tile--positive" : "ui-icon-tile--negative"}`}>
+              {answerState === "correct" ? <CheckCircle2 size={20} /> : <XCircle size={20} />}
             </span>
-          </div>
-          <p style={{ fontSize: "20px", fontWeight: 700, color: "var(--l-text)", lineHeight: 1.4 }}>{q.question}</p>
-        </div>
-
-        {/* Options */}
-        <div className="space-y-3 mb-8">
-          {q.options.map((opt, idx) => {
-            let bg = "var(--l-input-bg)";
-            let border = "var(--l-border)";
-            let color = "var(--l-text2)";
-            let icon = null;
-            if (answerState !== "idle") {
-              if (idx === correctOptionIndex) { bg = "color-mix(in srgb, var(--l-positive) 12%, transparent)"; border = "color-mix(in srgb, var(--l-positive) 40%, transparent)"; color = "var(--l-positive)"; icon = <CheckCircle2 size={18} color="var(--l-positive)" />; }
-              else if (idx === selected && answerState === "incorrect") { bg = "color-mix(in srgb, var(--l-negative) 12%, transparent)"; border = "color-mix(in srgb, var(--l-negative) 40%, transparent)"; color = "var(--l-negative)"; icon = <XCircle size={18} color="var(--l-negative)" />; }
-              else { color = "var(--l-subtle)"; }
-            }
-            return (
-              <button
-                key={idx}
-                onClick={() => handleSelect(idx)}
-                className="w-full text-left px-5 py-4 rounded-xl flex items-center justify-between transition-all duration-200 border cursor-pointer"
-                style={{ background: bg, borderColor: border, color }}
-                onMouseEnter={(e) => { if (answerState === "idle") { (e.currentTarget as HTMLButtonElement).style.background = "var(--l-card-hover)"; (e.currentTarget as HTMLButtonElement).style.borderColor = "color-mix(in srgb, var(--l-action) 30%, transparent)"; } }}
-                onMouseLeave={(e) => { if (answerState === "idle") { (e.currentTarget as HTMLButtonElement).style.background = "var(--l-input-bg)"; (e.currentTarget as HTMLButtonElement).style.borderColor = "var(--l-border)"; } }}
-              >
-                <div className="flex items-center gap-3">
-                  <div className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0" style={{ background: "var(--l-input-bg)", fontSize: "12px", fontWeight: 700 }}>
-                    {String.fromCharCode(65 + idx)}
-                  </div>
-                  <span style={{ fontSize: "14px", fontWeight: 500 }}>{opt}</span>
-                </div>
-                {icon}
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Feedback */}
-        {answerState !== "idle" && (
-          <div
-            className="p-4 rounded-2xl flex items-center justify-between animate-fade-in"
-            style={{ background: answerState === "correct" ? "color-mix(in srgb, var(--l-positive) 10%, transparent)" : "color-mix(in srgb, var(--l-negative) 10%, transparent)", border: `1px solid ${answerState === "correct" ? "color-mix(in srgb, var(--l-positive) 30%, transparent)" : "color-mix(in srgb, var(--l-negative) 30%, transparent)"}` }}
-          >
-            <div>
-              <div style={{ fontSize: "14px", fontWeight: 700, color: answerState === "correct" ? "var(--l-positive)" : "var(--l-negative)" }}>
+            <div className="min-w-0">
+              <div className="quiz-feedback__title">
                 {answerState === "correct" ? t('correct') : t('incorrect')}
               </div>
-              {answerState === "incorrect" && <div style={{ fontSize: "12px", color: "var(--l-muted)", marginTop: "2px" }}>{t('correct_answer')} {q.correctAnswer}</div>}
+              {answerState === "incorrect" && <div className="ui-meta">{t('correct_answer')} {q.correctAnswer}</div>}
             </div>
-            <button
-              onClick={handleNext}
-              className="flex items-center gap-2 px-5 py-2.5 rounded-xl transition-all duration-200 hover:scale-105"
-              style={{ background: answerState === "correct" ? "color-mix(in srgb, var(--l-positive) 20%, transparent)" : "color-mix(in srgb, var(--l-action) 20%, transparent)", color: answerState === "correct" ? "var(--l-positive)" : "var(--l-action-text)", fontSize: "13px", fontWeight: 700, border: `1px solid ${answerState === "correct" ? "color-mix(in srgb, var(--l-positive) 30%, transparent)" : "color-mix(in srgb, var(--l-action) 30%, transparent)"}` }}
-            >
-              {current + 1 >= lesson.questions.length ? t('see_results') : t('next')} <ArrowRight size={14} />
-            </button>
           </div>
-        )}
-      </div>
+          <button
+            onClick={handleNext}
+            className="btn-primary quiz-cta"
+          >
+            {current + 1 >= lesson.questions.length ? t('see_results') : t('next')} <ArrowRight size={16} strokeWidth={2.5} />
+          </button>
+        </div>
+      )}
     </div>
   );
 }
