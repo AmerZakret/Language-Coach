@@ -626,6 +626,10 @@ export function FlashcardsPage() {
                 return (
                   <div
                     key={card._id}
+                    role="button"
+                    tabIndex={0}
+                    aria-pressed={isFlipped}
+                    onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); toggleListCardFlip(card._id); } }}
                     onClick={() => toggleListCardFlip(card._id)}
                     className="fc-tile ui-rise"
                     style={{ ["--i" as string]: Math.min(allCards.indexOf(card), 8) }}
@@ -743,6 +747,10 @@ export function FlashcardsPage() {
                   
                   {/* Large White Rounded Study Card */}
                   <div
+                    role="button"
+                    tabIndex={0}
+                    aria-pressed={flipped}
+                    onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); setFlipped(!flipped); } }}
                     onClick={() => setFlipped(!flipped)}
                     className="fc-tile fc-tile--study"
                   >
@@ -958,8 +966,9 @@ export function FlashcardsPage() {
 
             <form onSubmit={handleSaveCard} className="space-y-4">
               <div>
-                <label className="auth-label mb-1.5">{t("english_word_label")}</label>
+                <label className="auth-label mb-1.5" htmlFor="fc-word">{t("english_word_label")}</label>
                 <input
+                  id="fc-word"
                   type="text"
                   required
                   placeholder={t("placeholder_target_word")}
@@ -970,8 +979,9 @@ export function FlashcardsPage() {
               </div>
 
               <div>
-                <label className="auth-label mb-1.5">{t("turkish_translation_label")}</label>
+                <label className="auth-label mb-1.5" htmlFor="fc-translation">{t("turkish_translation_label")}</label>
                 <input
+                  id="fc-translation"
                   type="text"
                   required
                   placeholder={t("placeholder_translation")}
@@ -982,8 +992,9 @@ export function FlashcardsPage() {
               </div>
 
               <div>
-                <label className="auth-label mb-1.5">{t("example_sentence_optional")}</label>
+                <label className="auth-label mb-1.5" htmlFor="fc-example">{t("example_sentence_optional")}</label>
                 <textarea
+                  id="fc-example"
                   placeholder={t("placeholder_example")}
                   value={formData.exampleSentence}
                   onChange={(e) => setFormData({ ...formData, exampleSentence: e.target.value })}
@@ -993,8 +1004,9 @@ export function FlashcardsPage() {
               </div>
 
               <div>
-                <label className="auth-label mb-1.5">{t("note_optional")}</label>
+                <label className="auth-label mb-1.5" htmlFor="fc-note">{t("note_optional")}</label>
                 <input
+                  id="fc-note"
                   type="text"
                   placeholder={t("placeholder_note")}
                   value={formData.note}

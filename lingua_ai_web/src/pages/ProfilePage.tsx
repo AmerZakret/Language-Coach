@@ -105,10 +105,12 @@ export function ProfilePage() {
         <h2 className="ui-title">{t('learning_settings')}</h2>
 
         <div>
-          <label className="profile-label">
+          <label className="profile-label" htmlFor="profile-name">
             <UserIcon size={15} /> {t('full_name')}
           </label>
           <input
+            id="profile-name"
+            autoComplete="name"
             type="text"
             value={name}
             onChange={(e) => setName(e.target.value)}

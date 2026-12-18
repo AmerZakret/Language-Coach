@@ -103,7 +103,7 @@ export function AppLayout() {
     <div className="shell">
       {/* Mobile drawer overlay */}
       {sidebarOpen && (
-        <div className="shell-scrim lg:hidden animate-fade-in" onClick={() => setSidebarOpen(false)} />
+        <div className="shell-scrim lg:hidden animate-fade-in" aria-hidden="true" onClick={() => setSidebarOpen(false)} />
       )}
 
       {/* Mobile drawer */}

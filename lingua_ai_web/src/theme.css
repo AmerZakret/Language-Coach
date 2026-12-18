@@ -26,11 +26,11 @@
   --raw-blue-300: #8DB2FF;
   --raw-yellow-500: #FFC933;
   --raw-yellow-400: #FFD65C;
-  --raw-green-600: #12805A;
+  --raw-green-600: #0F7552;
   --raw-green-400: #3CCB91;
-  --raw-red-600: #C9353B;
+  --raw-red-600: #B42C32;
   --raw-red-400: #FF7A7F;
-  --raw-amber-700: #9A6100;
+  --raw-amber-700: #8A5700;
   --raw-amber-400: #FFC14D;
 
   /* Type */
@@ -71,6 +71,7 @@
   --l-border: var(--raw-ink-700);
   --l-border-subtle: var(--raw-ink-800);
   --l-stroke-strong: var(--raw-ink-600);
+  --l-input-stroke: #666F84;
   --l-input-bg: var(--raw-ink-850);
   --l-sidebar: var(--raw-ink-950);
   --l-topbar: rgba(14, 17, 23, 0.82);
@@ -150,10 +151,11 @@
   --l-text: var(--raw-ink-950);
   --l-text2: #2B3140;
   --l-muted: #545D70;
-  --l-subtle: #687185;
+  --l-subtle: #626B7F;
   --l-border: var(--raw-ink-200);
   --l-border-subtle: var(--raw-ink-100);
   --l-stroke-strong: var(--raw-ink-950);
+  --l-input-stroke: #8B93A5;
   --l-input-bg: #FFFFFF;
   --l-sidebar: #FFFFFF;
   --l-topbar: rgba(243, 245, 248, 0.86);
@@ -169,9 +171,9 @@
   --l-highlight-text: var(--raw-amber-700);
 
   --l-positive: var(--raw-green-600);
-  --l-positive-soft: rgba(18, 128, 90, 0.1);
+  --l-positive-soft: rgba(15, 117, 82, 0.1);
   --l-negative: var(--raw-red-600);
-  --l-negative-soft: rgba(201, 53, 59, 0.09);
+  --l-negative-soft: rgba(180, 44, 50, 0.09);
   --l-warning: var(--raw-amber-700);
   --l-warning-soft: rgba(255, 193, 77, 0.2);
 
@@ -450,7 +452,7 @@
   padding: 12px 16px;
   border-radius: var(--r-md);
   outline: none;
-  border: 1.5px solid var(--l-border);
+  border: 1.5px solid var(--l-input-stroke);
   background: var(--l-input-bg);
   color: var(--l-text);
   font-size: 0.95rem;
@@ -1394,7 +1396,7 @@
   gap: 8px;
   padding: 6px 6px 6px 16px;
   border-radius: 18px 18px 18px 6px;
-  border: 1.5px solid var(--l-border);
+  border: 1.5px solid var(--l-input-stroke);
   background: var(--l-input-bg);
   transition: border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
 }
@@ -1478,6 +1480,8 @@
   transition: border-color var(--dur-fast) var(--ease-out);
 }
 .fc-tile:hover .fc-face { border-color: var(--l-action-line); }
+.fc-tile:focus-visible { outline: none; }
+.fc-tile:focus-visible .fc-face { border-color: var(--l-action); box-shadow: 0 0 0 4px var(--l-action-soft); }
 .fc-face.is-due { border-color: color-mix(in srgb, var(--l-positive) 55%, var(--l-border)); }
 .fc-face--back { transform: rotateY(180deg); border-radius: var(--r-xl) var(--r-xl) var(--r-tail) var(--r-xl); background: var(--l-surface2); }
 .fc-face--study { padding: clamp(22px, 4vw, 36px); border-width: 2px; }
@@ -1592,7 +1596,7 @@
 /* ==========================================================================
    Select, menu, switch
    ========================================================================== */
-.ui-select { display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 12px 16px; border-radius: var(--r-md); border: 1.5px solid var(--l-border); background: var(--l-input-bg); color: var(--l-text); font-size: 0.95rem; font-weight: 600; cursor: pointer; transition: border-color var(--dur-fast) var(--ease-out); }
+.ui-select { display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 12px 16px; border-radius: var(--r-md); border: 1.5px solid var(--l-input-stroke); background: var(--l-input-bg); color: var(--l-text); font-size: 0.95rem; font-weight: 600; cursor: pointer; transition: border-color var(--dur-fast) var(--ease-out); }
 .ui-select:hover { border-color: var(--l-stroke-strong); }
 .ui-select.is-open { border-color: var(--l-action); box-shadow: 0 0 0 4px var(--l-action-soft); }
 .ui-select__chev { color: var(--l-muted); transition: transform var(--dur-base) var(--ease-out); }
@@ -1642,7 +1646,7 @@
 .comm-tool { display: inline-flex; align-items: center; gap: 6px; padding: 8px 12px; border-radius: 10px; border: 0; background: transparent; color: var(--l-text2); font-size: 0.85rem; font-weight: 700; cursor: pointer; }
 .comm-tool:hover:not(:disabled) { background: var(--l-card-hover); }
 .comm-tool:disabled { opacity: 0.5; cursor: not-allowed; }
-.comm-lang-select { padding: 9px 12px; border-radius: 10px; border: 1.5px solid var(--l-border); background: var(--l-input-bg); color: var(--l-text2); font-size: 0.85rem; font-weight: 700; cursor: pointer; }
+.comm-lang-select { padding: 9px 12px; border-radius: 10px; border: 1.5px solid var(--l-input-stroke); background: var(--l-input-bg); color: var(--l-text2); font-size: 0.85rem; font-weight: 700; cursor: pointer; }
 .comm-lang-select option { background: var(--l-surface); color: var(--l-text); }
 
 .comm-empty { border: 2px dashed var(--l-border); border-radius: var(--r-xl) var(--r-xl) var(--r-xl) var(--r-tail); color: var(--l-muted); }

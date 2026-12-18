@@ -400,6 +400,7 @@ export function CommunityPage() {
           onChange={handleImageChange}
           accept="image/jpeg,image/jpg,image/png,image/webp"
           className="hidden"
+          aria-label={t("add_image")}
         />
 
         <div className="comm-composer__bar">
@@ -540,6 +541,7 @@ export function CommunityPage() {
                         value={editingText}
                         onChange={(e) => setEditingText(e.target.value)}
                         className="form-textarea resize-none"
+                        aria-label={t("edit")}
                         rows={3}
                       />
                       <div className="flex gap-2 justify-end">

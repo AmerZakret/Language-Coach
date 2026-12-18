@@ -110,8 +110,10 @@ export function AuthPage({ initialMode }: AuthPageProps) {
           <form onSubmit={handleSubmit} className="space-y-4">
             {mode === "register" && (
               <div className="ui-slide-down">
-                <label className="auth-label">{t("full_name")}</label>
+                <label className="auth-label" htmlFor="auth-name">{t("full_name")}</label>
                 <input
+                  id="auth-name"
+                  autoComplete="name"
                   type="text"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
@@ -123,8 +125,10 @@ export function AuthPage({ initialMode }: AuthPageProps) {
             )}
 
             <div>
-              <label className="auth-label">{t("email")}</label>
+              <label className="auth-label" htmlFor="auth-email">{t("email")}</label>
               <input
+                id="auth-email"
+                autoComplete="email"
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
@@ -135,9 +139,11 @@ export function AuthPage({ initialMode }: AuthPageProps) {
             </div>
 
             <div>
-              <label className="auth-label">{t("password")}</label>
+              <label className="auth-label" htmlFor="auth-password">{t("password")}</label>
               <div className="relative mt-1.5">
                 <input
+                  id="auth-password"
+                  autoComplete={mode === "login" ? "current-password" : "new-password"}
                   type={showPassword ? "text" : "password"}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}

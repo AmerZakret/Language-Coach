@@ -236,7 +236,7 @@ export function PronunciationPracticePage() {
         <div className="lg:col-span-7 space-y-5">
 
           {/* Source tabs */}
-          <div className="auth-tabs" style={{ marginBottom: 0 }} role="tablist">
+          <div className="auth-tabs" role="tablist">
             {(["manual", "flashcard"] as const).map((type) => (
               <button
                 key={type}
