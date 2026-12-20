@@ -191,6 +191,14 @@ function harness(initial = {}) {
         if (path.endsWith('/ThemeContext')) return { useTheme: () => ({ isDark: false }) };
         if (path.endsWith('/CommunityImage')) return load('communityImage');
         if (path.endsWith('/LanguageContext')) return { useLanguage: () => ({ t: translate, language: 'en' }) };
+        if (path.endsWith('/soundService')) return { playFeedback() {}, stopFeedback() {}, suspendFeedback: () => () => {} };
+        if (path.endsWith('/learningOverview')) return { todayCompletionCount: () => undefined };
+        if (path.endsWith('/ui/button')) return { Button: "button" };
+        if (path.endsWith('/ui/input')) return { Input: "input" };
+        if (path.endsWith('/ui/switch')) return { Switch: "button" };
+        if (path.endsWith('/ui/dialog')) return { Dialog: "div", DialogClose: "div", DialogContent: "div", DialogDescription: "p", DialogTitle: "h2", DialogTrigger: "div" };
+        if (path.endsWith('/motion-boundary')) return { FeedbackMessage: "span" };
+        if (path.endsWith('/LuganiIcon')) return { LuganiIcon: "span" };
         if (path.endsWith('/SoundContext')) return { useSound: () => ({}) };
         if (path.endsWith('/levelUtils')) return { getLevelFromXp: () => 'Beginner' };
         if (path.endsWith('/ProgressContext')) return { useProgress: () => ({ progress: progress(), resetProgress: () => h.resetProgress(), addXp: xp => calls.push(['xp', xp]) }) };

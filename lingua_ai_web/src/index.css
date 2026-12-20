@@ -2,5 +2,9 @@
 @import './tailwind.css';
 @import './theme.css';
 @import './lugani.css';
+@import './lugani-learning.css';
+@import './lugani-lesson.css';
+@import './lugani-managed-learning.css';
+@import './lugani-primitives.css';
 
 @keyframes coach-typing { 0%, 80%, 100% { transform: translateY(0); opacity: 0.5; } 40% { transform: translateY(-6px); opacity: 1; } }

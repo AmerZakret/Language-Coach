@@ -1,0 +1,210 @@
+/* The lesson route uses the shared Lugani theme without the catalog chrome. */
+.lugani-lesson-focus { min-block-size: 100dvh; background: var(--l-bg); }
+.lugani-lesson-focus > main:focus { outline: none; }
+.lugani-lesson-workspace,
+.lugani-lesson-result,
+.lugani-lesson-state {
+  --lesson-inset: clamp(var(--l-space-4), 4vw, 2rem);
+  --lesson-width: 43rem;
+}
+.lugani-lesson-workspace {
+  display: flex;
+  flex-direction: column;
+  min-block-size: 100dvh;
+}
+.lugani-lesson-focus > .lugani-offline + main .lugani-lesson-workspace { min-block-size: 0; }
+.lugani-lesson-header {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: clamp(var(--l-space-2), 3vw, var(--l-space-6));
+  max-inline-size: 54rem;
+  inline-size: 100%;
+  margin-inline: auto;
+  padding: max(var(--l-space-4), env(safe-area-inset-top)) var(--lesson-inset) var(--l-space-4);
+}
+.lugani-lesson-header .lugani-icon-button {
+  min-inline-size: var(--l-control-min);
+  min-block-size: var(--l-control-min);
+  position: relative;
+  color: var(--l-text);
+}
+.lugani-lesson-sound[aria-pressed="false"]::after {
+  content: "";
+  position: absolute;
+  inline-size: 1.5rem;
+  block-size: 2px;
+  background: currentColor;
+  transform: rotate(-45deg);
+}
+.lugani-lesson-title {
+  font-size: .875rem;
+  font-weight: 750;
+  overflow-wrap: anywhere;
+  margin-block-end: var(--l-space-2);
+}
+.lugani-lesson-track {
+  display: flex;
+  gap: var(--l-space-2);
+  align-items: center;
+}
+.lugani-lesson-track .lugani-progress { flex: 1; }
+.lugani-lesson-step {
+  font-size: .75rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--l-muted);
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+.lugani-lesson-question-body,
+.lugani-lesson-feedback-area,
+.lugani-lesson-footer-inner,
+.lugani-lesson-state {
+  inline-size: 100%;
+  max-inline-size: calc(var(--lesson-width) + 2 * var(--lesson-inset));
+  margin-inline: auto;
+  padding-inline: var(--lesson-inset);
+  min-inline-size: 0;
+}
+.lugani-lesson-question-body { padding-block: clamp(var(--l-space-4), 5vh, 3.5rem) var(--l-space-4); }
+.lugani-lesson-instruction {
+  font-size: clamp(1.45rem, 1.1rem + 1.6vw, 2.2rem);
+  line-height: 1.16;
+  margin-block-end: var(--l-space-4);
+  overflow-wrap: anywhere;
+}
+.lugani-lesson-prompt {
+  background: var(--l-hero);
+  padding: clamp(var(--l-space-4), 4vw, 1.75rem);
+  border-radius: var(--l-radius-panel);
+  font-size: clamp(1.2rem, 1rem + 1vw, 1.65rem);
+  line-height: 1.42;
+  overflow-wrap: anywhere;
+  margin-block-end: var(--l-space-6);
+}
+.lugani-lesson-prompt:focus { outline: none; }
+.lugani-lesson-blank { color: var(--l-action); white-space: nowrap; }
+.lugani-lesson-answers {
+  display: grid;
+  gap: var(--l-space-2);
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-inline-size: 0;
+}
+.lugani-lesson-answer {
+  display: flex;
+  gap: var(--l-space-3);
+  align-items: center;
+  min-block-size: 3.25rem;
+  padding: var(--l-space-3) var(--l-space-4);
+  border: 1px solid var(--l-border);
+  border-radius: var(--l-radius-control);
+  background: var(--l-surface);
+  font-weight: 650;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.lugani-lesson-answer > input {
+  flex: none;
+  accent-color: var(--l-action);
+  inline-size: 1.125rem;
+  block-size: 1.125rem;
+}
+.lugani-lesson-answer > .lugani-icon { margin-inline-start: auto; }
+.lugani-lesson-answer:not([data-result]):has(input:checked) {
+  background: var(--l-selection);
+  border-color: var(--l-action);
+  box-shadow: inset 0 0 0 1px var(--l-action);
+}
+.lugani-lesson-answer:has(input:focus-visible) { outline: 3px solid var(--l-focus); outline-offset: 2px; }
+.lugani-lesson-answer:has(input:disabled) { cursor: default; }
+.lugani-lesson-answer[data-result],
+.lugani-lesson-feedback { color: var(--lesson-feedback-fg); background: var(--lesson-feedback-bg); }
+.lugani-lesson-answer[data-result] { border-color: currentColor; box-shadow: none; }
+.lugani-lesson-workspace [data-result="correct"] {
+  --lesson-feedback-fg: var(--l-success);
+  --lesson-feedback-bg: var(--l-success-bg);
+}
+.lugani-lesson-workspace [data-result="incorrect"],
+.lugani-lesson-save-error {
+  --lesson-feedback-fg: var(--l-error);
+  --lesson-feedback-bg: var(--l-error-bg);
+}
+.lugani-lesson-feedback {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--l-space-3);
+  padding: var(--l-space-4);
+  margin-block-end: var(--l-space-4);
+  border-radius: var(--l-radius-control);
+  overflow-wrap: anywhere;
+  scroll-margin-block-end: 5rem;
+}
+.lugani-lesson-save-error {
+  padding: var(--l-space-3);
+  margin-block-end: var(--l-space-4);
+  color: var(--lesson-feedback-fg);
+  background: var(--lesson-feedback-bg);
+  border-radius: var(--l-radius-control);
+}
+.lugani-lesson-footer {
+  position: sticky;
+  z-index: 2;
+  bottom: 0;
+  margin-block-start: auto;
+  border-block-start: 1px solid var(--l-border-subtle);
+  background: var(--l-bg);
+  padding-block: var(--l-space-3) max(var(--l-space-3), env(safe-area-inset-bottom));
+}
+.lugani-lesson-footer-inner { display: flex; justify-content: flex-end; }
+.lugani-lesson-primary { min-inline-size: min(12rem, 100%); }
+.lugani-lesson-primary:disabled:not([aria-busy="true"]) {
+  opacity: 1;
+  color: var(--l-muted);
+  background: var(--l-surface3);
+}
+.lugani-lesson-result {
+  max-inline-size: calc(36rem + 2 * var(--lesson-inset));
+  text-align: center;
+  margin-inline: auto;
+  padding: clamp(var(--l-space-6), 8vh, 5rem) var(--lesson-inset) var(--l-space-6);
+  display: grid;
+  gap: var(--l-space-3);
+}
+.lugani-lesson-result h1 { font-size: clamp(1.6rem, 1.2rem + 2vw, 2.7rem); line-height: 1.15; }
+.lugani-lesson-trophy {
+  display: grid;
+  place-items: center;
+  margin-inline: auto;
+  margin-block-end: var(--l-space-2);
+  inline-size: clamp(8rem, 24vw, 12rem);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--l-success-bg);
+}
+.lugani-lesson-trophy img { inline-size: 84%; }
+.lugani-lesson-stats {
+  display: grid;
+  gap: var(--l-space-3);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border-block: 1px solid var(--l-border-subtle);
+  padding-block: var(--l-space-4);
+  margin-block: var(--l-space-4);
+}
+.lugani-lesson-stats dt { color: var(--l-muted); font-size: .8125rem; overflow-wrap: anywhere; }
+.lugani-lesson-stats dd { font: 800 1.6rem/1.35 var(--l-heading); color: var(--l-text); }
+.lugani-lesson-result-actions,
+.lugani-lesson-exit-actions { display: flex; justify-content: center; flex-wrap: wrap; gap: var(--l-space-2); }
+.lugani-lesson-state { display: grid; justify-items: start; gap: var(--l-space-4); padding-block: var(--l-space-6); }
+@media (max-width: 36rem) {
+  .lugani-lesson-primary { inline-size: 100%; }
+}
+@media (min-width: 60rem) {
+  .lugani-lesson-workspace { min-block-size: min(44rem, 100dvh); }
+  .lugani-lesson-footer { inline-size: min(100%, 47rem); margin-inline: auto; }
+}
+@media (max-width: 20rem) {
+  .lugani-lesson-result-actions > *,
+  .lugani-lesson-exit-actions > * { inline-size: 100%; }
+}

@@ -1,6 +1,7 @@
 import '../../widgets/safety_actions.dart';
 import '../../services/data_timeline.dart';
 import 'package:flutter/material.dart';
+import '../../widgets/lugani_learning.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/routes/app_routes.dart';
 import '../../widgets/bottom_nav_bar.dart';
@@ -53,6 +54,20 @@ class _AiCoachScreenState extends State<AiCoachScreen> {
     _loadHistory();
     _checkAvailability();
     _messageController.addListener(_saveDraft);
+  }
+
+  bool _checkedRoute = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_checkedRoute) return;
+    _checkedRoute = true;
+    final phrase = ModalRoute.of(context)?.settings.arguments;
+    if (phrase is LuganiPhrase && phrase.language == TargetLanguageService().currentLanguage &&
+        _visibleSession.isCurrent && _messageController.text.trim().isEmpty) {
+      _messageController.text = phrase.text;
+    }
   }
 
   void _saveDraft() {
@@ -650,7 +665,7 @@ class _AiCoachScreenState extends State<AiCoachScreen> {
               ],
             ),
           ),
-          bottomNavigationBar: const BottomNavBar(currentIndex: 2),
+          bottomNavigationBar: const BottomNavBar(currentIndex: 3),
         );
       },
     );

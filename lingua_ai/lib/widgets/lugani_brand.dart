@@ -14,7 +14,7 @@ class LuganiBrand extends StatelessWidget {
           : 'assets/images/lugani-wordmark.png',
       semanticLabel: 'Lugani',
       width: width,
-      height: width * 140 / 510,
+      height: width * 472 / 1306,
       fit: BoxFit.contain,
     );
   }
@@ -58,8 +58,8 @@ class _LuganiAuthBrandState extends State<LuganiAuthBrand>
         ? '-dark'
         : '';
     const width = 163.0;
-    const height = width * 140 / 510;
-    const emblemWidth = width * 129 / 510;
+    const height = width * 472 / 1306;
+    const emblemWidth = width;
     return Semantics(
       image: true,
       label: 'Lugani',

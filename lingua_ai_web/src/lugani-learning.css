@@ -1,0 +1,269 @@
+
+:root {
+  --l-sidebar: #1e1f21;
+  --l-brand-stem: #ff913e;
+  --l-hero: #2a2a2c;
+  --l-sage: #a4ca91;
+  --l-track: #49494a;
+  --l-blue: #242f3b;
+  --l-accent: #ffad6c;
+  --l-leaf: #e4f3d7;
+  --l-focus: #ffad6c;
+  --l-radius-control: 12px;
+  --l-radius-panel: 22px;
+  --l-speed: 180ms;
+  --l-disclosure-speed: 250ms;
+  --l-ease: cubic-bezier(.2,.7,.2,1);
+  --l-shell-gutter: clamp(20px, 3vw, 46px);
+}
+.light {
+  --l-sidebar: #fcf7f0;
+  --l-brand-stem: #ac3f11;
+  --l-hero: #ffebdb;
+  --l-sage: #647e4c;
+  --l-track: #eadfd3;
+  --l-blue: #e7f1fa;
+  --l-accent: #a64609;
+  --l-leaf: #384b26;
+  --l-focus: #a64609;
+}
+.lugani-icon {
+  display: inline-block;
+  inline-size: var(--l-icon-size, 22px);
+  block-size: var(--l-icon-size, 22px);
+  flex: none;
+  background-color: currentColor;
+  mask: var(--icon-image) center / contain no-repeat;
+  -webkit-mask: var(--icon-image) center / contain no-repeat;
+}
+[dir="rtl"] .lugani-directional { transform: scaleX(-1); }
+.lugani-shell {
+  min-block-size: 100dvh;
+  display: grid;
+  grid-template-columns: var(--rail-width) minmax(0, 1fr);
+}
+.lugani-rail {
+  position: sticky;
+  inset-block-start: 0;
+  block-size: 100dvh;
+  min-inline-size: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  background: var(--l-sidebar);
+  border-inline-end: 1px solid var(--l-border-subtle);
+  padding: 28px 15px 42px;
+}
+.lugani-rail-head { display: flex; align-items: center; justify-content: space-between; gap: 3px; margin-block-end: 31px; }
+.lugani-brand-link { display: grid; align-items: center; min-inline-size: 0; min-block-size: 46px; margin-inline-start: 9px; }
+.lugani-brand-link img, .lugani-mobile-brand img { inline-size: 156px; max-inline-size: 100%; height: auto; }
+.lugani-icon-button, .lugani-avatar {
+  display: inline-grid; place-items: center; inline-size: 44px; block-size: 44px;
+  border-radius: 50%; flex: none; color: inherit; cursor: pointer;
+}
+.lugani-icon-button:hover, .lugani-avatar:hover { background: var(--l-card-hover); }
+.lugani-rail-links { display: flex; flex: 1; flex-direction: column; gap: 19px; }
+.lugani-rail-links a { display: flex; align-items: center; gap: 15px; min-block-size: 47px; padding: 5px 16px; border-radius: var(--l-radius-control); overflow-wrap: anywhere; }
+.lugani-rail-links a:hover { background: var(--l-card-hover); }
+.lugani-rail-links .selected { background: var(--l-selection); font-weight: 700; }
+.lugani-rail-links .selected .lugani-icon { color: var(--l-accent); }
+.lugani-nav-group p { padding: 0 16px 5px; color: var(--l-muted); font-size: .74rem; font-weight: 700; letter-spacing: .13em; text-transform: uppercase; }
+.lugani-nav-community { border-block-start: 1px solid var(--l-border-subtle); padding-block-start: 13px; }
+.lugani-nav-account { margin-block-start: auto; }
+[data-collapsed="true"] .lugani-rail { padding-inline: 10px; }
+[data-collapsed="true"] .lugani-rail-head { flex-direction: column; justify-content: flex-start; margin-block-end: 15px; }
+[data-collapsed="true"] .lugani-brand-link { margin: 0; inline-size: 42px; }
+[data-collapsed="true"] .lugani-nav-label, [data-collapsed="true"] .lugani-nav-group p { display: none; }
+[data-collapsed="true"] .lugani-rail-links a { justify-content: center; padding-inline: 0; }
+.lugani-workspace { min-inline-size: 0; position: relative; }
+.lugani-topbar { display: flex; align-items: center; justify-content: end; min-block-size: 66px; padding: 10px var(--l-shell-gutter); }
+[data-overview="true"] .lugani-topbar { position: absolute; inset-inline-end: 0; inset-block-start: 20px; z-index: 2; }
+.lugani-tools { display: flex; align-items: center; gap: 6px; }
+.lugani-streak { display: inline-flex; align-items: center; gap: 6px; font-weight: 800; white-space: nowrap; }
+.lugani-streak .lugani-icon { color: var(--l-accent); }
+.lugani-avatar { background: var(--l-selection); font-size: 1.15rem; font-weight: 800; }
+.lugani-mobile-brand, .lugani-dock { display: none; }
+.lugani-overview { inline-size: 100%; max-inline-size: 92rem; margin-inline: auto; padding: 51px var(--l-shell-gutter) 46px; }
+.lugani-overview-title { padding-inline-end: min(30%, 14rem); margin-block-end: clamp(22px, 3.1vw, 43px); }
+.lugani-overview-title h1 { font-size: clamp(2rem, 3.05vw, 3.12rem); line-height: 1.06; margin: 0; overflow-wrap: anywhere; }
+.lugani-overview-title p { margin-block-start: 6px; color: var(--l-muted); }
+.lugani-home-grid { display: grid; grid-template-columns: minmax(0, 1.83fr) minmax(0, 1fr); gap: clamp(17px, 2vw, 30px); align-items: stretch; }
+.lugani-home-lead, .lugani-home-aside { min-inline-size: 0; }
+.lugani-home-aside { display: flex; flex-direction: column; gap: clamp(25px, 3vw, 46px); }
+.lugani-home-lesson {
+  display: grid; position: relative; isolation: isolate;
+  grid-template-columns: minmax(0, 1.27fr) minmax(0, 1fr); align-content: center; align-items: center;
+  padding: clamp(19px, 2.7vw, 40px); column-gap: 12px; row-gap: 24px;
+  min-block-size: clamp(302px, 25vw, 407px);
+  border-radius: var(--l-radius-panel); background: var(--l-hero);
+}
+.lugani-hero-copy { grid-area: 1 / 1; min-inline-size: 0; }
+.lugani-lesson-meta { color: var(--l-muted); font-weight: 700; font-size: .93rem; margin-block-end: 11px; }
+.lugani-home-lesson h2 { font-size: clamp(1.66rem, 2.85vw, 3.1rem); line-height: 1.08; overflow-wrap: anywhere; text-align: start; }
+.lugani-hero-art { grid-area: 1 / 2 / 3 / 3; align-self: center; inline-size: 100%; max-block-size: 318px; object-fit: contain; }
+.lugani-home-lesson > .lugani-action { grid-area: 2 / 1; justify-self: start; }
+.lugani-progress-line { display: flex; align-items: center; gap: 11px; font-size: .85rem; font-weight: 750; }
+.lugani-hero-copy .lugani-progress-line { margin-block-start: 20px; }
+.lugani-action {
+  display: inline-flex; align-items: center; justify-content: center; gap: 9px; min-block-size: 48px;
+  padding: 8px 16px; border: 1px solid transparent; border-radius: var(--l-radius-control);
+  color: var(--l-on-action); background: var(--l-action-fill); font-weight: 800; text-align: center;
+  transition: filter var(--l-speed) var(--l-ease), transform var(--l-speed) var(--l-ease);
+}
+.lugani-action:hover { filter: brightness(.95); }
+.lugani-action:not([data-slot="button"]):active { transform: translateY(1px); }
+.lugani-action-outline { color: var(--l-text); background: transparent; border-color: var(--l-border); }
+.lugani-action-outline:hover { background: var(--l-card-hover); }
+.lugani-home-practice { margin-block-start: clamp(19px, 2vw, 29px); }
+.lugani-home-practice h2 { font-size: clamp(1.35rem, 2vw, 2rem); margin-block-end: 14px; }
+.lugani-practice-tiles { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: clamp(10px, 1.2vw, 18px); }
+.lugani-practice-tiles a {
+  position: relative; display: grid; align-content: center; row-gap: 8px; min-inline-size: 0;
+  padding: clamp(13px, 1.7vw, 26px); border-radius: var(--l-radius-panel);
+  background: var(--l-surface); border: 1px solid var(--l-border-subtle);
+  transition: background-color var(--l-speed) var(--l-ease);
+}
+.lugani-practice-tiles a:hover { background: var(--l-card-hover); }
+.lugani-practice-tiles img { inline-size: 110px; block-size: 105px; object-fit: contain; object-position: left center; }
+.lugani-practice-tiles a > .lugani-icon { position: absolute; inset-inline-end: 15px; inset-block-start: 15px; }
+.lugani-practice-tiles strong, .lugani-practice-tiles a div span { display: block; overflow-wrap: anywhere; }
+.lugani-practice-tiles strong { font: 850 1.21rem/1.15 var(--l-heading); }
+.lugani-practice-tiles a div span, .lugani-daily p { color: var(--l-muted); font-size: .91rem; margin-block-start: 3px; }
+.lugani-daily { padding: 13px 5px 0; }
+.lugani-daily > div, .lugani-phrase-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.lugani-daily h2, .lugani-phrase h2 { font-size: 1.28rem; line-height: 1.15; }
+.lugani-daily h2 { display: flex; align-items: center; gap: 9px; }
+.lugani-daily strong { white-space: nowrap; }
+.lugani-daily p { margin-block-start: 9px; }
+.lugani-phrase {
+  display: flex; flex: 1; flex-direction: column; gap: 14px; padding: clamp(15px, 1.8vw, 28px);
+  background: var(--l-success-bg); color: var(--l-leaf); border-radius: var(--l-radius-panel);
+}
+.lugani-phrase-head .lugani-icon-button { margin-inline-end: -9px; }
+.lugani-phrase blockquote { margin: 11px 0 0; padding-inline: 4px; }
+.lugani-phrase blockquote > span { display: block; block-size: 37px; color: var(--l-sage); opacity: .55; font: 900 4.6rem/.95 var(--l-heading); }
+.lugani-phrase blockquote p { font: 850 clamp(1.52rem, 2.55vw, 2.85rem)/1.12 var(--l-heading); overflow-wrap: anywhere; }
+.lugani-phrase blockquote small { display: block; margin-block-start: 8px; font-size: .86rem; }
+.lugani-listen, .lugani-try-chat { display: flex; align-items: center; gap: 10px; min-block-size: 44px; text-align: start; }
+.lugani-listen { flex-wrap: wrap; cursor: pointer; align-self: start; }
+.lugani-listen:disabled { cursor: default; opacity: .65; }
+.lugani-listen-icon { display: grid; place-items: center; inline-size: 44px; block-size: 44px; border-radius: 50%; background: var(--l-surface); }
+.lugani-wave { display: flex; align-items: center; gap: 3px; color: var(--l-sage); }
+.lugani-wave i { inline-size: 2px; border-radius: 3px; background: currentColor; }
+.lugani-try-chat { margin-block-start: auto; padding-block-start: 10px; border-block-start: 1px solid var(--l-border-subtle); font-weight: 650; }
+.lugani-try-chat:hover { text-decoration: underline; }
+.lugani-listen { margin-block: auto; }
+.lugani-units { display: grid; gap: 17px; }
+.lugani-unit {
+  --unit-surface: var(--l-hero);
+  min-inline-size: 0; display: grid;
+  grid-template-columns: minmax(0, .52fr) minmax(0, 1fr);
+  border: 1px solid var(--l-border-subtle); border-radius: var(--l-radius-panel);
+}
+.lugani-unit[data-state="done"] { --unit-surface: var(--l-success-bg); }
+.lugani-unit[data-state="locked"] { --unit-surface: var(--l-blue); }
+.lugani-unit-heading { min-inline-size: 0; display: flex; }
+.lugani-unit-toggle {
+  position: relative; display: grid; align-items: center; inline-size: 100%; grid-template-columns: minmax(52px, 15%) minmax(0, 1fr) auto auto;
+  gap: clamp(8px, 2vw, 23px); min-block-size: 110px; padding: 13px 22px; border-radius: calc(var(--l-radius-panel) - 1px);
+  background: var(--unit-surface); text-align: start; cursor: pointer;
+}
+.lugani-unit-toggle:hover { box-shadow: inset 0 0 0 1px var(--l-border); }
+.lugani-unit-toggle img { inline-size: 100%; max-block-size: 102px; object-fit: contain; }
+.lugani-unit-copy, .lugani-unit-status { display: grid; gap: 3px; overflow-wrap: anywhere; }
+.lugani-unit-number { color: var(--l-muted); font: 700 .9rem/1.25 var(--l-body); }
+.lugani-unit-copy strong { font-size: clamp(1.4rem, 2.65vw, 2.35rem); line-height: 1.04; }
+.lugani-unit-status { font: 650 .85rem/1.3 var(--l-body); color: var(--l-muted); }
+.lugani-unit-status > span { display: flex; align-items: center; gap: 6px; }
+.lugani-unit-status .lugani-icon { --l-icon-size: 18px; }
+.lugani-unit:not(:has(.lugani-unit-panel)) .lugani-unit-heading { grid-column: 1 / -1; }
+.lugani-unit:has(.lugani-unit-panel) .lugani-unit-toggle {
+  grid-auto-rows: min-content; grid-template-columns: minmax(0,1fr) auto; align-content: start; gap: 9px;
+  padding: clamp(14px, 2vw, 26px);
+}
+.lugani-unit:has(.lugani-unit-panel) .lugani-unit-toggle img { grid-column: 1 / -1; grid-row: 3; max-block-size: clamp(125px, 13vw, 183px); margin-block-start: 8px; }
+.lugani-unit:has(.lugani-unit-panel) .lugani-unit-status { grid-area: 2 / 1 / 3 / -1; }
+.lugani-unit-panel { min-inline-size: 0; }
+.lugani-unit-rows { padding: clamp(10px, 1.5vw, 23px); }
+.lugani-lock-note {
+  display: flex; align-items: center; gap: 9px; margin-block-end: 8px; padding: 10px 11px;
+  border-radius: var(--l-radius-control); background: var(--l-blue); font-size: .9rem;
+}
+.lugani-path { position: relative; list-style: none; margin: 0; padding: 0; }
+.lugani-path::before { content: ""; position: absolute; inset-block: 27px; inset-inline-start: 16px; inline-size: 2px; background: var(--l-border-subtle); }
+.lugani-path li { display: grid; grid-template-columns: 34px minmax(0,1fr); gap: 9px; align-items: start; }
+.lugani-path-node {
+  display: grid; place-items: center; position: relative; inline-size: 34px; block-size: 34px; margin-block-start: 10px;
+  color: var(--l-accent); background: var(--l-bg); border: 1px solid var(--l-border); border-radius: 50%;
+}
+.lugani-path-node .lugani-icon { --l-icon-size: 17px; }
+.lugani-path li[data-done="true"] .lugani-path-node { color: var(--l-leaf); background: var(--l-success-bg); border-color: transparent; }
+.lugani-path li[data-current="true"] .lugani-path-node { color: var(--l-on-action); background: var(--l-action-fill); border-color: transparent; }
+.lugani-path li[data-locked="true"] .lugani-path-node { color: var(--l-muted); background: var(--l-surface2); border-color: transparent; }
+.lugani-path-row {
+  min-block-size: 55px; min-inline-size: 0; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+  gap: 6px 12px; padding: 4px 9px; border-block-end: 1px solid var(--l-border-subtle);
+}
+.lugani-path-row > div { flex: 1 1 9rem; min-inline-size: 0; }
+.lugani-path li:last-child .lugani-path-row { border-block-end: 0; }
+.lugani-path li[data-current="true"] .lugani-path-row { background: var(--l-selection); border-radius: var(--l-radius-control); border-color: transparent; }
+.lugani-path-row h3 { font: 800 1.02rem/1.2 var(--l-heading); overflow-wrap: anywhere; }
+.lugani-path-row .lugani-action { min-block-size: 44px; font-size: .83rem; white-space: normal; }
+.lugani-path-row .lugani-action .lugani-icon { --l-icon-size: 17px; }
+.lugani-path-row .lugani-progress-line { max-inline-size: 12rem; padding-block-start: 5px; }
+.lugani-path-locked { display: flex; align-items: center; gap: 6px; color: var(--l-muted); font-size: .85rem; }
+.lugani-path-locked .lugani-icon { --l-icon-size: 17px; }
+
+@media (max-width: 900px) {
+  .lugani-shell { display: block; padding-block-end: calc(72px + env(safe-area-inset-bottom)); }
+  .lugani-rail { display: none; }
+  .lugani-topbar, [data-overview="true"] .lugani-topbar {
+    position: relative; inset: auto; justify-content: space-between;
+    padding: max(8px, env(safe-area-inset-top)) max(13px, env(safe-area-inset-right)) 8px max(13px, env(safe-area-inset-left));
+  }
+  .lugani-mobile-brand { display: grid; align-items: center; }
+  .lugani-mobile-brand img { inline-size: clamp(105px, 31vw, 146px); }
+  .lugani-overview { padding: 9px clamp(13px, 3.5vw, 28px) 29px; }
+  .lugani-overview-title { padding-inline-end: 0; margin-block-end: 20px; }
+  .lugani-dock {
+    position: fixed; z-index: 12; inset-inline: 0; inset-block-end: 0;
+    display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); align-items: stretch;
+    padding: 4px env(safe-area-inset-right) max(4px,env(safe-area-inset-bottom)) env(safe-area-inset-left);
+    background: var(--l-sidebar); border-block-start: 1px solid var(--l-border-subtle);
+  }
+  .lugani-dock a { display: grid; justify-items: center; align-content: center; min-block-size: 58px; gap: 4px; padding: 3px 2px; font-size: .72rem; text-align: center; overflow-wrap: anywhere; }
+  .lugani-dock .selected { color: var(--l-accent); font-weight: 800; }
+  .lugani-dock .selected .lugani-icon { filter: drop-shadow(0 .5px 0 currentColor); }
+}
+@media (max-width: 680px) {
+  .lugani-home-lesson > .lugani-action { grid-column: 1 / -1; }
+  .lugani-home-grid { grid-template-columns: minmax(0,1fr); gap: 23px; }
+  .lugani-streak-unit { display: none; }
+  .lugani-home-lesson { grid-template-columns: minmax(0, 1.32fr) minmax(0, 1fr); gap: 12px; min-block-size: 0; padding: 17px; }
+  .lugani-hero-art { grid-area: 1 / 2; max-block-size: 155px; }
+  .lugani-home-lesson > .lugani-action { justify-self: stretch; }
+  .lugani-home-practice h2 { margin-block-end: 10px; }
+  .lugani-practice-tiles { grid-template-columns: 1fr; gap: 8px; }
+  .lugani-practice-tiles a { min-block-size: 64px; grid-template-columns: 53px minmax(0,1fr) 22px; align-items: center; gap: 12px; padding: 7px 12px; border-radius: 15px; }
+  .lugani-practice-tiles img { inline-size: 47px; block-size: 48px; object-position: center; }
+  .lugani-practice-tiles a > .lugani-icon { position: static; }
+  .lugani-home-aside { gap: 19px; }
+  .lugani-daily { padding-block-start: 0; }
+  .lugani-unit { grid-template-columns: minmax(0,1fr); }
+  .lugani-unit:has(.lugani-unit-panel) .lugani-unit-toggle, .lugani-unit-toggle {
+    grid-template-columns: 47px minmax(0,1fr) 20px;
+    min-block-size: 79px; column-gap: 10px; row-gap: 4px; padding: 11px 13px; align-content: center;
+  }
+  .lugani-unit:has(.lugani-unit-panel) .lugani-unit-toggle img, .lugani-unit-toggle img { grid-area: 1 / 1 / 3 / 2; max-block-size: 54px; margin: 0; }
+  .lugani-unit-copy { grid-area: 1 / 2; }
+  .lugani-unit:has(.lugani-unit-panel) .lugani-unit-status, .lugani-unit-status { grid-area: 2 / 2; }
+  .lugani-unit-caret { grid-area: 1 / 3 / 3 / 4; --l-icon-size: 19px; }
+  .lugani-unit-rows { padding: 9px; }
+  .lugani-path-row { padding-inline: 7px; }
+  .lugani-path-row > div { flex-basis: 7rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root { --l-speed: 0ms; --l-disclosure-speed: 0ms; }
+}
+:root[data-reduced-motion="true"] { --l-speed: 0ms; --l-disclosure-speed: 0ms; }
+:root[data-reduced-motion="true"] :is(.lugani-unit-panel, .lugani-brand-motion *) { animation: none; }

@@ -1,8 +1,9 @@
+import { MotionBoundary } from './design/motion-boundary';
 import { AccountDeletion } from './components/AccountSafety';
 import { TimelineBoundary } from './components/TimelineBoundary';
 import { ClientRecoveryNotice } from './components/ClientRecoveryNotice';
 import { ReleaseCompatibilityNotice } from './components/ReleaseCompatibilityNotice';
-import { BrowserRouter as Router, Routes, Route, Link, Navigate } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Link, Navigate, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { LanguageProvider, useLanguage } from './context/LanguageContext';
 import { TargetLanguageProvider } from './context/TargetLanguageContext';
@@ -16,6 +17,7 @@ import { RegisterPage } from './pages/RegisterPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { LessonsPage } from './pages/LessonsPage';
 import { LessonQuizPage } from './pages/LessonQuizPage';
+import { ManagedAttemptPage } from './pages/ManagedAttemptPage';
 import { AiCoachPage } from './pages/AiCoachPage';
 import { WritingPracticePage } from './pages/WritingPracticePage';
 import { ProfilePage } from './pages/ProfilePage';
@@ -26,6 +28,7 @@ import { PracticePage } from './pages/PracticePage';
 import { PrivacyPage } from './pages/PrivacyPage';
 
 function AppRoutes() {
+  const { state } = useLocation();
   const { user, loading, token } = useAuth();
   const { t } = useLanguage();
 
@@ -50,13 +53,15 @@ function AppRoutes() {
         <Route index element={<DashboardPage />} />
         <Route path="lessons" element={<LessonsPage />} />
         <Route path="lessons/:id" element={<LessonQuizPage />} />
+        <Route path="lessons/learning/:courseId/:unitId/:kind/:lessonId?" element={<ManagedAttemptPage />} />
         <Route path="practice" element={<PracticePage />} />
         <Route path="writing" element={<WritingPracticePage />} />
-        <Route path="ai-coach" element={<AiCoachPage />} />
-        <Route path="flashcards" element={<FlashcardsPage />} />
+        <Route path="ai-coach" element={<AiCoachPage suggestion={state} />} />
+        <Route path="flashcards" element={<FlashcardsPage suggestion={state} />} />
         <Route path="pronunciation-practice" element={<PronunciationPracticePage />} />
         <Route path="community" element={<CommunityPage />} />
         <Route path="profile" element={<ProfilePage />} />
+        <Route path="settings" element={<ProfilePage settings />} />
       </Route>
       
       <Route path="*" element={<Navigate to="/" replace />} />
@@ -75,11 +80,13 @@ function LearningApp() {
           <ClientRecoveryNotice />
           <SyncProvider>
             <SoundProvider>
-              <TargetLanguageProvider>
-                <ProgressProvider>
-                  <AppRoutes />
-                </ProgressProvider>
-              </TargetLanguageProvider>
+              <MotionBoundary>
+                <TargetLanguageProvider>
+                  <ProgressProvider>
+                    <AppRoutes />
+                  </ProgressProvider>
+                </TargetLanguageProvider>
+              </MotionBoundary>
             </SoundProvider>
           </SyncProvider>
         </TimelineBoundary>

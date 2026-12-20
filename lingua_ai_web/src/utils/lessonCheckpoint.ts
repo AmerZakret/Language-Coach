@@ -38,6 +38,13 @@ export function checkpointTime(owner: string, lesson: Lesson) {
   return read(owner, lesson)?.updatedAt ?? 0;
 }
 
+export function checkpointProgress(owner: string, lesson: Lesson): number {
+  const saved = read(owner, lesson);
+  const total = lesson.questionCount ?? lesson.questions?.length ?? 0;
+  if (!saved || !Number.isInteger(saved.index) || saved.index < 0 || total < 1) return 0;
+  return Math.round(Math.min(total, saved.index + Number(saved.submitted === true)) / total * 100);
+}
+
 export function restoreCheckpoint(owner: string, lesson: Lesson): LessonCheckpoint | null {
   const saved = read(owner, lesson);
   if (!saved || !Number.isInteger(saved.index) || saved.index < 0 || saved.questionSet !== fingerprint(lesson)) return null;
@@ -59,7 +66,9 @@ export function saveCheckpoint(owner: string, lesson: Lesson, checkpoint: Lesson
     } else {
       localStorage.removeItem(key);
     }
+    return true;
   } catch {
     // The current exercise still works when device storage is unavailable.
+    return false;
   }
 }

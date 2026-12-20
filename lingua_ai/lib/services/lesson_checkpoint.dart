@@ -51,6 +51,17 @@ class LessonCheckpointStore {
     return timestamp is int ? timestamp : 0;
   }
 
+  double displayProgress(Lesson lesson) {
+    final raw = _read(lesson);
+    final index = raw?['index'];
+    final total = lesson.questionCount ?? lesson.questions.length;
+    if (index is! int || index < 0 || total < 1) return 0;
+    return ((index + (raw?['submitted'] == true ? 1 : 0)) / total).clamp(
+      0.0,
+      1.0,
+    );
+  }
+
   LessonCheckpoint? restore(Lesson lesson) {
     final raw = _read(lesson);
     if (raw == null || raw['questionSet'] != _fingerprint(lesson)) return null;
@@ -82,14 +93,13 @@ class LessonCheckpointStore {
     );
   }
 
-  Future<void> save(Lesson lesson, LessonCheckpoint? checkpoint) async {
+  Future<bool> save(Lesson lesson, LessonCheckpoint? checkpoint) async {
     try {
       final key = _key(lesson);
       if (checkpoint == null) {
-        await _prefs.remove(key);
-        return;
+        return await _prefs.remove(key);
       }
-      await _prefs.setString(
+      return await _prefs.setString(
         key,
         jsonEncode({
           'index': checkpoint.index,
@@ -102,6 +112,7 @@ class LessonCheckpointStore {
       );
     } catch (_) {
       // The active exercise remains usable when local storage is unavailable.
+      return false;
     }
   }
 }

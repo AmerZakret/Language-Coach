@@ -50,7 +50,7 @@ void main() {
         PreferencesSyncStorage(prefix: 'linguaai_direct_evidence_');
     await auth.init();
     await auth.setGuestSession(
-        id: userA, email: '$userA@guest.lingua.local', token: 'fixture-token');
+        id: userA, email: '$userA@guest.lingua.local', token: userA);
     prefs = await SharedPreferences.getInstance();
     queue = OfflineQueueService.forTesting(
         progressApi: ProgressApiService(), flashcardApi: FlashcardApiService());
@@ -118,7 +118,7 @@ void main() {
                         : TimelineFailure.maintenance);
           }
         }
-        expect(auth.token, status == 401 ? isEmpty : 'fixture-token');
+        expect(auth.token, status == 401 ? isEmpty : userA);
         expect(ClientCompatibility().updateRequired, status == 426);
         if (status == 503) {
           if (collection == 'queue') {
@@ -182,7 +182,7 @@ void main() {
               status));
           await assertion;
           expect(sessionB.isCurrent, true);
-          expect(auth.token, 'fixture-token');
+          expect(auth.token, userA);
           expect(prefs.getString('B-cache'), 'coherent-B');
           expect(timeline.recoveryRequired, true);
           expect(ClientCompatibility().updateRequired, false);
@@ -210,13 +210,17 @@ void main() {
   }
 
   test(
-      'all 15 public durable writers persist provenance before HTTP and stable A retries cannot adopt B',
+      'public durable writers persist provenance before HTTP and stable A retries cannot adopt B',
       () async {
     const routes = [
       ('POST', '/auth/register'),
       ('POST', '/auth/guest'),
       ('PATCH', '/users/profile'),
       ('POST', '/progress/:userId/complete-lesson'),
+      ('POST', '/progress/learning/courses/:courseId/enroll'),
+      ('POST', '/progress/learning/courses/:courseId/attempts'),
+      ('POST', '/progress/learning/attempts/:id/answer'),
+      ('POST', '/progress/learning/attempts/:id/finish'),
       ('DELETE', '/progress/:userId'),
       ('POST', '/flashcards'),
       ('PUT', '/flashcards/:id'),
@@ -239,7 +243,7 @@ void main() {
     expect(routes.map((route) => '${route.$1} ${route.$2}').toSet(), fenced);
     Future<http.Response> dispatch(String method, String path, int index) {
       final url = Uri.parse(
-          '${ApiConfig.baseUrl}${path.replaceAll(':userId', userA).replaceAll(':id', 'resource')}');
+          '${ApiConfig.baseUrl}${path.replaceAll(':userId', userA).replaceAll(':courseId', 'course').replaceAll(':id', 'resource')}');
       final headers = {'X-Idempotency-Key': 'inventory-$index'};
       switch (method) {
         case 'POST':
@@ -258,15 +262,15 @@ void main() {
       for (var i = 0; i < routes.length; i++) {
         await dispatch(routes[i].$1, routes[i].$2, i);
       }
-      expect(requests, 15);
+      expect(requests, routes.length);
       final before = (await SyncStorage.direct.read(owner))!['records'];
-      expect(before, hasLength(15));
+      expect(before, hasLength(routes.length));
       await discoverB();
       for (var i = 0; i < routes.length; i++) {
         await expectLater(dispatch(routes[i].$1, routes[i].$2, i),
             throwsA(isA<TimelineRecoveryRequired>()));
       }
-      expect(requests, 15);
+      expect(requests, routes.length);
       expect((await SyncStorage.direct.read(owner))!['records'], before);
     },
         () => MockClient((request) async {

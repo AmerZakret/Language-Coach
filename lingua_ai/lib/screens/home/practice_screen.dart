@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../core/localization/language_service.dart';
 import '../../core/routes/app_routes.dart';
+import '../../widgets/bottom_nav_bar.dart';
 
 class PracticeScreen extends StatelessWidget {
   const PracticeScreen({super.key});
@@ -33,6 +34,7 @@ class PracticeScreen extends StatelessWidget {
               ),
             ],
           ),
+          bottomNavigationBar: const BottomNavBar(currentIndex: 2),
           body: SafeArea(
             child: Center(
               child: ConstrainedBox(

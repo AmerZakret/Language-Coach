@@ -2,6 +2,7 @@ export interface ProgressState {
   readonly dataTimelineId?: string;
   progressEpoch?: number;
   available?: boolean;
+  lessonCompletionDates?: Record<string, string>;
   lessonScores?: Record<string, number>;
   totalXp: number;
   streak: number;

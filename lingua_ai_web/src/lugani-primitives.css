@@ -1,0 +1,109 @@
+
+:root {
+  --l-control-min: 44px;
+  --l-space-1: 4px;
+  --l-space-2: 8px;
+  --l-space-3: 12px;
+  --l-space-4: 16px;
+  --l-space-6: 24px;
+  --l-radius-small: 8px;
+  --l-rail-compact: 82px;
+  --l-rail-expanded: clamp(220px, 19vw, 290px);
+  --l-hover-elevation: 0 6px 17px #0e0d0c2b;
+  --l-overlay-elevation: 0 12px 36px #0e0d0c54;
+  --l-overlay-scrim: #0e0d0c7a;
+}
+.light {
+  --l-hover-elevation: 0 6px 17px #35221717;
+  --l-overlay-elevation: 0 12px 36px #35221729;
+}
+.lugani-control:disabled { cursor: default; opacity: .58; }
+.lugani-action-danger { background: var(--l-danger); color: var(--l-on-danger); }
+.lugani-shell {
+  --rail-collapse: 0;
+  --rail-width: calc(var(--l-rail-expanded) + (var(--l-rail-compact) - var(--l-rail-expanded)) * var(--rail-collapse));
+  transition: none;
+}
+.lugani-shell[data-collapsed="true"] {
+  --rail-width: calc(var(--l-rail-expanded) + (var(--l-rail-compact) - var(--l-rail-expanded)) * var(--rail-collapse, 1));
+}
+.lugani-rail-links a, .lugani-dock a { position: relative; isolation: isolate; }
+.lugani-rail-links .selected, .lugani-rail-links .selected:hover { background: transparent; }
+.lugani-nav-indicator {
+  position: absolute; z-index: -1; pointer-events: none; inset: 0;
+  border-radius: var(--l-radius-control); background: var(--l-selection);
+}
+.lugani-dock .lugani-nav-indicator { inset: var(--l-space-1); opacity: .64; }
+.lugani-dock .selected .lugani-icon { filter: none; }
+.lugani-motion-icon, .lugani-avatar-content, .lugani-avatar-content > span { display: inline-grid; place-items: center; }
+.lugani-avatar-menu {
+  position: relative; inset: auto; z-index: 30;
+  padding: var(--l-space-1); min-inline-size: 165px;
+  border: 1px solid var(--l-border-subtle); border-radius: var(--l-radius-control); background: var(--l-surface);
+  box-shadow: var(--l-overlay-elevation);
+}
+.lugani-avatar-menu a, .lugani-sheet-links a {
+  display: flex; align-items: center; gap: var(--l-space-2);
+  min-block-size: var(--l-control-min); padding: var(--l-space-1) var(--l-space-3);
+  border-radius: var(--l-radius-small);
+}
+.lugani-avatar-menu a[data-highlighted], .lugani-sheet-links a:hover { background: var(--l-card-hover); }
+.lugani-avatar-menu a:focus-visible { outline-offset: -3px; }
+.lugani-tooltip {
+  z-index: 50; border-radius: var(--l-radius-small);
+  background: var(--l-text); color: var(--l-bg);
+  padding: var(--l-space-1) var(--l-space-2); font-size: .78rem; font-weight: 650;
+  max-inline-size: min(18rem, 85vw); overflow-wrap: anywhere;
+}
+.lugani-dialog-overlay {
+  position: fixed; z-index: 25; inset: 0; background: var(--l-overlay-scrim);
+}
+.lugani-dialog-layer {
+  position: fixed; z-index: 26; inset: 0; display: grid; place-items: center;
+  padding: var(--l-space-4); pointer-events: none;
+}
+.lugani-dialog-content {
+  pointer-events: auto; display: grid; gap: var(--l-space-4);
+  inline-size: min(28rem, 100%); max-block-size: 90dvh; overflow: auto;
+  padding: var(--l-space-6); border: 1px solid var(--l-border-subtle);
+  border-radius: var(--l-radius-panel); background: var(--l-surface);
+  box-shadow: var(--l-overlay-elevation);
+}
+.lugani-result-icon { --l-icon-size: 32px; color: var(--l-success); }
+.lugani-dialog-content h2 { font-size: 1.35rem; line-height: 1.15; margin: 0; }
+.lugani-dialog-layer-sheet { place-items: end center; padding: 0; }
+.lugani-dialog-layer-sheet .lugani-dialog-content {
+  inline-size: min(35rem, 100%); border-end-start-radius: 0; border-end-end-radius: 0;
+  padding-block-end: max(var(--l-space-6), env(safe-area-inset-bottom));
+}
+.lugani-sheet-title { display: flex; align-items: center; justify-content: space-between; gap: var(--l-space-2); }
+.lugani-sheet-links { display: grid; gap: var(--l-space-1); }
+.lugani-progress {
+  display: block; inline-size: 100%; min-inline-size: 0; block-size: 11px;
+  background: var(--l-track); border-radius: 999px; overflow: hidden;
+}
+.lugani-progress [data-slot="progress-indicator"] {
+  display: block; block-size: 100%; background: var(--l-action-fill); border-radius: inherit;
+}
+.lugani-daily .lugani-progress { margin-block-start: 15px; }
+.lugani-daily .lugani-progress [data-slot="progress-indicator"] { background: var(--l-sage); }
+.lugani-path-row .lugani-progress { block-size: 7px; }
+.lugani-skeleton { background: var(--l-track); border-radius: var(--l-radius-small); }
+.lugani-loading-line { block-size: 9px; inline-size: min(70%, 11rem); margin-block-start: 16px; }
+.lugani-unit-placeholder { block-size: 82px; margin-block-start: var(--l-space-4); }
+.lugani-unit-panel { min-block-size: 0; overflow: hidden; }
+.lugani-unit-panel[data-state="open"] .lugani-path-row a:focus-visible { outline-offset: -3px; }
+.lugani-switch {
+  position: relative; flex: none; display: inline-flex; align-items: center;
+  inline-size: 44px; block-size: 26px; padding: 2px; border: 1px solid var(--l-border);
+  border-radius: 999px; background: var(--l-surface2); cursor: pointer;
+  transition: background-color var(--l-speed) var(--l-ease), border-color var(--l-speed) var(--l-ease);
+}
+.lugani-switch::after { content: ""; position: absolute; inset: -9px 0; }
+.lugani-switch[data-state="checked"] { background: var(--l-action-fill); border-color: var(--l-action); }
+.lugani-switch-thumb {
+  position: relative; display: block; inline-size: 18px; block-size: 18px; flex: none;
+  inset-inline-start: 0; border-radius: 50%; background: var(--l-muted);
+  transition: inset-inline-start var(--l-speed) var(--l-ease);
+}
+.lugani-switch[data-state="checked"] .lugani-switch-thumb { inset-inline-start: 18px; background: var(--l-on-action); }

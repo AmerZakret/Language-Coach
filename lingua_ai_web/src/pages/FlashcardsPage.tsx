@@ -52,12 +52,18 @@ function reviewedCard(card: CardData, score: number): CardData {
 
 const SCORE_KEYS = ["forgot", "hard", "okay", "easy", "very_easy", "perfect"];
 
-export function FlashcardsPage() {
+type FlashcardSuggestion = { flashcardPhrase?: unknown; translation?: unknown; targetLanguage?: unknown; owner?: unknown };
+
+export function FlashcardsPage({ suggestion }: { suggestion?: FlashcardSuggestion | null } = {}) {
   const { user, isGuest, token } = useAuth();
   const queueOwner = getUserProgressKey(user, isGuest, token);
   const localOnly = queueOwner === 'local_guest';
   const { t } = useLanguage();
   const { targetLanguage } = useTargetLanguage();
+  const suggestedWord = suggestion?.targetLanguage === targetLanguage && suggestion?.owner === queueOwner
+    && typeof suggestion.flashcardPhrase === "string" ? suggestion.flashcardPhrase : "";
+  const suggestedTranslation = typeof suggestion?.translation === "string" ? suggestion.translation : "";
+  const usedSuggestion = useRef(false);
   const captureContext = useSessionGuard(queueOwner, targetLanguage);
   const userId = user?.id || user?.email || (isGuest ? 'guest@lingua.ai' : 'unknown');
   const { isOffline } = useNetwork();
@@ -268,7 +274,13 @@ export function FlashcardsPage() {
       setAllCards([]);
       setDueCards([]);
       setOriginalDueCards([]);
-      setModal(null);
+      if (suggestedWord && suggestedTranslation && !usedSuggestion.current) {
+        usedSuggestion.current = true;
+        setFormData({ targetWord: suggestedWord, turkishTranslation: suggestedTranslation, exampleSentence: "", note: "" });
+        setModal("add");
+      } else {
+        setModal(null);
+      }
       setSelectedCard(null);
       setDeleteConfirmId(null);
       setSuccessMsg(null);
@@ -279,7 +291,7 @@ export function FlashcardsPage() {
       return fetchCards();
     });
     return () => { active = false; };
-  }, [user, targetLanguage, captureContext, fetchCards, scope]);
+  }, [user, targetLanguage, captureContext, fetchCards, scope, suggestedWord, suggestedTranslation]);
 
   useEffect(() => {
     const handleFullscreenChange = () => {

@@ -12,7 +12,8 @@ export interface Question {
     | 'multiple_choice'
     | 'fill_blank'
     | 'grammar_correction'
-    | 'meaning_match';
+    | 'meaning_match'
+    | 'vocabulary_match';
 }
 
 export interface Lesson {
@@ -28,4 +29,11 @@ export interface Lesson {
   xpReward: number;
   questionCount?: number;
   questions?: Question[];
+  curriculum?: {
+    courseId: string;
+    unitId: string;
+    order: number;
+    checkpoint: "unavailable";
+    skipTest: "unavailable";
+  };
 }

@@ -6,6 +6,7 @@ import '../../screens/home/home_screen.dart';
 import '../../screens/home/practice_screen.dart';
 import '../../screens/lessons/lesson_screen.dart';
 import '../../screens/lessons/lesson_result_screen.dart';
+import '../../screens/lessons/managed_attempt_screen.dart';
 import '../../screens/coach/ai_coach_screen.dart';
 import '../../screens/profile/profile_screen.dart';
 import '../../screens/writing/writing_practice_screen.dart';
@@ -24,8 +25,10 @@ class AppRoutes {
   static const String practice = '/practice';
   static const String lesson = '/lesson';
   static const String lessonResult = '/lesson-result';
+  static const String managedLearning = '/learning-attempt';
   static const String aiCoach = '/ai-coach';
   static const String profile = '/profile';
+  static const String settings = '/settings';
   static const String writing = '/writing';
   static const String flashcards = '/flashcards';
   static const String flashcardsReview = '/flashcards-review';
@@ -48,8 +51,10 @@ class AppRoutes {
       practice: _signedIn(const PracticeScreen(), workspace: true),
       lesson: _signedIn(const LessonScreen()),
       lessonResult: _signedIn(const LessonResultScreen()),
+      managedLearning: _signedIn(const ManagedAttemptScreen()),
       aiCoach: _signedIn(const AiCoachScreen(), workspace: true),
       profile: _signedIn(const ProfileScreen(), workspace: true),
+      settings: _signedIn(const ProfileScreen(settings: true), workspace: true),
       writing: _signedIn(const WritingPracticeScreen(), workspace: true),
       flashcards: _signedIn(const FlashcardsScreen(), workspace: true),
       flashcardsReview: _signedIn(const FlashcardReviewScreen()),

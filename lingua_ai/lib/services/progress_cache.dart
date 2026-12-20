@@ -12,11 +12,13 @@ class ProgressSnapshot {
   final List<double> activity;
   final Map<String, int> lessonScores;
   final bool available;
+  final Map<String, DateTime>? completionDates;
   ProgressSnapshot(
       {this.totalXp = 0,
       this.progressEpoch,
       this.streak = 0,
       this.available = true,
+      this.completionDates,
       Map<String, int>? lessonScores,
       Set<String>? lessonIds,
       List<double>? activity})
@@ -37,6 +39,7 @@ class ProgressSnapshot {
     }
     final ids = <String>{};
     final scores = <String, int>{};
+    final dates = <String, DateTime>{};
     for (final row in rows) {
       if (row is! Map ||
           row['lessonId'] is! String ||
@@ -46,6 +49,9 @@ class ProgressSnapshot {
       }
       final id = row['lessonId'] as String;
       ids.add(id);
+      final rawDate = row['completedAt'];
+      final date = rawDate is String ? DateTime.tryParse(rawDate) : null;
+      if (date != null) dates[id] = date;
       if (row['score'] != null) scores[id] = row['score'] as int;
     }
     return ProgressSnapshot(
@@ -53,7 +59,8 @@ class ProgressSnapshot {
         progressEpoch: response['progressEpoch'] as int,
         streak: stats['streak'] as int,
         lessonIds: ids,
-        lessonScores: scores);
+        lessonScores: scores,
+        completionDates: dates.length == ids.length ? dates : null);
   }
   static String key(String owner, String language) =>
       owner == 'local_guest' ? 'progress_${owner}_${language}_snapshot' :
@@ -101,6 +108,7 @@ class ProgressSnapshot {
       return ProgressSnapshot(
           progressEpoch: data['progressEpoch'] as int?,
           lessonScores: Map<String, int>.from(scores),
+          completionDates: _readDates(data['completionDates'], (data['lessonIds'] as List).cast<String>()),
           totalXp: data['totalXp'] as int,
           streak: data['streak'] as int,
           lessonIds: Set<String>.from(data['lessonIds']),
@@ -132,6 +140,18 @@ class ProgressSnapshot {
         activity: activity);
   }
 
+  static Map<String, DateTime>? _readDates(Object? value, List<String> ids) {
+    if (value is! Map || value.length != ids.length) return null;
+    final dates = <String, DateTime>{};
+    for (final id in ids) {
+      final raw = value[id];
+      final date = raw is String ? DateTime.tryParse(raw) : null;
+      if (date == null) return null;
+      dates[id] = date;
+    }
+    return dates;
+  }
+
   bool get valid =>
       available &&
       ProgressEpoch.valid(totalXp) &&
@@ -148,6 +168,7 @@ class ProgressSnapshot {
         'completedLessons': lessonIds
             .map((id) => {
                   'lessonId': id,
+                  if (completionDates?[id] case final date?) 'completedAt': date.toIso8601String(),
                   if (lessonScores.containsKey(id)) 'score': lessonScores[id]
                 })
             .toList(),
@@ -167,6 +188,7 @@ class ProgressSnapshot {
         streak: progress.streak,
         lessonIds: progress.lessonIds,
         lessonScores: progress.lessonScores,
+        completionDates: progress.completionDates,
         activity: activity.map((n) => (n as num).toDouble()).toList());
   }
 
@@ -182,6 +204,8 @@ class ProgressSnapshot {
           'schemaVersion': 2,
           if (progressEpoch != null) 'progressEpoch': progressEpoch,
           'lessonScores': lessonScores,
+          if (completionDates case final dates?)
+            'completionDates': dates.map((id, date) => MapEntry(id, date.toIso8601String())),
           'totalXp': totalXp,
           'streak': streak,
           'lessonIds': lessonIds.toList(),
@@ -222,7 +246,8 @@ class ProgressSnapshot {
         lessonScores: scores,
         streak: reset ? 0 : streak,
         lessonIds: ids,
-        activity: reset ? null : activity);
+        activity: reset ? null : activity,
+        completionDates: reset ? null : completionDates);
   }
 
   static Future<void> resetOwner(SharedPreferences prefs, String owner) async {

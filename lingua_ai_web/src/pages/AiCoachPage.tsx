@@ -25,18 +25,22 @@ const STARTER_PROMPTS = [
   { Icon: ShoppingCart, key: "prompt_shopping" },
 ];
 
-export function AiCoachPage() {
+type PhraseSuggestion = { practicePhrase?: unknown; targetLanguage?: unknown; owner?: unknown };
+
+export function AiCoachPage({ suggestion }: { suggestion?: PhraseSuggestion | null } = {}) {
   const { user, isGuest, token } = useAuth();
   const { language, t } = useLanguage();
   const { targetLanguage } = useTargetLanguage();
   const { isOffline } = useNetwork();
   const ownerNamespace = getUserProgressKey(user, isGuest, token);
+  const suggestedPhrase = suggestion?.targetLanguage === targetLanguage && suggestion?.owner === ownerNamespace &&
+    typeof suggestion.practicePhrase === "string" ? suggestion.practicePhrase : "";
   const captureSession = useSessionGuard(ownerNamespace, targetLanguage);
   const [recoveryRevision, setRecoveryRevision] = useState(0);
   useEffect(() => subscribeIntentAcknowledgements(ownerNamespace, () => setRecoveryRevision(value => value + 1)), [ownerNamespace]);
 
   const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [input, setInput] = useState(() => drafts.read(targetLanguage) ?? "");
+  const [input, setInput] = useState(() => drafts.read(targetLanguage) || suggestedPhrase);
   const [isTyping, setIsTyping] = useState(false);
   const [historyLoading, setHistoryLoading] = useState(true);
   const [recoveryMessage, setRecoveryMessage] = useState<string | null>(null);
@@ -60,7 +64,7 @@ export function AiCoachPage() {
       visibleContext.current = captureSession;
       setMessages(prev => isCurrent() ? [] : prev);
       setRecoveryMessage(prev => isCurrent() ? null : prev);
-      setInput(prev => isCurrent() ? drafts.read(targetLanguage) ?? "" : prev);
+      setInput(prev => isCurrent() ? (drafts.read(targetLanguage) || suggestedPhrase) : prev);
       setSendingDisabled(false);
     }
     setIsTyping(prev => isCurrent() ? false : prev);
@@ -82,7 +86,7 @@ export function AiCoachPage() {
     };
     loadHistory();
     return () => { cancelled = true; };
-  }, [captureSession, targetLanguage, isOffline, token, recoveryRevision]);
+  }, [captureSession, targetLanguage, isOffline, token, recoveryRevision, suggestedPhrase]);
 
   useEffect(() => { endRef.current?.scrollIntoView({ block: "nearest" }); }, [messages, isTyping, historyLoading]);
 

@@ -1,9 +1,11 @@
+const curriculumLevels = [
+  'Beginner', 'Elementary', 'Pre-Intermediate',
+  'Intermediate', 'Upper-Intermediate', 'Advanced',
+];
+
 bool isLessonLocked(Lesson lesson, List<Lesson> catalog, Set<String> completed) {
   if (completed.contains(lesson.id)) return false;
-  const levels = [
-    'Beginner', 'Elementary', 'Pre-Intermediate',
-    'Intermediate', 'Upper-Intermediate', 'Advanced',
-  ];
+  const levels = curriculumLevels;
   final index = levels.indexOf(lesson.curriculumLevel);
   if (index <= 0) return false;
   return levels.take(index).any((level) {
@@ -70,6 +72,8 @@ class Lesson {
 
   final int duration;
   final int xpReward;
+  final int? questionCount;
+  final LegacyPlacement? curriculum;
   final List<Question> questions;
   final double progress; // 0.0 to 1.0
 
@@ -83,6 +87,8 @@ class Lesson {
     this.level,
     required this.duration,
     required this.xpReward,
+    this.questionCount,
+    this.curriculum,
     required this.questions,
     this.progress = 0.0,
   });
@@ -115,6 +121,8 @@ class Lesson {
           json['durationMinutes'] ??
           0, // Fallback for 'durationMinutes'
       xpReward: json['xpReward'] ?? 0,
+      questionCount: json['questionCount'] is int ? json['questionCount'] as int : null,
+      curriculum: LegacyPlacement.parse(json['curriculum']),
       questions:
           (json['questions'] as List?)
               ?.map((q) => Question.fromJson(q))
@@ -135,8 +143,39 @@ class Lesson {
       if (level != null) 'level': level,
       'duration': duration,
       'xpReward': xpReward,
+      if (questionCount != null) 'questionCount': questionCount,
+      if (curriculum != null) 'curriculum': curriculum!.toJson(),
       'questions': questions.map((q) => q.toJson()).toList(),
       'progress': progress,
     };
   }
+}
+
+class LegacyPlacement {
+  const LegacyPlacement(this.courseId, this.unitId, this.order);
+
+  final String courseId;
+  final String unitId;
+  final int order;
+
+  static LegacyPlacement? parse(Object? value) {
+    if (value case {
+      'courseId': final String courseId,
+      'unitId': final String unitId,
+      'order': final int order,
+      'checkpoint': 'unavailable',
+      'skipTest': 'unavailable',
+    } when courseId.isNotEmpty && unitId.isNotEmpty && order > 0) {
+      return LegacyPlacement(courseId, unitId, order);
+    }
+    return null;
+  }
+
+  Map<String, dynamic> toJson() => {
+    'courseId': courseId,
+    'unitId': unitId,
+    'order': order,
+    'checkpoint': 'unavailable',
+    'skipTest': 'unavailable',
+  };
 }

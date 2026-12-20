@@ -1,7 +1,13 @@
+import { Button } from "../components/ui/button";
+import { Input } from "../components/ui/input";
+import { Switch } from "../components/ui/switch";
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "../components/ui/dialog";
+import { FeedbackMessage } from "../design/motion-boundary";
+import { playFeedback } from "../utils/soundService";
+import { LuganiIcon } from "../components/common/LuganiIcon";
 import { Link } from 'react-router-dom';
 import { AccountDeletion } from '../components/AccountSafety';
 import { useState, useEffect } from "react";
-import { LogOut, Check } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { useLanguage } from "../context/LanguageContext";
 import { useTargetLanguage } from "../context/TargetLanguageContext";
@@ -21,7 +27,7 @@ const INTERFACE_LANGS = [
 
 const TARGET_LANGS = ["English", "German", "Spanish", "French", "Arabic"];
 
-export function ProfilePage() {
+export function ProfilePage({ settings = false }: { settings?: boolean }) {
   const { user, isGuest, logout, updateUser, token } = useAuth();
   const [logoutError, setLogoutError] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
@@ -29,7 +35,7 @@ export function ProfilePage() {
   const { language, setLanguage, t } = useLanguage();
   const { targetLanguage, setTargetLanguage } = useTargetLanguage();
   const { progress, resetProgress } = useProgress();
-  const { soundEnabled, toggleSound } = useSound();
+  const { soundEnabled, toggleSound, hapticsEnabled, toggleHaptics, reducedMotion, toggleReducedMotion } = useSound();
   const { isDark, toggleTheme } = useTheme();
 
   const [name, setName] = useState(user?.name || "");
@@ -62,26 +68,30 @@ export function ProfilePage() {
       }
       if (!isCurrent()) return;
       setSaved(true);
+      playFeedback("confirm");
       setTimeout(() => { if (isCurrent()) setSaved(false); }, 2000);
     } catch {
-      if (isCurrent()) setSaveError(true);
+      if (isCurrent()) {
+        setSaveError(true);
+        playFeedback("notification");
+      }
     }
   };
 
   return (
     <section className="lugani-reading lugani-profile">
-      <h1>{t("profile_settings_title")}</h1>
+      <h1>{t(settings ? "settings" : "profile_settings_title")}</h1>
 
       <section className="lugani-settings-section">
         <h2>{t("account_settings")}</h2>
         <p><strong>{userName}</strong>{userEmail && <span className="lugani-muted block">{userEmail}</span>}</p>
         {!isGuest && <form className="space-y-3" onSubmit={event => { event.preventDefault(); void handleSave(); }}>
           <label htmlFor="profile-name">{t("full_name")}</label>
-          <input id="profile-name" name="name" autoComplete="name" className="form-input" value={name}
+          <Input id="profile-name" name="name" autoComplete="name" value={name}
             onChange={event => setName(event.target.value)} required />
-          <button className="btn-primary" type="submit">{t("save_settings")}</button>
-          {saved && <span className="lugani-saved" role="status"><Check size={17} aria-hidden="true" />{t("settings_saved")}</span>}
-          {saveError && <p role="alert" className="lugani-form-error rounded-lg p-2">{t("profile_save_failed")}</p>}
+          <Button type="submit">{t("save_settings")}</Button>
+          {saved && <FeedbackMessage className="lugani-saved"><LuganiIcon name="check" />{t("settings_saved")}</FeedbackMessage>}
+          {saveError && <FeedbackMessage tone="error" className="lugani-form-error rounded-lg p-2">{t("profile_save_failed")}</FeedbackMessage>}
         </form>}
       </section>
 
@@ -100,14 +110,20 @@ export function ProfilePage() {
           </select>
         </label>
         <label className="lugani-setting-check">
-          <input type="checkbox" checked={soundEnabled} onChange={toggleSound} />{t("sound_effects")}
+          <Switch id="lugani-sound" checked={soundEnabled} onCheckedChange={toggleSound} />{t("sound_effects")}
         </label>
       </section>
 
       <section className="lugani-settings-section">
         <h2>{t("appearance")}</h2>
         <label className="lugani-setting-check">
-          <input type="checkbox" checked={isDark} onChange={toggleTheme} />{t("dark_mode_setting")}
+          <Switch id="lugani-dark" checked={isDark} onCheckedChange={() => { toggleTheme(); playFeedback("toggle"); }} />{t("dark_mode_setting")}
+        </label>
+        <label className="lugani-setting-check">
+          <Switch id="lugani-haptics" checked={hapticsEnabled} onCheckedChange={toggleHaptics} />{t("haptic_feedback")}
+        </label>
+        <label className="lugani-setting-check">
+          <Switch id="lugani-reduced-motion" checked={reducedMotion} onCheckedChange={toggleReducedMotion} />{t("reduce_motion")}
         </label>
       </section>
 
@@ -122,15 +138,19 @@ export function ProfilePage() {
         </dl>
         {pendingResetEpoch !== null && (progress.progressEpoch ?? pendingResetEpoch) === pendingResetEpoch &&
           <p role="status">{t("reset_pending")}</p>}
-        {!resetConfirm ? (
-          <button type="button" onClick={() => { setResetError(false); setResetConfirm(true); }} className="btn-secondary">{t("reset_progress_btn")}</button>
-        ) : (
-          <div className="lugani-reset-confirm">
-            <p>{t("reset_confirm_msg")}</p>
+        <Dialog open={resetConfirm} onOpenChange={open => {
+          if (resetSaving) return;
+          if (open) setResetError(false);
+          setResetConfirm(open);
+        }}>
+          <DialogTrigger asChild><Button variant="outline">{t("reset_progress_btn")}</Button></DialogTrigger>
+          <DialogContent open={resetConfirm}>
+            <DialogTitle>{t("reset_progress_btn")}</DialogTitle>
+            <DialogDescription>{t("reset_confirm_msg")}</DialogDescription>
             {resetError && <p role="alert">{t("profile_save_failed")}</p>}
             <div className="flex flex-wrap gap-2 mt-3">
-              <button type="button" onClick={() => setResetConfirm(false)} className="btn-secondary">{t("cancel")}</button>
-              <button type="button" disabled={resetSaving} onClick={async () => {
+              <DialogClose asChild><Button variant="outline" disabled={resetSaving}>{t("cancel")}</Button></DialogClose>
+              <Button variant="danger" disabled={resetSaving} onClick={async () => {
                 const isCurrent = captureSession();
                 if (!isCurrent()) return;
                 setResetSaving(true);
@@ -138,32 +158,36 @@ export function ProfilePage() {
                 try {
                   const status = await resetProgress();
                   if (isCurrent() && status !== 'cancelled') {
+                    if (status === "saved") playFeedback("confirm");
                     setResetConfirm(previous => isCurrent() ? false : previous);
                     setPendingResetEpoch(previous => isCurrent()
                       ? status === 'pending' ? (progress.progressEpoch ?? 0) : null
                       : previous);
                   }
                 } catch {
-                  if (isCurrent()) setResetError(previous => isCurrent() ? true : previous);
+                  if (isCurrent()) {
+                    setResetError(previous => isCurrent() ? true : previous);
+                    playFeedback("notification");
+                  }
                 } finally {
                   if (isCurrent()) setResetSaving(previous => isCurrent() ? false : previous);
                 }
-              }} className="btn-danger">{t("yes_reset_all")}</button>
+              }}>{t("yes_reset_all")}</Button>
             </div>
-          </div>
-        )}
+          </DialogContent>
+        </Dialog>
       </section>
       <Link className="btn-secondary my-3" to="/privacy">{t('privacy_title')}</Link>
       {token && <AccountDeletion key={user?.id} guest={isGuest} />}
-      {logoutError && <p role="alert">{t('logout_unconfirmed')}</p>}
+      {logoutError && <FeedbackMessage tone="error">{t('logout_unconfirmed')}</FeedbackMessage>}
       <button type="button" disabled={loggingOut} onClick={async () => {
         if (!window.confirm(t('logout_confirm'))) return;
         setLogoutError(false);
         setLoggingOut(true);
         try { await logout(); }
-        catch { setLogoutError(true); }
+        catch { setLogoutError(true); playFeedback("notification"); }
         finally { setLoggingOut(false); }
-      }} className="btn-secondary lugani-logout mt-5"><LogOut size={17} aria-hidden="true" />{t("logout")}</button>
+      }} className="btn-secondary lugani-logout mt-5"><LuganiIcon name="arrow-right" className="lugani-directional" />{t("logout")}</button>
     </section>
   );
 }

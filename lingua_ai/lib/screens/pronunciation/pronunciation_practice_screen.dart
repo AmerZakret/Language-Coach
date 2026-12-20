@@ -3,6 +3,7 @@ import 'dart:async';
 import 'dart:io';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import '../../services/sound_service.dart';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:record/record.dart';
@@ -51,6 +52,7 @@ class _PronunciationPracticeScreenState extends State<PronunciationPracticeScree
   late int _scopeLanguage;
   int _generation = 0;
   Future<void> _audioTail = Future.value();
+  final _mediaFocus = Object();
   Timer? _recordingTimer;
   bool _recorderActive = false;
   bool _isRecording = false;
@@ -68,6 +70,7 @@ class _PronunciationPracticeScreenState extends State<PronunciationPracticeScree
   @override
   void initState() {
     super.initState();
+    unawaited(SoundService().beginMedia(_mediaFocus));
     WidgetsBinding.instance.addObserver(this);
     _scopeSession = AuthService().captureSession();
     _scopeLanguage = TargetLanguageService().languageVersion;
@@ -101,7 +104,8 @@ class _PronunciationPracticeScreenState extends State<PronunciationPracticeScree
         try {
           await _recordingPlayer?.dispose();
         } finally {
-          await _flutterTts.stop();
+          try { await _flutterTts.stop(); }
+          finally { SoundService().endMedia(_mediaFocus); }
         }
       }
     });

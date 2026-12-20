@@ -88,6 +88,7 @@ export const resetProgress = (userKey: string, targetLanguage: TargetLanguage): 
 export function overlayPendingProgress(base: ProgressState, payloads: any[], resetPending: boolean): ProgressState {
   const state = { ...(resetPending ? DEFAULT_PROGRESS : base),
     completedLessonIds: [...(resetPending ? [] : base.completedLessonIds)],
+    lessonCompletionDates: resetPending ? undefined : base.lessonCompletionDates,
     lessonScores: { ...(resetPending ? {} : base.lessonScores) } };
   for (const payload of payloads) {
     if (typeof payload.lessonId !== 'string' || !payload.lessonId ||

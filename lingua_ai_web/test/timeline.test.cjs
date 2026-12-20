@@ -210,13 +210,15 @@ for (const id of [A, B]) test(`10C reconnect compatibility precedes drain: ${id 
 test('10C central mutation inventory refuses missing provenance for every durable route; reads remain header-free', async () => {
   const { tab } = await ready();
   tab.dispatch = async () => ({ data: {} });
-  const routes = [['post', '/auth/register'], ['post', '/auth/guest'], ['patch', '/users/profile'], ['post', `/progress/${userId}/complete-lesson`], ['delete', `/progress/${userId}`], ['post', '/flashcards'], ['put', '/flashcards/card'], ['delete', '/flashcards/card'], ['put', '/flashcards/card/review'], ['post', '/community/posts'], ['put', '/community/posts/post'], ['delete', '/community/posts/post'], ['post', '/community/posts/post/like'], ['post', '/ai-coach/chat'], ['delete', '/ai-coach/clear']];
+  const routes = [['post', '/auth/register'], ['post', '/auth/guest'], ['patch', '/users/profile'], ['post', `/progress/${userId}/complete-lesson`], ['delete', `/progress/${userId}`], ['post', '/flashcards'], ['put', '/flashcards/card'], ['delete', '/flashcards/card'], ['put', '/flashcards/card/review'], ['post', '/community/posts'], ['put', '/community/posts/post'], ['delete', '/community/posts/post'], ['post', '/community/posts/post/like'], ['post', '/ai-coach/chat'], ['delete', '/ai-coach/clear'],
+    ['post', '/progress/learning/courses/fixture-course/enroll'], ['post', '/progress/learning/courses/fixture-course/attempts'],
+    ['post', '/progress/learning/attempts/fixture-attempt/answer'], ['post', '/progress/learning/attempts/fixture-attempt/finish']];
   // Source-execute the server inventory, so adding a durable route requires client coverage.
   const fs = require('node:fs'), path = require('node:path'), ts = require('typescript'), vm = require('node:vm');
   const module = { exports: {} };
   vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.resolve(__dirname, '../../lingua_ai_backend/src/compatibility/protocol-contract.ts'), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText, { module, exports: module.exports });
   const expected = Array.from(module.exports.PUBLIC_WRITER_INVENTORY).filter(row => row[2] === 'FENCED').map(row => row.slice(0, 2).join(' ')).sort();
-  const actual = routes.map(([method, route]) => method.toUpperCase() + ' ' + route.replace(userId, ':userId').replace('/flashcards/card', '/flashcards/:id').replace('/community/posts/post', '/community/posts/:id')).sort();
+  const actual = routes.map(([method, route]) => method.toUpperCase() + ' ' + route.replace(userId, ':userId').replace('/flashcards/card', '/flashcards/:id').replace('/community/posts/post', '/community/posts/:id').replace('/courses/fixture-course', '/courses/:courseId').replace('/attempts/fixture-attempt', '/attempts/:id')).sort();
   assert.deepEqual(actual, expected);
   for (const [method, path] of routes) {
     const send = config => ['post', 'put', 'patch'].includes(method) ? tab.client[method](path, {}, config) : tab.client[method](path, config);

@@ -1,36 +1,47 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
-import { soundService } from '../utils/soundService';
+import { createContext, useContext, useEffect, useState } from "react";
+import type { ReactNode } from "react";
+import { soundService } from "../utils/soundService";
 
-interface SoundContextType {
-  soundEnabled: boolean;
-  toggleSound: () => void;
-}
-
-const SoundContext = createContext<SoundContextType>({
-  soundEnabled: true,
-  toggleSound: () => {},
+const SoundContext = createContext({
+  soundEnabled: true, toggleSound: () => {},
+  hapticsEnabled: false, toggleHaptics: () => {},
+  reducedMotion: false, toggleReducedMotion: () => {},
 });
 
-export const SoundProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [soundEnabled, setSoundEnabled] = useState(() => {
-    const stored = localStorage.getItem('sound_enabled');
-    return stored !== null ? stored === 'true' : true;
-  });
+export function SoundProvider({ children }: { children: ReactNode }) {
+  const [soundEnabled, setSoundEnabled] = useState(() => localStorage.getItem("sound_enabled") !== "false");
+  const [hapticsEnabled, setHapticsEnabled] = useState(() => localStorage.getItem("lugani_haptics") === "true");
+  const [reducedMotion, setReducedMotion] = useState(() => localStorage.getItem("lugani_reduced_motion") === "true");
 
   useEffect(() => {
-    localStorage.setItem('sound_enabled', String(soundEnabled));
+    localStorage.setItem("sound_enabled", String(soundEnabled));
     soundService.setEnabled(soundEnabled);
   }, [soundEnabled]);
+  useEffect(() => {
+    localStorage.setItem("lugani_haptics", String(hapticsEnabled));
+    soundService.setHaptics(hapticsEnabled);
+  }, [hapticsEnabled]);
+  useEffect(() => {
+    localStorage.setItem("lugani_reduced_motion", String(reducedMotion));
+    document.documentElement.dataset.reducedMotion = String(reducedMotion);
+  }, [reducedMotion]);
 
-  const toggleSound = () => {
-    setSoundEnabled(prev => !prev);
-  };
-
-  return (
-    <SoundContext.Provider value={{ soundEnabled, toggleSound }}>
-      {children}
-    </SoundContext.Provider>
-  );
-};
+  return <SoundContext.Provider value={{
+    soundEnabled, toggleSound: () => {
+      soundService.setEnabled(!soundEnabled);
+      setSoundEnabled(!soundEnabled);
+      soundService.play("toggle");
+    },
+    hapticsEnabled, toggleHaptics: () => {
+      soundService.setHaptics(!hapticsEnabled);
+      setHapticsEnabled(!hapticsEnabled);
+      soundService.play("toggle");
+    },
+    reducedMotion, toggleReducedMotion: () => {
+      setReducedMotion(!reducedMotion);
+      soundService.play("toggle");
+    },
+  }}>{children}</SoundContext.Provider>;
+}
 
 export const useSound = () => useContext(SoundContext);

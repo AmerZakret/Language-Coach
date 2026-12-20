@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
+     width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-labelledby="title">
+  <title id="title">Lugani symbol</title>
+  <g id="L" inkscape:label="Curved L" inkscape:groupmode="layer">
+    <path id="curved-L" inkscape:label="L silhouette" fill="#FF913E" fill-rule="evenodd" d="M211.775 34.85 C276.875 34.85 313.475 69.05 313.475 127.55 C313.475 158.45 304.925 182 297.575 209.6 C282.875 264.8 276.275 351.35 276.275 458.45 C276.275 672.95 284.375 722 439.325 722 C574.175 722 709.325 669.8 828.425 669.8 C911.375 669.8 962.525 705.2 962.525 764.9 C962.525 810.8 895.625 884.6 808.325 989.15 C818.975 913.55 846.425 874.85 747.725 874.85 C596.075 874.85 401.375 909.05 256.925 909.05 C140.675 909.05 61.475 830.45 61.475 716.3 V197.6 C61.475 105.95 130.925 34.85 211.775 34.85 Z"/>
+  </g>
+  <g id="speech" inkscape:label="Speech bubble" inkscape:groupmode="layer">
+    <path id="speech-bubble" inkscape:label="Orange speech bubble" fill="#FE6D1E" fill-rule="evenodd" d="M663.575 240.95 C779.825 240.95 862.925 298.7 862.925 381.8 C862.925 479 733.025 574.25 592.325 574.25 C549.575 574.25 512.675 567.2 481.175 554.3 L383.525 631.7 L437.225 527.15 C408.725 504.95 391.775 474.05 391.775 437.45 C391.775 334.7 520.475 240.95 663.575 240.95 Z"/>
+  </g>
+</svg>

@@ -1,3 +1,6 @@
+import { playFeedback } from "../utils/soundService";
+import { getLevelFromXp } from "../utils/levelUtils";
+import { todayCompletionCount } from "../utils/learningOverview";
 import { dataTimeline } from '../utils/dataTimeline';
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import type { ProgressState } from '../types/progress';
@@ -92,6 +95,7 @@ export const ProgressProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       throw new Error('Lesson language does not match the selected language');
     }
     if (!validLessonScore(score)) throw new Error('Invalid completion score');
+    const before = displayScope === scope ? progress : DEFAULT_PROGRESS;
     let actionId: string | undefined;
     const epoch = getOwnerProgressEpoch(userKey);
     if (backendSession) {
@@ -121,8 +125,22 @@ export const ProgressProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         pending.some(action => action.type === 'reset-progress' && dataTimeline.provenance(action) === 'CURRENT'))) {
       return 'cancelled';
     }
-    return actionId && pending.some(action => action.id === actionId)
-      ? 'pending' : 'saved';
+    if (actionId && pending.some(action => action.id === actionId)) return "pending";
+    if (displayCurrent()) {
+      try {
+        const after = loadProgress(userKey, language);
+        const beforeToday = todayCompletionCount(before.lessonCompletionDates);
+        const afterToday = todayCompletionCount(after.lessonCompletionDates);
+        const levelUp = before.available && after.available && after.totalXp > before.totalXp &&
+          getLevelFromXp(after.totalXp) !== getLevelFromXp(before.totalXp);
+        const streak = before.available && after.available && after.streak > before.streak;
+        playFeedback(levelUp ? "levelUp" : streak ? "streak"
+          : beforeToday === 0 && (afterToday ?? 0) > 0 ? "achievement" : "lessonComplete");
+      } catch {
+        // Feedback cannot change the result of an acknowledged completion.
+      }
+    }
+    return "saved";
   };
 
   const handleResetProgress: ProgressContextType['resetProgress'] = async () => {

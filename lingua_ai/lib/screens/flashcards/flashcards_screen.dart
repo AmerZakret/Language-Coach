@@ -9,6 +9,7 @@ import '../../core/routes/app_routes.dart';
 import '../../core/localization/language_service.dart';
 import '../../core/localization/target_language_service.dart';
 import '../../models/flashcard.dart';
+import '../../widgets/lugani_learning.dart';
 import '../../services/flashcard_service.dart';
 import '../../services/offline_queue_service.dart';
 import '../../services/theme_service.dart';
@@ -37,6 +38,23 @@ class _FlashcardsScreenState extends State<FlashcardsScreen> {
     _queueChanges = OfflineQueueService().changes.listen((_) => _readQueue());
     unawaited(_readQueue());
     _refreshCards();
+  }
+
+  bool _checkedRoute = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_checkedRoute) return;
+    _checkedRoute = true;
+    final phrase = ModalRoute.of(context)?.settings.arguments;
+    if (phrase is! LuganiPhrase || phrase.language != TargetLanguageService().currentLanguage) return;
+    final session = AuthService().captureSession();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && session.isDataCurrent && phrase.language == TargetLanguageService().currentLanguage) {
+        _showAddEditDialog(phrase: phrase);
+      }
+    });
   }
 
   int _timelineRevision = DataTimeline().revision;
@@ -96,14 +114,14 @@ class _FlashcardsScreenState extends State<FlashcardsScreen> {
     }
   }
 
-  void _showAddEditDialog({Flashcard? card}) {
+  void _showAddEditDialog({Flashcard? card, LuganiPhrase? phrase}) {
     final session = AuthService().captureSession();
     final languageVersion = TargetLanguageService().languageVersion;
     bool isCurrent() => mounted && session.isDataCurrent &&
         languageVersion == TargetLanguageService().languageVersion;
     final isEdit = card != null;
-    final wordController = TextEditingController(text: card?.targetWord ?? '');
-    final translationController = TextEditingController(text: card?.turkishTranslation ?? '');
+    final wordController = TextEditingController(text: card?.targetWord ?? phrase?.text ?? '');
+    final translationController = TextEditingController(text: card?.turkishTranslation ?? phrase?.translation ?? '');
     final exampleController = TextEditingController(text: card?.exampleSentence ?? '');
     final noteController = TextEditingController(text: card?.note ?? '');
 

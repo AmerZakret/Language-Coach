@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
+     width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-labelledby="title">
+  <title id="title">Lugani app icon</title>
+  <g id="background" inkscape:label="White background" inkscape:groupmode="layer">
+    <rect id="white-square" inkscape:label="White square" width="1024" height="1024" fill="#FFFFFF"/>
+  </g>
+  <g id="L" inkscape:label="Curved L" inkscape:groupmode="layer">
+    <path id="curved-L" inkscape:label="L silhouette" fill="#AC3F11" fill-rule="evenodd" d="M303.68 125.6 C355.76 125.6 385.04 152.96 385.04 199.76 C385.04 224.48 378.2 243.32 372.32 265.4 C360.56 309.56 355.28 378.8 355.28 464.48 C355.28 636.08 361.76 675.32 485.72 675.32 C593.6 675.32 701.72 633.56 797 633.56 C863.36 633.56 904.28 661.88 904.28 709.64 C904.28 746.36 850.76 805.4 780.92 889.04 C789.44 828.56 811.4 797.6 732.44 797.6 C611.12 797.6 455.36 824.96 339.8 824.96 C246.8 824.96 183.44 762.08 183.44 670.76 V255.8 C183.44 182.48 239 125.6 303.68 125.6 Z"/>
+  </g>
+  <g id="speech" inkscape:label="Speech bubble" inkscape:groupmode="layer">
+    <path id="speech-bubble" inkscape:label="Orange speech bubble" fill="#FE6D1E" fill-rule="evenodd" d="M665.12 290.48 C758.12 290.48 824.6 336.68 824.6 403.16 C824.6 480.92 720.68 557.12 608.12 557.12 C573.92 557.12 544.4 551.48 519.2 541.16 L441.08 603.08 L484.04 519.44 C461.24 501.68 447.68 476.96 447.68 447.68 C447.68 365.48 550.64 290.48 665.12 290.48 Z"/>
+  </g>
+</svg>

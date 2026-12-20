@@ -27,6 +27,17 @@ class ProgressService extends ChangeNotifier {
   List<double> _weeklyActivity = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0];
   Map<String, int> _lessonScores = {};
   bool _cacheAvailable = false;
+  Map<String, DateTime>? _completionDates;
+
+  int? get todayCompletionCount {
+    final dates = _completionDates;
+    if (dates == null) return null;
+    final today = DateTime.now();
+    return dates.values.where((value) {
+      final local = value.toLocal();
+      return local.year == today.year && local.month == today.month && local.day == today.day;
+    }).length;
+  }
   Map<String, int> get lessonScores => Map.unmodifiable(_lessonScores);
   bool get hasAcknowledgedProgress => _cacheAvailable;
 
@@ -117,6 +128,7 @@ class ProgressService extends ChangeNotifier {
     _completedLessonIds = {};
     _lessonScores = {};
     _cacheAvailable = false;
+    _completionDates = null;
     _weeklyActivity = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0];
 
     // 2. Load from scoped keys
@@ -185,6 +197,7 @@ class ProgressService extends ChangeNotifier {
     _weeklyActivity = current.activity;
     _lessonScores = current.lessonScores;
     _cacheAvailable = base.available;
+    _completionDates = current.completionDates;
     notifyListeners();
   }
 

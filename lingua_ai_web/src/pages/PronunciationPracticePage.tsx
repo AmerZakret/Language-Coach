@@ -1,3 +1,4 @@
+import { stopFeedback, suspendFeedback } from "../utils/soundService";
 import { targetLanguageCode, targetLanguageTtsLocale } from '../utils/targetLanguage';
 import { useState, useEffect, useRef, useLayoutEffect, useCallback } from "react";
 import { Mic, Square, Sparkles, AlertCircle, Volume2, Loader, CheckCircle2, WifiOff } from "lucide-react";
@@ -58,6 +59,10 @@ export function PronunciationPracticePage() {
   // Audio Recording State
   const [isRecording, setIsRecording] = useState(false);
   const [isStarting, setIsStarting] = useState(false);
+  const [playingRecording, setPlayingRecording] = useState(false);
+  useLayoutEffect(() => {
+    if (isRecording || isStarting || playingRecording) return suspendFeedback();
+  }, [isRecording, isStarting, playingRecording]);
   const [audioBlob, setAudioBlob] = useState<Blob | null>(null);
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
   const [recordDuration, setRecordDuration] = useState(0);
@@ -98,6 +103,7 @@ export function PronunciationPracticePage() {
     release();
     setIsRecording(false);
     setIsStarting(false);
+    setPlayingRecording(false);
     setAudioBlob(null);
     setAudioUrl(null);
     setResult(null);
@@ -166,6 +172,7 @@ export function PronunciationPracticePage() {
   // Text-To-Speech playback
   const handleListen = () => {
     if (isOffline || !targetText.trim()) return;
+    stopFeedback();
     window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(targetText);
     const voiceCode = targetLanguageTtsLocale(targetLanguage);
@@ -459,7 +466,9 @@ export function PronunciationPracticePage() {
                     <CheckCircle2 size={16} aria-hidden="true" />
                     <span>{t("recording_ready")}</span>
                   </div>
-                  <audio className="w-full" controls preload="metadata" src={audioUrl} aria-label={t("your_recording")} />
+                  <audio className="w-full" controls preload="metadata" src={audioUrl} aria-label={t("your_recording")}
+                    onPlay={() => setPlayingRecording(true)} onPause={() => setPlayingRecording(false)}
+                    onEnded={() => setPlayingRecording(false)} onEmptied={() => setPlayingRecording(false)} />
                   <button type="button" className="btn-secondary" onClick={discard}>{t("discard_recording")}</button>
 
                   <button

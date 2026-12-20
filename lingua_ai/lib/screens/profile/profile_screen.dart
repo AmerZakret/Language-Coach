@@ -1,3 +1,4 @@
+import 'dart:async';
 import '../../widgets/account_deletion_action.dart';
 import '../../widgets/safety_actions.dart';
 import 'package:flutter/material.dart';
@@ -14,7 +15,9 @@ import '../../services/user_api_service.dart';
 import '../../services/api_response.dart';
 
 class ProfileScreen extends StatelessWidget {
-  const ProfileScreen({super.key});
+  const ProfileScreen({super.key, this.settings = false});
+
+  final bool settings;
 
   Future<void> _confirmProgressReset(BuildContext context) async {
     final lang = LanguageService();
@@ -45,9 +48,14 @@ class ProfileScreen extends StatelessWidget {
       message = 'reset_learning_failed';
     }
     if (context.mounted && session.isDataCurrent) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(lang.getString(message))),
-      );
+      if (message == 'reset_learning_saved') {
+        unawaited(SoundService().feedback(LuganiFeedback.confirm));
+      } else if (message == 'reset_learning_failed') {
+        unawaited(SoundService().feedback(LuganiFeedback.notification));
+      }
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(lang.getString(message))));
     }
   }
 
@@ -109,8 +117,12 @@ class ProfileScreen extends StatelessWidget {
                     await UserApiService().updateProfile(name: newName);
                     if (!session.isDataCurrent || !context.mounted) return;
                     auth.updateName(newName);
+                    unawaited(SoundService().feedback(LuganiFeedback.confirm));
                   } catch (e) {
                     if (context.mounted && canHandleApiError(session, e)) {
+                      unawaited(
+                        SoundService().feedback(LuganiFeedback.notification),
+                      );
                       ScaffoldMessenger.of(
                         context,
                       ).showSnackBar(SnackBar(content: Text(e.toString())));
@@ -154,7 +166,11 @@ class ProfileScreen extends StatelessWidget {
         theme,
       ]),
       builder: (context, child) => Scaffold(
-        appBar: AppBar(title: Text(lang.getString('profile'))),
+        appBar: AppBar(
+          title: Text(
+            lang.getString(settings ? 'settings' : 'profile_settings_title'),
+          ),
+        ),
         body: SafeArea(
           top: false,
           child: Align(
@@ -191,7 +207,8 @@ class ProfileScreen extends StatelessWidget {
                     runSpacing: 9,
                     children: [
                       _stat(lang.getString('xp'), progress.totalXp),
-                      if (auth.token.isNotEmpty && progress.hasAcknowledgedProgress)
+                      if (auth.token.isNotEmpty &&
+                          progress.hasAcknowledgedProgress)
                         _stat(lang.getString('streak'), progress.streak),
                       _stat(
                         lang.getString('completed'),
@@ -239,26 +256,59 @@ class ProfileScreen extends StatelessWidget {
                     value: sound.isSoundEnabled,
                     onChanged: (_) => sound.toggleSound(),
                   ),
+                  SwitchListTile(
+                    title: Text(lang.getString('haptic_feedback')),
+                    value: sound.hapticsEnabled,
+                    onChanged: (_) => sound.toggleHaptics(),
+                  ),
+                  SwitchListTile(
+                    title: Text(lang.getString('reduce_motion')),
+                    value: sound.reducedMotion,
+                    onChanged: (_) => sound.toggleReducedMotion(),
+                  ),
                   _section(lang.getString('appearance')),
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
                     title: Text(lang.getString('dark_mode')),
                     value: theme.isDarkMode,
-                    onChanged: theme.setDarkMode,
+                    onChanged: (value) {
+                      unawaited(theme.setDarkMode(value));
+                      unawaited(sound.feedback(LuganiFeedback.toggle));
+                    },
                   ),
                   const SizedBox(height: 16),
                   if (auth.token.isNotEmpty)
-                    AccountDeletionAction(key: ValueKey(auth.captureSession().revision)),
+                    AccountDeletionAction(
+                      key: ValueKey(auth.captureSession().revision),
+                    ),
                   OutlinedButton.icon(
                     onPressed: () async {
                       final session = auth.captureSession();
-                      if (!await confirmSafetyAction(context, 'logout', 'logout_confirm') ||
-                          !context.mounted || !session.isCurrent) { return; }
+                      if (!await confirmSafetyAction(
+                            context,
+                            'logout',
+                            'logout_confirm',
+                          ) ||
+                          !context.mounted ||
+                          !session.isCurrent) {
+                        return;
+                      }
                       try {
-                        if (!await auth.revokeAndLogout() || !context.mounted) return;
+                        if (!await auth.revokeAndLogout() || !context.mounted) {
+                          return;
+                        }
                       } catch (_) {
                         if (context.mounted && session.isCurrent) {
-                          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(lang.getString('logout_unconfirmed'))));
+                          unawaited(
+                            sound.feedback(LuganiFeedback.notification),
+                          );
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                lang.getString('logout_unconfirmed'),
+                              ),
+                            ),
+                          );
                         }
                         return;
                       }
@@ -268,7 +318,9 @@ class ProfileScreen extends StatelessWidget {
                         (_) => false,
                       );
                     },
-                    style: OutlinedButton.styleFrom(foregroundColor: AppTheme.error),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AppTheme.error,
+                    ),
                     icon: const Icon(Icons.logout),
                     label: Text(lang.getString('logout')),
                   ),

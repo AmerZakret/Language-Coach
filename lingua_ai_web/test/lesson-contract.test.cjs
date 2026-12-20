@@ -59,16 +59,28 @@ function harness() {
         } };
         if (name.endsWith('/TargetLanguageContext')) return { useTargetLanguage: () => ({ targetLanguage: h.language }) };
         if (name.endsWith('/ProgressContext')) return { useProgress: () => ({
-          progress: { completedLessonIds: completed }, completeLesson: (...args) => h.completed.push(args),
+          progress: { completedLessonIds: completed }, completeLesson: (...args) => {
+            h.completed.push(args);
+            return h.complete?.() ?? Promise.resolve('saved');
+          },
         }) };
         if (name.endsWith('/LanguageContext')) return { useLanguage: () => ({ t: key => key }) };
         if (name.endsWith('/AuthContext')) return { useAuth: () => ({ isGuest: true }) };
+        if (name.endsWith('/SoundContext')) return { useSound: () => ({ soundEnabled: true, toggleSound() {} }) };
         if (name.endsWith('/lessonCheckpoint')) return { restoreCheckpoint: () => null, saveCheckpoint() {} };
         if (name.endsWith('/dataTimeline')) return { dataTimeline: { context: () => ({}), isContext: () => true } };
         if (name.endsWith('/timelineCache')) return {
           readTimelineCache: key => h.cache.get(key),
           writeTimelineCache: (key, value) => h.cache.set(key, value),
         };
+        if (name === 'motion/react') return { motion: { section: 'section', div: 'div' } };
+        if (name.endsWith('/design/motion')) return { luganiMotion: {}, useLuganiMotion: () => true };
+        if (name.endsWith('/ui/button')) return { Button: 'button' };
+        if (name.endsWith('/ui/progress')) return { Progress: 'progress' };
+        if (name.endsWith('/ui/dialog')) return Object.fromEntries(
+          ['Dialog', 'DialogClose', 'DialogContent', 'DialogDescription', 'DialogTitle', 'DialogTrigger'].map(name => [name, name]),
+        );
+        if (name.endsWith('/LuganiIcon')) return { LuganiIcon: 'span' };
         if (name.endsWith('/soundService')) return { soundService: { playCorrect() {}, playWrong() {} } };
         const path = resolve(dirname(file), name);
         const resolved = [`${path}.ts`, `${path}.tsx`, resolve(path, 'index.ts')].find(existsSync);
@@ -216,4 +228,87 @@ test('router recognizes lesson URLs and malformed lesson identifiers never becom
   await assert.rejects(h.api.getLessonById(malformed), h.api.LessonNotFoundError);
   await assert.rejects(h.api.getLessonById('..'), h.api.LessonNotFoundError);
   assert.deepEqual(h.calls, []);
+});
+
+// Reuse the route harness to exercise production event handlers, including
+// repeated activations before React has rendered the next stage.
+function findNode(node, predicate) {
+  if (!node || typeof node !== 'object') return undefined;
+  if (Array.isArray(node)) {
+    for (const child of node) {
+      const found = findNode(child, predicate);
+      if (found) return found;
+    }
+    return undefined;
+  }
+  return predicate(node) ? node : findNode(node.props?.children, predicate);
+}
+
+async function exerciseHarness(questionCount = 3) {
+  const h = harness();
+  const base = h.seed.find(lesson => lesson.id === h.id);
+  const questions = ['multiple_choice', 'fill_blank', 'vocabulary_match'].slice(0, questionCount).map((type, i) => ({
+    id: String(i), type, question: type === 'fill_blank' ? 'I __ here.' : 'Choose a greeting.',
+    options: ['Wrong', 'Right'], correctAnswer: 'Right',
+  }));
+  const lesson = { ...base, questions };
+  h.transport = async url => url.includes('?') ? [lesson] : lesson;
+  h.mount();
+  await h.settle();
+  h.select = option => findNode(h.tree, node => node.props?.className === 'lugani-lesson-answers')
+    .props.children[option].props.children[0].props.onChange;
+  h.button = () => findNode(h.tree, node => node.props?.className === 'lugani-lesson-primary').props;
+  h.activate = () => h.button().onClick({ detail: 1 });
+  return h;
+}
+
+test('lesson requires a selected answer, evaluates the latest selection once and advances only on Continue', async () => {
+  const h = await exerciseHarness();
+  assert.ok(h.button().disabled);
+  h.activate();
+  assert.doesNotMatch(h.text(), /correct_answer/);
+  h.select(0)();
+  h.render();
+  h.select(1)();
+  h.render();
+  const check = h.button().onClick;
+  check({ detail: 1 });
+  check({ detail: 1 });
+  h.render();
+  assert.match(h.text(), /correct/);
+  assert.match(h.text(), /continue/);
+  assert.equal(findNode(h.tree, n => n.props?.['data-motion'] === 'lesson-feedback').props['data-result'], 'correct');
+  const next = h.button().onClick;
+  next({ detail: 1 });
+  next({ detail: 1 });
+  h.render();
+  assert.match(h.text(), /lesson_instruction_blank/);
+  assert.ok(h.button().disabled);
+  assert.equal(h.completed.length, 0);
+});
+
+test('wrong answer is distinct from a rejected write and retry preserves the result', async () => {
+  const h = await exerciseHarness(1);
+  h.select(0)();
+  h.render();
+  h.activate();
+  h.render();
+  assert.match(h.text(), /lesson_incorrect_feedback.*correct_answer.*Right/);
+  let fail;
+  h.complete = () => new Promise((_, reject) => { fail = reject; });
+  const finish = h.button().onClick;
+  finish({ detail: 1 });
+  finish({ detail: 1 });
+  h.render();
+  assert.ok(h.button().disabled);
+  assert.equal(h.completed.length, 1);
+  fail(new Error('synthetic transport rejection'));
+  await h.settle();
+  assert.match(h.text(), /completion_save_failed/);
+  h.complete = () => Promise.resolve('pending');
+  h.activate();
+  await h.settle();
+  assert.match(h.text(), /lesson_attempt_finished/);
+  assert.match(h.text(), /completion_pending/);
+  assert.equal(h.completed[1][2], 0);
 });

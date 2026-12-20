@@ -1,0 +1,14 @@
+.lugani-managed-course { margin-block: var(--l-space-6); }
+.lugani-managed-heading {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: var(--l-space-3); margin-block-end: var(--l-space-4);
+}
+.lugani-managed-heading h2 { font-size: clamp(1.35rem, 3vw, 1.85rem); }
+.lugani-managed-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--l-space-2); margin-block-start: var(--l-space-3); }
+.lugani-managed-history, .lugani-managed-review {
+  padding: var(--l-space-4); margin-block-end: var(--l-space-3);
+  border-radius: var(--l-radius-control); background: var(--l-surface); text-align: start;
+}
+.lugani-managed-history li + li, .lugani-managed-review li + li { margin-block-start: var(--l-space-2); }
+.lugani-managed-course [data-open="true"] .lugani-unit-caret { transform: rotate(180deg); }
+.lugani-managed-course p, .lugani-managed-course strong, .lugani-managed-review li { overflow-wrap: anywhere; }

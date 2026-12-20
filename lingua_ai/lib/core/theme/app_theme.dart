@@ -1,14 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:lingua_ai/services/theme_service.dart';
+import 'lugani_tokens.dart';
 
 class AppTheme {
-  static const cream = Color(0xFFFFFBE6);
-  static const ink = Color(0xFF23312C);
-  static const navy = Color(0xFF141821);
-  static const ivory = Color(0xFFF5F2E6);
-  static const mint = Color(0xFFB9E4C9);
-  static const orange = Color(0xFFFF9800);
-  static const primaryColor = Color(0xFF356859);
+  static const cream = Color(0xFFFFFCF8);
+  static const ink = Color(0xFF352217);
+  static const navy = Color(0xFF17181A);
+  static const ivory = Color(0xFFFFF6EC);
+  static const mint = Color(0xFFA4CA91);
+  static const orange = Color(0xFFFF8029);
+  static const primaryColor = Color(0xFFA64609);
+  static const primaryFill = Color(0xFFFF8029);
   static const secondaryColor = primaryColor;
   static const accentColor = primaryColor;
   static const destructive = Color(0xFFA93637);
@@ -21,34 +23,36 @@ class AppTheme {
       ('writing', false) => (0xFF734A12, 0xFFFFF0D8),
       ('speaking', true) => (0xFFA1E6F2, 0xFF203D49),
       ('speaking', false) => (0xFF18596B, 0xFFDFF2F6),
-      (_, true) => (0xFFB9E4C9, 0xFF263E37),
+      (_, true) => (0xFFA4CA91, 0xFF263E37),
       _ => (0xFF285B47, 0xFFE2F1E7),
     };
     return (ink: Color(foreground), surface: Color(background));
   }
 
   static const errorColor = Color(0xFF8F3029);
-  static const sans = 'Source Sans 3';
-  static const serif = 'Source Serif 4';
+  static const sans = 'Plus Jakarta Sans';
+  static const serif = 'Nunito';
   static const scriptFallbacks = ['Noto Sans Arabic'];
 
   static bool get _dark => ThemeService().isDarkMode;
   static Color get surfaceColor =>
-      _dark ? const Color(0xFF202735) : Colors.white;
-  static Color get backgroundColor => _dark ? navy : const Color(0xFFF8F8F3);
+      _dark ? const Color(0xFF232426) : const Color(0xFFFFFEFD);
+  static Color get backgroundColor => _dark ? navy : const Color(0xFFFFFCF8);
   static Color get primaryLight =>
-      _dark ? const Color(0xFF2A403A) : const Color(0xFFE2EFE5);
+      _dark ? const Color(0xFF43322A) : const Color(0xFFFFE8D5);
   static Color get textPrimary => _dark ? ivory : ink;
   static Color get textSecondary =>
-      _dark ? const Color(0xFFC2C9D5) : const Color(0xFF4E6258);
+      _dark ? const Color(0xFFC6C4C0) : const Color(0xFF785F50);
   static Color get border =>
-      _dark ? const Color(0xFF758399) : const Color(0xFF86988E);
+      _dark ? const Color(0xFF888480) : const Color(0xFF927666);
   static Color get divider =>
-      _dark ? const Color(0xFF39465B) : const Color(0xFFCBD5C8);
-  static Color get action => _dark ? mint : primaryColor;
+      _dark ? const Color(0xFF39393B) : const Color(0xFFE9DECE);
+  static Color get action =>
+      _dark ? LuganiTokens.dark.accent : LuganiTokens.light.accent;
+  static Color get actionFill => _dark ? const Color(0xFFFF913E) : primaryFill;
   static Color get success => _dark ? mint : const Color(0xFF285740);
   static Color get successSurface =>
-      _dark ? const Color(0xFF29483A) : const Color(0xFFE5F2E7);
+      _dark ? const Color(0xFF23342B) : const Color(0xFFEFF2E5);
   static Color get warning =>
       _dark ? const Color(0xFFFFD08A) : const Color(0xFF704500);
   static Color get warningSurface =>
@@ -58,7 +62,7 @@ class AppTheme {
       _dark ? const Color(0xFF502E2A) : const Color(0xFFFAEAE6);
   static Color get textPrimaryColor => textPrimary;
   static Color get textSecondaryColor => textSecondary;
-  static const cardRadius = 14.0;
+  static const cardRadius = LuganiTokens.panelRadius;
   static const buttonRadius = 11.0;
   static const standardPadding = 24.0;
 
@@ -75,7 +79,7 @@ class AppTheme {
   static TextStyle editorial(double size) => TextStyle(
     fontFamily: serif,
     fontFamilyFallback: scriptFallbacks,
-    fontWeight: FontWeight.w600,
+    fontWeight: FontWeight.w800,
     fontSize: size,
     height: 1.13,
     color: textPrimary,
@@ -85,12 +89,14 @@ class AppTheme {
   static ThemeData get darkTheme => _theme(true);
 
   static ThemeData _theme(bool dark) {
-    final surface = dark ? const Color(0xFF202735) : Colors.white;
+    final surface = dark ? const Color(0xFF232426) : const Color(0xFFFFFEFD);
     final text = dark ? ivory : ink;
-    final primary = dark ? mint : primaryColor;
-    final onPrimary = dark ? navy : Colors.white;
-    final outline = dark ? const Color(0xFF758399) : const Color(0xFF86988E);
-    final selection = dark ? const Color(0xFF2A403A) : const Color(0xFFE2EFE5);
+    final primary = dark ? LuganiTokens.dark.accent : LuganiTokens.light.accent;
+    final fill = dark ? const Color(0xFFFF913E) : primaryFill;
+    const onFill = Color(0xFF24160D);
+    final onPrimary = dark ? onFill : Colors.white;
+    final outline = dark ? const Color(0xFF888480) : const Color(0xFF927666);
+    final selection = dark ? const Color(0xFF43322A) : const Color(0xFFFFE8D5);
     final shape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(buttonRadius),
     );
@@ -105,22 +111,22 @@ class AppTheme {
           surface: surface,
           onSurface: text,
           onSurfaceVariant: dark
-              ? const Color(0xFFC2C9D5)
-              : const Color(0xFF4E6258),
+              ? const Color(0xFFC6C4C0)
+              : const Color(0xFF785F50),
           surfaceContainerLowest: dark ? navy : Colors.white,
-          surfaceContainerLow: dark ? surface : const Color(0xFFF8F8F3),
+          surfaceContainerLow: dark ? surface : const Color(0xFFFFFCF8),
           surfaceContainer: dark
-              ? const Color(0xFF252E3E)
-              : const Color(0xFFEFF3ED),
+              ? const Color(0xFF292A2C)
+              : const Color(0xFFF8F1E9),
           surfaceContainerHigh: dark
-              ? const Color(0xFF2B3547)
-              : const Color(0xFFE8EEE6),
+              ? const Color(0xFF2C2D2E)
+              : const Color(0xFFF1E9DF),
           surfaceContainerHighest: dark
-              ? const Color(0xFF303C50)
-              : const Color(0xFFE1E9E0),
+              ? const Color(0xFF303133)
+              : const Color(0xFFEEE3D7),
           outlineVariant: dark
-              ? const Color(0xFF39465B)
-              : const Color(0xFFCBD5C8),
+              ? const Color(0xFF39393B)
+              : const Color(0xFFE9DECE),
           outline: outline,
           primaryContainer: selection,
           onPrimaryContainer: text,
@@ -135,14 +141,15 @@ class AppTheme {
         );
     final base = ThemeData(
       useMaterial3: true,
+      extensions: [dark ? LuganiTokens.dark : LuganiTokens.light],
       colorScheme: scheme,
       fontFamily: sans,
       fontFamilyFallback: scriptFallbacks,
-      scaffoldBackgroundColor: dark ? navy : const Color(0xFFF8F8F3),
+      scaffoldBackgroundColor: dark ? navy : const Color(0xFFFFFCF8),
     );
     TextStyle title(TextStyle? style) => (style ?? const TextStyle()).copyWith(
       fontFamily: serif,
-      fontWeight: FontWeight.w600,
+      fontWeight: FontWeight.w800,
       color: text,
     );
     return base.copyWith(
@@ -159,7 +166,7 @@ class AppTheme {
         elevation: 0,
         scrolledUnderElevation: 0,
       ),
-      dividerColor: dark ? const Color(0xFF39465B) : const Color(0xFFCBD5C8),
+      dividerColor: dark ? const Color(0xFF39393B) : const Color(0xFFE9DECE),
       focusColor: primary.withValues(alpha: .26),
       textSelectionTheme: TextSelectionThemeData(
         cursorColor: primary,
@@ -184,6 +191,8 @@ class AppTheme {
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
+          backgroundColor: fill,
+          foregroundColor: onFill,
           minimumSize: const Size(48, 48),
           visualDensity: VisualDensity.standard,
           shape: shape,
@@ -196,8 +205,8 @@ class AppTheme {
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
-          backgroundColor: primary,
-          foregroundColor: onPrimary,
+          backgroundColor: fill,
+          foregroundColor: onFill,
           minimumSize: const Size(48, 48),
           shape: shape,
           elevation: 0,
