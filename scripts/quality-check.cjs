@@ -8,36 +8,47 @@ if (!/^[A-Za-z0-9._-]{1,96}$/.test(qualityBuildId))
   throw new Error("QUALITY_BUILD_ID must be a bounded public identifier.");
 const npm = process.platform === "win32" ? "npm.cmd" : "npm";
 const flutter = process.platform === "win32" ? "flutter.bat" : "flutter";
-const git = (args) =>
-  execFileSync("git", args, { cwd: root, encoding: "utf8" });
-function snapshot() {
+const git = (args, cwd) =>
+  execFileSync("git", args, { cwd, encoding: "utf8" });
+function snapshot(cwd = root) {
   const names = git([
     "ls-files",
     "-z",
     "--cached",
     "--others",
     "--exclude-standard",
-  ])
-    .split("\0")
-    .filter(Boolean)
-    .sort();
-  return createHash("sha256")
-    .update(
-      names
-        .map(
-          (name) =>
-            `${name}\0${
-              existsSync(join(root, name))
-                ? createHash("sha256")
-                    .update(readFileSync(join(root, name)))
-                    .digest("hex")
-                : "MISSING"
-            }`,
-        )
-        .join("\0"),
-    )
-    .update(git(["diff", "--cached", "--binary"]))
-    .digest("hex");
+  ], cwd).split("\0").filter(Boolean);
+  const files = new Map();
+  for (const name of names) {
+    const file = join(cwd, name);
+    if (existsSync(file)) {
+      files.set(name, createHash("sha256").update(readFileSync(file)).digest("hex"));
+    }
+  }
+  const index = new Map();
+  for (const entry of git(["ls-files", "--stage", "-z"], cwd).split("\0").filter(Boolean)) {
+    const tab = entry.indexOf("\t");
+    const name = entry.slice(tab + 1);
+    // Include modes, blob identities and any unmerged stages without reading staged content.
+    index.set(name, (index.get(name) || "") + entry.slice(0, tab) + "\n");
+  }
+  return { files, index };
+}
+function mutationDetails(before, after) {
+  const details = [];
+  for (const [scope, previous, current] of [
+    ["worktree", before.files, after.files],
+    ["index", before.index, after.index],
+  ]) {
+    for (const name of [...new Set([...previous.keys(), ...current.keys()])].sort()) {
+      if (previous.get(name) === current.get(name)) continue;
+      const action = !previous.has(name) ? "added" : !current.has(name) ? "removed" : "modified";
+      const display = /:\/\/|(?:gh[pousr]_|AIza)|[A-Za-z0-9_+=]{40,}/.test(name)
+        ? "(redacted filename)" : name;
+      details.push(`${scope} ${action}: ${JSON.stringify(display)}`);
+    }
+  }
+  return details;
 }
 // Never pass inherited application credentials/configuration into quality checks.
 const safeEnv = Object.fromEntries(
@@ -124,9 +135,19 @@ const jobs = {
   },
   flutter() {
     const cwd = join(root, "lingua_ai");
-    run(flutter, ["pub", "get", "--enforce-lockfile"], cwd);
-    run(flutter, ["test", `--dart-define=BUILD_ID=${qualityBuildId}`], cwd);
-    run(flutter, ["analyze"], cwd);
+    for (const args of [
+      ["pub", "get", "--enforce-lockfile"],
+      ["test", `--dart-define=BUILD_ID=${qualityBuildId}`],
+      ["analyze"],
+    ]) {
+      const before = snapshot();
+      try {
+        run(flutter, args, cwd);
+      } finally {
+        const details = mutationDetails(before, snapshot());
+        if (details.length) console.error(`Flutter ${args[0]} changed:\n${details.join("\n")}`);
+      }
+    }
   },
   pronunciation() {
     const cwd = join(root, "lingua_ai_pronunciation_service");
@@ -186,9 +207,10 @@ function main() {
   } catch (error) {
     failure = error;
   } finally {
-    if (snapshot() !== before)
+    const details = mutationDetails(before, snapshot());
+    if (details.length)
       failure = new Error(
-        `${failure ? `${failure.message} ` : ""}Quality checks mutated source/index or left unignored artifacts. Inspect git status; nothing was discarded.`,
+        `${failure ? `${failure.message} ` : ""}Quality checks mutated source/index or left unignored artifacts. Inspect git status; nothing was discarded.\n${details.join("\n")}`,
       );
     run("git", ["diff", "--check"]);
   }
@@ -205,4 +227,4 @@ if (require.main === module) {
     process.exitCode = 1;
   }
 }
-module.exports = { snapshot };
+module.exports = { snapshot, mutationDetails };

@@ -48,7 +48,8 @@ function allowed(component, name, policy) {
     if (['package.json', 'package-lock.json', ...policy.backend.launcherFiles].includes(name)) return true;
     if (!name.startsWith('dist/src/') || !name.endsWith('.js')) return false;
     const source = name.slice('dist/src/'.length);
-    return policy.backend.rootModules.includes(source) || policy.backend.runtimeDirectories.includes(source.split('/')[0]);
+    return policy.backend.rootModules.includes(source) || policy.backend.runtimeFiles.includes(source)
+      || policy.backend.runtimeDirectories.includes(source.split('/')[0]);
   }
   if (component === 'web') return policy.web.rootFiles.includes(name)
     || policy.web.assetFiles.includes(name)

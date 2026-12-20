@@ -1,5 +1,8 @@
 import { randomUUID } from 'node:crypto';
-import { closeFixtureResources, reportFixtureCleanup } from './fixture-databases.test-support';
+import {
+  closeFixtureResources,
+  reportFixtureCleanup,
+} from './fixture-databases.test-support';
 import { createResumeFixture } from './resume-test-support';
 import { migrateIsolatedRecovery } from './recovery-migrations';
 import { IsolatedAuthority } from './isolated-authority';
@@ -88,10 +91,12 @@ export async function createRecoveryFixture(storage?: 'isolated-wp2-only') {
         await closeFixtureResources(resources.splice(0).map((a) => a.close()));
         await f.disconnect();
       },
-      dispose: () => reportFixtureCleanup(
-        () => closeFixtureResources(resources.splice(0).map((a) => a.close())),
-        f.dispose,
-      ),
+      dispose: () =>
+        reportFixtureCleanup(
+          () =>
+            closeFixtureResources(resources.splice(0).map((a) => a.close())),
+          f.dispose,
+        ),
     };
   } catch (error) {
     await reportFixtureCleanup(

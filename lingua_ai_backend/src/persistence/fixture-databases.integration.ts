@@ -30,6 +30,23 @@ function clientFor(
   });
 }
 
+async function expectOwnershipRefusal(disposal: Promise<void>) {
+  const failure: unknown = await disposal.then(
+    () => {
+      throw new Error('Expected fixture disposal to refuse ownership');
+    },
+    (error: unknown) => error,
+  );
+  if (!(failure instanceof AggregateError))
+    throw new Error('Expected an aggregate cleanup error', { cause: failure });
+  const errors: unknown[] = failure.errors;
+  expect(errors).toHaveLength(1);
+  const [error] = errors;
+  if (!(error instanceof Error))
+    throw new Error('Expected a fixture cleanup error', { cause: error });
+  expect(error.message).toContain('OWNERSHIP_REFUSED');
+}
+
 describe('disposable PostgreSQL fixture lifecycle', () => {
   let admin: Client;
   const preexisting = 'lc_app_test_00000000000000000000000000000000';
@@ -107,13 +124,7 @@ describe('disposable PostgreSQL fixture lifecycle', () => {
     );
     const name = await owned.create(admin);
     await admin.query(`ALTER DATABASE ${name} RESET lc_fixture.owner_token`);
-    await expect(owned.dispose()).rejects.toMatchObject({
-      errors: [
-        expect.objectContaining({
-          message: expect.stringContaining('OWNERSHIP_REFUSED'),
-        }),
-      ],
-    });
+    await expectOwnershipRefusal(owned.dispose());
     expect(await exists(name)).toBe(true);
     expect(await exists(preexisting)).toBe(true);
   });
@@ -137,13 +148,7 @@ describe('disposable PostgreSQL fixture lifecycle', () => {
     await admin.query(
       `ALTER DATABASE ${quoted} SET lc_fixture.owner_token TO ${admin.escapeLiteral(marker)}`,
     );
-    await expect(owned.dispose()).rejects.toMatchObject({
-      errors: [
-        expect.objectContaining({
-          message: expect.stringContaining('OWNERSHIP_REFUSED'),
-        }),
-      ],
-    });
+    await expectOwnershipRefusal(owned.dispose());
     expect(await exists(name)).toBe(true);
     expect(await exists(name + '_old')).toBe(true);
   });

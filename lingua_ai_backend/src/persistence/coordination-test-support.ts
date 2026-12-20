@@ -1,6 +1,10 @@
 // Explicit disposable fixture provisioning only. Never imported by a service.
 import { Client } from 'pg';
-import { FixtureDatabases, closeFixtureResources, reportFixtureCleanup } from './fixture-databases.test-support';
+import {
+  FixtureDatabases,
+  closeFixtureResources,
+  reportFixtureCleanup,
+} from './fixture-databases.test-support';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { applicationPgConfig } from './pg-config';
@@ -52,12 +56,14 @@ export async function provisionCoordinationBase(
     pools: ApplicationDatabase[] = [],
     authorities: IsolatedAuthority[] = [];
   const databases = new FixtureDatabases(lifetime);
-  const disconnect = () => closeFixtureResources([
-    ...pools.splice(0).map((value) => value.close()),
-    ...authorities.splice(0).map((value) => value.close()),
-    ...clients.splice(0).map((value) => value.end()),
-  ]);
-  const dispose = () => reportFixtureCleanup(disconnect, () => databases.dispose());
+  const disconnect = () =>
+    closeFixtureResources([
+      ...pools.splice(0).map((value) => value.close()),
+      ...authorities.splice(0).map((value) => value.close()),
+      ...clients.splice(0).map((value) => value.end()),
+    ]);
+  const dispose = () =>
+    reportFixtureCleanup(disconnect, () => databases.dispose());
   try {
     const appIdentity = { ...m4bAppIdentity, databaseInstanceId: randomUUID() };
     async function client(

@@ -48,17 +48,35 @@ test('9E web artifact rejects maps, env/config secrets, unsafe application endpo
   const router = web(); router.set('assets/router.js', Buffer.from('const origin="http://localhost";'));
   assert.doesNotThrow(() => validate('web', router));
 });
-test('only the bundled Lugani font license paths are allowed and their text remains scanned', () => {
+test('only the bundled Lugani font and icon licenses are allowed and their text remains scanned', () => {
   const fixture = web();
-  const dir = 'assets/lugani/fonts/';
-  for (const family of ['NotoSansArabic', 'SourceSans3', 'SourceSerif4']) {
-    fixture.set(dir + family + '-OFL.txt', Buffer.from('SIL Open Font License'));
+  const publicRoot = path.join(ROOT, 'lingua_ai_web', 'public');
+  for (const name of ['assets/lugani/fonts/Jakarta.txt', 'assets/lugani/fonts/NotoSansArabic-OFL.txt',
+    'assets/lugani/fonts/Nunito.txt', 'assets/lugani/fonts/SourceSans3-OFL.txt', 'assets/lugani/fonts/SourceSerif4-OFL.txt',
+    'assets/lugani/icons/Phosphor.txt']) {
+    fixture.set(name, fs.readFileSync(path.join(publicRoot, name)));
   }
-  assert.equal(validate('web', fixture).files, 7);
-  const unlisted = new Map(fixture).set(dir + 'unlisted-OFL.txt', Buffer.from('SIL Open Font License'));
-  assert.throws(() => validate('web', unlisted), /Forbidden web artifact path/);
-  fixture.set(dir + 'SourceSans3-OFL.txt', Buffer.from(['JWT', '_SECRET'].join('') + '=' + JSON.stringify('x'.repeat(32))));
-  assert.throws(() => validate('web', fixture), /Forbidden credential category/);
+  assert.equal(validate('web', fixture).files, 10);
+  for (const name of ['assets/lugani/fonts/unlisted-OFL.txt', 'assets/lugani/icons/unlisted.txt',
+    'assets/notes.txt', 'assets/lugani/fonts/.env', 'assets/lugani/icons/Phosphor.txt.map']) {
+    const unlisted = new Map(fixture).set(name, Buffer.from('unlisted'));
+    assert.throws(() => validate('web', unlisted), /Forbidden web artifact path/, name);
+  }
+  for (const name of ['assets/lugani/fonts/Jakarta.txt', 'assets/lugani/fonts/Nunito.txt', 'assets/lugani/icons/Phosphor.txt']) {
+    const credential = Buffer.from(['JWT', '_SECRET'].join('') + '=' + JSON.stringify('x'.repeat(32)));
+    assert.throws(() => validate('web', new Map(fixture).set(name, credential)), /Forbidden credential category/, name);
+  }
+});
+test('the release includes the LearningModule dependency graph and excludes unrelated learning artifacts', () => {
+  const fixture = backend();
+  fixture.set('dist/src/main.js', Buffer.from('require("./learning/learning.module");'));
+  fixture.set('dist/src/learning/learning.module.js', Buffer.from(
+    'require("./learning-content");require("./learning.controller");require("./learning.schema");require("./learning.service");'));
+  for (const file of ['learning-content', 'learning.controller', 'learning.schema', 'learning.service'])
+    fixture.set(`dist/src/learning/${file}.js`, Buffer.from('exports.value = 1;'));
+  assert.equal(validate('backend', fixture).files, 13);
+  for (const name of ['dist/src/learning/unlisted.js', 'dist/src/learning/learning.spec.js', 'dist/src/persistence/fixture-databases.integration.js'])
+    assert.throws(() => validate('backend', new Map(fixture).set(name, Buffer.from('forbidden'))), /Forbidden backend artifact path/, name);
 });
 test('9E pronunciation source artifact excludes caches, model weights, audio, tests, venv and environment files', () => {
   const fixture = files({ ...Object.fromEntries(policy.pronunciation.sourceFiles.map(name => [name, ''])),

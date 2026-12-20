@@ -1,5 +1,9 @@
 import { Client } from 'pg';
-import { FixtureDatabases, closeFixtureResources, reportFixtureCleanup } from './fixture-databases.test-support';
+import {
+  FixtureDatabases,
+  closeFixtureResources,
+  reportFixtureCleanup,
+} from './fixture-databases.test-support';
 import { randomUUID } from 'node:crypto';
 import { createRecoveryFixture } from './recovery-test-support';
 import { fixturePassword } from './coordination-test-support';
@@ -19,12 +23,15 @@ export async function provisionWitnessBase(
     !/^lc_authority_test_[a-f0-9]{32}$/.test(authorityDatabase)
   )
     throw Error('DISPOSABLE_REQUIRED');
-  const clients: Client[] = [], identity = randomUUID();
+  const clients: Client[] = [],
+    identity = randomUUID();
   const databases = new FixtureDatabases();
-  const dispose = () => reportFixtureCleanup(
-    () => closeFixtureResources(clients.splice(0).map((client) => client.end())),
-    () => databases.dispose(),
-  );
+  const dispose = () =>
+    reportFixtureCleanup(
+      () =>
+        closeFixtureResources(clients.splice(0).map((client) => client.end())),
+      () => databases.dispose(),
+    );
   let database: string;
   async function client(role: 'admin' | 'reader' | 'operator', db = database) {
     const c = new Client({
@@ -219,11 +226,13 @@ export async function createGenerationFixture(storage?: 'isolated-wp2-only') {
         );
         return reader.snapshot();
       },
-      dispose: () => reportFixtureCleanup(
-        () => closeFixtureResources(resources.splice(0).map((a) => a.close())),
-        f.dispose,
-        w.dispose,
-      ),
+      dispose: () =>
+        reportFixtureCleanup(
+          () =>
+            closeFixtureResources(resources.splice(0).map((a) => a.close())),
+          f.dispose,
+          w.dispose,
+        ),
     };
   } catch (error) {
     await reportFixtureCleanup(

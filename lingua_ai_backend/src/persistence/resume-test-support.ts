@@ -1,5 +1,8 @@
 import { randomUUID } from 'node:crypto';
-import { closeFixtureResources, reportFixtureCleanup } from './fixture-databases.test-support';
+import {
+  closeFixtureResources,
+  reportFixtureCleanup,
+} from './fixture-databases.test-support';
 import { createCoordinationFixture } from './coordination-test-support';
 import { migrateIsolatedResume } from './resume-migrations';
 import { IsolatedAuthority } from './isolated-authority';
@@ -73,10 +76,12 @@ export async function createResumeFixture(storage?: 'isolated-wp2-only') {
         await closeFixtureResources(resources.splice(0).map((a) => a.close()));
         await f.disconnect();
       },
-      dispose: () => reportFixtureCleanup(
-        () => closeFixtureResources(resources.splice(0).map((a) => a.close())),
-        f.dispose,
-      ),
+      dispose: () =>
+        reportFixtureCleanup(
+          () =>
+            closeFixtureResources(resources.splice(0).map((a) => a.close())),
+          f.dispose,
+        ),
       plan: async () => {
         const s = await reader.snapshot();
         const c = await appRoot.query<{ control_version: string }>(

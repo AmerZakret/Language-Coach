@@ -1,5 +1,12 @@
 * text=auto
 
+# Flutter regenerates these tracked desktop plugin files with LF on every host.
+/lingua_ai/linux/flutter/generated_plugin_registrant.* text eol=lf
+/lingua_ai/linux/flutter/generated_plugins.cmake text eol=lf
+/lingua_ai/macos/Flutter/GeneratedPluginRegistrant.swift text eol=lf
+/lingua_ai/windows/flutter/generated_plugin_registrant.* text eol=lf
+/lingua_ai/windows/flutter/generated_plugins.cmake text eol=lf
+
 # Inactive M6-E extension is also sealed over raw bytes.
 /lingua_ai_backend/src/persistence/media-exclusion.fixture.sql text eol=lf
 /lingua_ai_backend/src/persistence/media-exclusion.manifest.json text eol=lf

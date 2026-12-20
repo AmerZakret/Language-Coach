@@ -1,5 +1,8 @@
 import { createGenerationFixture } from './generation-test-support';
-import { closeFixtureResources, reportFixtureCleanup } from './fixture-databases.test-support';
+import {
+  closeFixtureResources,
+  reportFixtureCleanup,
+} from './fixture-databases.test-support';
 import { migrateInactiveRuntime } from './inactive-runtime-migrations';
 import { IsolatedAuthority } from './isolated-authority';
 import { IsolatedGenerationCoordinator } from './isolated-generation-coordinator';
@@ -78,10 +81,12 @@ export async function createInactiveFixture() {
         dataTimelineId: M4B_TIMELINE,
         generation: '1',
       }),
-      dispose: () => reportFixtureCleanup(
-        () => closeFixtureResources(authorities.splice(0).map((a) => a.close())),
-        f.dispose,
-      ),
+      dispose: () =>
+        reportFixtureCleanup(
+          () =>
+            closeFixtureResources(authorities.splice(0).map((a) => a.close())),
+          f.dispose,
+        ),
     };
   } catch (error) {
     await reportFixtureCleanup(

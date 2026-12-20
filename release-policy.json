@@ -35,6 +35,13 @@
       "app.service.js",
       "main.js"
     ],
+    "runtimeFiles": [
+      "learning/learning-content.js",
+      "learning/learning.controller.js",
+      "learning/learning.module.js",
+      "learning/learning.schema.js",
+      "learning/learning.service.js"
+    ],
     "launcherFiles": [
       "scripts/start-production.cjs",
       "scripts/production-entry.cjs",
@@ -65,9 +72,12 @@
       "sounds"
     ],
     "assetFiles": [
+      "assets/lugani/fonts/Jakarta.txt",
       "assets/lugani/fonts/NotoSansArabic-OFL.txt",
+      "assets/lugani/fonts/Nunito.txt",
       "assets/lugani/fonts/SourceSans3-OFL.txt",
-      "assets/lugani/fonts/SourceSerif4-OFL.txt"
+      "assets/lugani/fonts/SourceSerif4-OFL.txt",
+      "assets/lugani/icons/Phosphor.txt"
     ],
     "extensions": [
       ".js",
