@@ -15,6 +15,14 @@ import { applyControlRequest } from '../src/tooling/timeline-control';
 import type { User } from '../src/users/schemas/user.schema';
 import type { Lesson } from '../src/lessons/schemas/lesson.schema';
 import type { Progress } from '../src/progress/schemas/progress.schema';
+import { seedLearningFixture } from './learning-fixture';
+import type { LearningService } from '../src/learning/learning.service';
+import { allLessons } from '../src/lessons/data';
+
+const attemptBody = (response: { body: unknown }) =>
+  response.body as Awaited<ReturnType<LearningService['start']>>;
+const courseBody = (response: { body: unknown }) =>
+  response.body as Awaited<ReturnType<LearningService['catalog']>>;
 
 describe('application e2e (disposable infrastructure only)', () => {
   jest.setTimeout(120000);
@@ -300,6 +308,370 @@ describe('application e2e (disposable infrastructure only)', () => {
     expect(await users.findById(other._id).lean()).toMatchObject({
       totalXp: 0,
     });
+  });
+
+  it('grades managed attempts in Mongo without leaking assessment keys or duplicating rewards', async () => {
+    const course = await seedLearningFixture(connection);
+    const [learner, other] = await connection.model<User>('User').create(
+      ['learning-owner', 'learning-other'].map((name) => ({
+        name,
+        email: name + '@example.test',
+        passwordHash: randomUUID(),
+      })),
+    );
+    const jwt = app!.get(JwtService);
+    const token = jwt.sign(
+      { sub: learner._id.toString() },
+      { jwtid: randomUUID() },
+    );
+    const otherToken = jwt.sign(
+      { sub: other._id.toString() },
+      { jwtid: randomUUID() },
+    );
+    const server = app!.getHttpServer();
+    const root = '/progress/learning';
+    const path = root + '/courses/' + course._id;
+    const headers = {
+      'X-Client-Protocol': '2',
+      'X-Data-Timeline': process.env.DATA_TIMELINE_ID!,
+    };
+    const post = (url: string, body: object = {}, bearer = token) =>
+      request(server)
+        .post(url)
+        .set(headers)
+        .auth(bearer, { type: 'bearer' })
+        .send(body);
+    const get = (url: string) =>
+      request(server).get(url).auth(token, { type: 'bearer' });
+    const base = { unitId: 'first-conversations' };
+    const lesson = { ...base, kind: 'lesson', lessonId: 'morning-greetings' };
+    const start = async (body: object, bearer = token) =>
+      attemptBody(await post(path + '/attempts', body, bearer).expect(201));
+    const answer = (
+      id: string,
+      exerciseId: string,
+      choice: number,
+      bearer = token,
+    ) =>
+      post(
+        root + '/attempts/' + id + '/answer',
+        { exerciseId, choice, kind: 'single_choice', revision: 1 },
+        bearer,
+      );
+    const finish = (id: string, bearer = token) =>
+      post(root + '/attempts/' + id + '/finish', {}, bearer);
+    async function answerAll(
+      id: string,
+      correct: number,
+      bearer = token,
+      from = 1,
+    ) {
+      for (let index = from; index <= 10; index++) {
+        const view = await answer(
+          id,
+          'ex-' + index,
+          index <= correct ? 0 : 1,
+          bearer,
+        ).expect(201);
+        if (index === 10) expect(attemptBody(view).answered).toBe(10);
+      }
+    }
+    const legacy = await request(server)
+      .get('/lessons?targetLanguage=en')
+      .expect(200);
+    expect(
+      (legacy.body as { id: string }[]).some(
+        (row) => row.id === 'morning-greetings',
+      ),
+    ).toBe(false);
+    await request(server).get('/lessons/morning-greetings').expect(404);
+    await request(server)
+      .get(root + '/courses?targetLanguage=en')
+      .expect(401);
+    const catalog = await get(root + '/courses?targetLanguage=en').expect(200);
+    expect(courseBody(catalog)[0]).toMatchObject({
+      enrolled: false,
+      units: [{ available: false }, { available: false }],
+    });
+    expect(JSON.stringify(catalog.body)).not.toMatch(
+      /correctAnswer|correctChoice|exercises/u,
+    );
+    await connection
+      .model('LearningCourse')
+      .updateOne(
+        { _id: course._id },
+        { $set: { 'title.authorNote': 'private fixture note' } },
+      );
+    const currentCatalog = async () =>
+      courseBody(await get(root + '/courses?targetLanguage=en').expect(200))[0];
+    expect((await currentCatalog()).title).not.toHaveProperty('authorNote');
+    await post(path + '/attempts', lesson).expect(403);
+    await post(path + '/enroll').expect(201);
+    await post(path + '/attempts', { ...base, kind: 'checkpoint' }).expect(409);
+    await post(path + '/attempts', {
+      unitId: 'friendly-goodbyes',
+      kind: 'skip',
+    }).expect(409);
+    await post(path + '/attempts', { ...lesson, score: 100 }).expect(400);
+    await post('/progress/' + learner._id.toString() + '/complete-lesson', {
+      lessonId: 'morning-greetings',
+      score: 100,
+      targetLanguage: 'en',
+      progressEpoch: 0,
+    }).expect(409);
+
+    const failed = await start(lesson);
+    expect(failed.current).toMatchObject({
+      id: 'ex-1',
+      revision: 1,
+      kind: 'single_choice',
+    });
+    expect(failed.current).not.toHaveProperty('correctChoice');
+    await answer(failed.id, 'ex-1', 0, otherToken).expect(404);
+    await finish(failed.id).expect(409);
+    const duplicate = await Promise.all([
+      answer(failed.id, 'ex-1', 0),
+      answer(failed.id, 'ex-1', 0),
+    ]);
+    expect(duplicate.map((value) => attemptBody(value).answered)).toEqual([
+      1, 1,
+    ]);
+    expect((await currentCatalog()).units[0].lessons[0]).toMatchObject({
+      inProgress: true,
+      progress: { answered: 1, total: 10 },
+    });
+    await answer(failed.id, 'ex-1', 1).expect(409);
+    expect((await start(lesson)).id).toBe(failed.id);
+    await answerAll(failed.id, 6, token, 2);
+    const failedResult = attemptBody(await finish(failed.id).expect(201));
+    expect(failedResult.result).toMatchObject({
+      passed: false,
+      basisPoints: 6000,
+      xpEarned: 0,
+    });
+    expect(
+      failedResult.review.some((mistake) => mistake.correctChoice === 0),
+    ).toBe(true);
+    const passed = await start({ ...lesson, retryOf: failed.id });
+    expect((await start({ ...lesson, retryOf: failed.id })).id).toBe(passed.id);
+    await answerAll(passed.id, 7);
+    const interrupted = jest
+      .spyOn(connection.model('LearningAttempt').prototype, 'save')
+      .mockRejectedValueOnce(
+        new Error('fixture interruption before attempt commit'),
+      );
+    try {
+      await finish(passed.id).expect(500);
+    } finally {
+      interrupted.mockRestore();
+    }
+    expect(
+      await connection
+        .model<Progress>('Progress')
+        .countDocuments({ userId: learner._id }),
+    ).toBe(0);
+    expect(
+      await connection.model<User>('User').findById(learner._id).lean(),
+    ).toMatchObject({ totalXp: 0 });
+    const finished = await Promise.all([finish(passed.id), finish(passed.id)]);
+    for (const value of finished)
+      expect(attemptBody(value).result).toMatchObject({
+        passed: true,
+        basisPoints: 7000,
+        xpEarned: 10,
+      });
+    expect(
+      await connection.model<User>('User').findById(learner._id).lean(),
+    ).toMatchObject({ totalXp: 10 });
+    const lower = await start({ ...lesson, retryOf: passed.id });
+    await answerAll(lower.id, 4);
+    await finish(lower.id).expect(201);
+    expect(
+      await connection
+        .model<Progress>('Progress')
+        .findOne({
+          userId: learner._id,
+          lessonId: 'morning-greetings',
+        })
+        .lean(),
+    ).toMatchObject({ score: 70 });
+
+    const checkpoint = await start({ ...base, kind: 'checkpoint' });
+    const assessmentAnswer = await answer(checkpoint.id, 'ex-1', 0).expect(201);
+    expect(JSON.stringify(assessmentAnswer.body)).not.toMatch(
+      /correctChoice|correctAnswer|selected/u,
+    );
+    expect((await currentCatalog()).units[0].checkpoint.progress).toEqual({
+      answered: 1,
+      total: 10,
+    });
+    await answerAll(checkpoint.id, 7, token, 2);
+    expect(
+      attemptBody(await finish(checkpoint.id).expect(201)).result?.passed,
+    ).toBe(false);
+    const checkpointRetry = await start({
+      ...base,
+      kind: 'checkpoint',
+      retryOf: checkpoint.id,
+    });
+    await answerAll(checkpointRetry.id, 8);
+    expect(
+      attemptBody(await finish(checkpointRetry.id).expect(201)).result,
+    ).toMatchObject({ basisPoints: 8000, passed: true, xpEarned: 0 });
+    const final = await start({ unitId: 'friendly-goodbyes', kind: 'skip' });
+    expect((await currentCatalog()).units[1].skip?.progress).toEqual({
+      answered: 0,
+      total: 10,
+    });
+    await answerAll(final.id, 8);
+    await finish(final.id).expect(201);
+    expect(
+      courseBody(await get(root + '/courses?targetLanguage=en').expect(200))[0],
+    ).toMatchObject({
+      passed: true,
+      units: [
+        { passedVia: 'checkpoint', completedCount: 1 },
+        { passedVia: 'skip', completedCount: 0 },
+      ],
+    });
+    expect((await get(path + '/history').expect(200)).body).toHaveLength(6);
+    expect(
+      await connection
+        .model<Progress>('Progress')
+        .countDocuments({ userId: learner._id }),
+    ).toBe(1);
+
+    await post(path + '/enroll', {}, otherToken).expect(201);
+    const skip = await start({ ...base, kind: 'skip' }, otherToken);
+    await answerAll(skip.id, 3, otherToken);
+    expect(
+      attemptBody(await finish(skip.id, otherToken).expect(201)).result?.passed,
+    ).toBe(false);
+    await post(
+      path + '/attempts',
+      { unitId: 'friendly-goodbyes', kind: 'skip' },
+      otherToken,
+    ).expect(409);
+    const pending = await start(lesson, otherToken);
+    const otherCatalog = async () =>
+      courseBody(
+        await request(server)
+          .get(root + '/courses?targetLanguage=en')
+          .auth(otherToken, { type: 'bearer' })
+          .expect(200),
+      )[0];
+    expect((await otherCatalog()).units[0].lessons[0].progress).toEqual({
+      answered: 0,
+      total: 10,
+    });
+    await connection
+      .model('Lesson')
+      .updateOne({ id: 'morning-greetings' }, { $inc: { contentRevision: 1 } });
+    expect((await otherCatalog()).units[0].lessons[0]).toMatchObject({
+      inProgress: false,
+      progress: null,
+    });
+    await answer(pending.id, 'ex-1', 0, otherToken)
+      .expect(409)
+      .expect((response) => {
+        expect(response.body as { code: string }).toMatchObject({
+          code: 'LEARNING_REVISION_CHANGED',
+        });
+      });
+    expect((await start(lesson, otherToken)).id).not.toBe(pending.id);
+    await request(server)
+      .delete('/progress/' + learner._id.toString())
+      .set(headers)
+      .set('X-Idempotency-Key', randomUUID())
+      .auth(token, { type: 'bearer' })
+      .send({ expectedEpoch: 0 })
+      .expect(200);
+    await finish(passed.id).expect(404);
+    expect(
+      courseBody(await get(root + '/courses?targetLanguage=en').expect(200))[0],
+    ).toMatchObject({
+      passed: false,
+      enrolled: true,
+      units: [{ completedCount: 0 }, { available: false }],
+    });
+  });
+
+  it('serves repository curriculum in legacy units without changing existing lesson details or progress', async () => {
+    const lessons = connection.model<Lesson>('Lesson');
+    const users = connection.model<User>('User');
+    const progress = connection.model<Progress>('Progress');
+    const original = allLessons.find((lesson) => lesson.id === 'en_b_1')!;
+    const owner = await users.create({
+      name: 'Synthetic legacy learner',
+      email: 'curriculum-fixture@example.invalid',
+      passwordHash: randomUUID(),
+      totalXp: 25,
+    });
+    const server = app!.getHttpServer();
+    const jwt = app!
+      .get(JwtService)
+      .sign({ sub: owner._id.toString() }, { jwtid: randomUUID() });
+    await lessons.create(original);
+    const historical = await progress.create({
+      userId: owner._id,
+      lessonId: original.id,
+      targetLanguage: 'en',
+      score: 55,
+      status: 'completed',
+      awardedXp: 25,
+    });
+    const seed = allLessons.map((lesson) => ({
+      updateOne: {
+        filter: { id: lesson.id },
+        update: { $setOnInsert: lesson },
+        upsert: true,
+        timestamps: false,
+      },
+    }));
+    for (let run = 0; run < 2; run++) {
+      const inserted = await lessons.bulkWrite(seed);
+      expect(inserted.upsertedCount).toBe(
+        run === 0 ? allLessons.length - 1 : 0,
+      );
+      expect(inserted.modifiedCount).toBe(0);
+    }
+    const catalog = await request(server)
+      .get('/lessons?targetLanguage=en')
+      .expect(200);
+    const rows = catalog.body as { id: string; curriculum?: unknown }[];
+    expect(rows.filter((row) => row.curriculum)).toHaveLength(30);
+    expect(rows.find((row) => row.id === 'en_e_1')?.curriculum).toMatchObject({
+      courseId: 'legacy-english',
+      unitId: 'legacy-en-elementary',
+      checkpoint: 'unavailable',
+      skipTest: 'unavailable',
+    });
+    expect(
+      rows.find((row) => row.id === 'sample-en')?.curriculum,
+    ).toBeUndefined();
+    const detail = await request(server).get('/lessons/en_b_1').expect(200);
+    expect(detail.body as object).toMatchObject({
+      id: original.id,
+      questions: original.questions,
+    });
+    const profile = await request(server)
+      .get('/progress/' + owner._id.toString() + '?targetLanguage=en')
+      .auth(jwt, { type: 'bearer' })
+      .expect(200);
+    expect(profile.body as object).toMatchObject({
+      completedLessons: [{ lessonId: original.id, score: 55, awardedXp: 25 }],
+    });
+    expect(await progress.findById(historical._id).lean()).toMatchObject({
+      score: 55,
+      awardedXp: 25,
+    });
+    const managed = await request(server)
+      .get('/progress/learning/courses?targetLanguage=en')
+      .auth(jwt, { type: 'bearer' })
+      .expect(200);
+    expect(courseBody(managed).map((course) => course.id)).toEqual([
+      'conversation-foundations',
+    ]);
   });
 
   it('rejects new generation and pronunciation without calling any provider', async () => {

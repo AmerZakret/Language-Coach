@@ -1,6 +1,7 @@
 import { targetLanguageCode, languageResponse } from '../common/target-language';
 import { Controller, Get, NotFoundException, Param, Query } from '@nestjs/common';
 import { LessonsService } from './lessons.service';
+import { legacyPlacement } from './legacy-curriculum';
 
 @Controller('lessons')
 export class LessonsController {
@@ -27,6 +28,7 @@ export class LessonsController {
       order: l.order,
       duration: l.duration,
       xpReward: l.xpReward,
+      curriculum: legacyPlacement(l),
     }));
   }
 

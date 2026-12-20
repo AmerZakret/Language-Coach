@@ -12,8 +12,9 @@ export class LessonsService {
   ) {}
 
   async findAll(targetLanguage?: string, level?: string): Promise<Lesson[]> {
-    const filter: Record<string, unknown> = {};
-    if (targetLanguage !== undefined) filter.targetLanguage = targetLanguageQuery(targetLanguage);
+    const filter: Record<string, unknown> = { delivery: { $ne: 'managed' } };
+    if (targetLanguage !== undefined)
+      filter.targetLanguage = targetLanguageQuery(targetLanguage);
     if (level !== undefined && typeof level !== 'string') {
       throw new BadRequestException('Invalid lesson level');
     }
@@ -34,6 +35,8 @@ export class LessonsService {
   }
 
   async findOne(id: string): Promise<Lesson | null> {
-    return this.lessonModel.findOne({ id }).lean();
+    return this.lessonModel
+      .findOne({ id, delivery: { $ne: 'managed' } })
+      .lean();
   }
 }

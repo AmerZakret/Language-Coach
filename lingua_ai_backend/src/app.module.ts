@@ -15,6 +15,7 @@ import { CommunityModule } from './community/community.module';
 import { validateEnvironment } from './config/runtime-config';
 import { OperationsModule } from './operations/operations.module';
 import { SecurityModule } from './security/security.module';
+import { LearningModule } from './learning/learning.module';
 
 @Module({
   imports: [
@@ -60,6 +61,7 @@ import { SecurityModule } from './security/security.module';
     UsersModule,
     LessonsModule,
     ProgressModule,
+    LearningModule,
     AiCoachModule,
     FlashcardsModule,
     PronunciationModule,

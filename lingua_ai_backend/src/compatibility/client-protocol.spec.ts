@@ -23,6 +23,7 @@ import { AppController } from '../app.controller';
 import { AuthController } from '../auth/auth.controller';
 import { UsersController } from '../users/users.controller';
 import { LessonsController } from '../lessons/lessons.controller';
+import { LearningController } from '../learning/learning.controller';
 import { ProgressController } from '../progress/progress.controller';
 import { CommunityController } from '../community/community.controller';
 import { CommunityObjectController } from '../community/community-object.controller';
@@ -298,6 +299,7 @@ test('every current controller route has an explicit protocol classification', (
     BetaAccountController,
     UsersController,
     LessonsController,
+    LearningController,
     ProgressController,
     FlashcardsController,
     CommunityController,

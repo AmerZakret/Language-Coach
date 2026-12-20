@@ -51,6 +51,18 @@ export class Lesson extends Document {
   @Prop({ required: true, min: 0, validate: Number.isSafeInteger })
   xpReward: number;
 
+  @Prop({ type: String, enum: ['managed'] })
+  delivery?: 'managed';
+
+  @Prop({ type: String })
+  learningCourseId?: string;
+
+  @Prop({ type: String })
+  learningUnitId?: string;
+
+  @Prop({ type: Number, min: 1, validate: Number.isSafeInteger })
+  contentRevision?: number;
+
   @Prop({ type: [Question], default: [] })
   questions: Question[];
 }

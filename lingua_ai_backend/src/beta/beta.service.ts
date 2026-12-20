@@ -492,6 +492,7 @@ export class BetaService implements OnModuleInit {
         const collections = [
           'progresses',
           'progressresets',
+          'learningattempts',
           'flashcards',
           'flashcardoperations',
           'chatmessages',

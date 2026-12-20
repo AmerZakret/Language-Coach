@@ -1,0 +1,62 @@
+{
+  "status": "inactive_editorial_proposal",
+  "rules": "Topic affinity only. Keep source order and existing level gates until the curriculum owner supplies objectives, prerequisites and assessment banks.",
+  "candidates": [
+    {
+      "lessons": [
+        "es_1",
+        "es_2"
+      ],
+      "confidence": "high topic affinity",
+      "evidence": "Adjacent Beginner vocabulary lessons on greetings and introductions."
+    },
+    {
+      "lessons": [
+        "de_1",
+        "de_2"
+      ],
+      "confidence": "high topic affinity",
+      "evidence": "Adjacent Beginner vocabulary lessons on greetings and introductions."
+    },
+    {
+      "lessons": [
+        "fr_1",
+        "fr_2"
+      ],
+      "confidence": "high topic affinity",
+      "evidence": "Adjacent Beginner vocabulary lessons on greetings and introductions."
+    },
+    {
+      "lessons": [
+        "ar_1",
+        "ar_2"
+      ],
+      "confidence": "high topic affinity",
+      "evidence": "Adjacent Beginner vocabulary lessons on greetings and introductions."
+    },
+    {
+      "lessons": [
+        "en_e_4",
+        "en_e_9"
+      ],
+      "confidence": "moderate topic affinity",
+      "evidence": "Elementary town vocabulary and spatial prepositions are related. Their sequence and common objectives are unspecified."
+    }
+  ],
+  "ambiguous": [
+    {
+      "lessons": [
+        "en_e_5",
+        "en_p_4"
+      ],
+      "evidence": "Body Parts & Health and Health & Illness overlap across source levels. Earlier mastery is not specified as a prerequisite for the later topic."
+    },
+    {
+      "lessons": [
+        "en_e_7",
+        "en_e_8"
+      ],
+      "evidence": "The titles share Simple Past, but no source metadata defines how tense mastery is split or whether one lesson should gate the other."
+    }
+  ]
+}

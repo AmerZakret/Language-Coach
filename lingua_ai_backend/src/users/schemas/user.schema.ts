@@ -40,6 +40,9 @@ export class User extends Document {
   @Prop({ default: 0 })
   progressWriteRevision: number;
 
+  @Prop({ type: [String], default: undefined })
+  learningEnrollments?: string[];
+
   @Prop({ default: 0 })
   streak: number;
 

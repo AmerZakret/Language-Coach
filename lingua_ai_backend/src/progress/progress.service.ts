@@ -1,8 +1,18 @@
 import { MutationTimeline } from '../operations/mutation-timeline';
 import { observedTransaction } from '../operations/observed-transaction';
 import { receiptEvent } from '../operations/telemetry';
-import { targetLanguageCode, targetLanguageQuery, tryTargetLanguage } from '../common/target-language';
-import { BadRequestException, ConflictException, Injectable, NotFoundException, OnModuleInit } from '@nestjs/common';
+import {
+  targetLanguageCode,
+  targetLanguageQuery,
+  tryTargetLanguage,
+} from '../common/target-language';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+  OnModuleInit,
+} from '@nestjs/common';
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
 import { ClientSession, Connection, Model, Types, mongo } from 'mongoose';
 import { Progress } from './schemas/progress.schema';
@@ -25,7 +35,9 @@ export class ProgressService implements OnModuleInit {
     private readonly timeline: MutationTimeline,
   ) {}
 
-  async onModuleInit() { await initializeDevelopmentIndexes(this.resetModel); }
+  async onModuleInit() {
+    await initializeDevelopmentIndexes(this.resetModel);
+  }
 
   private assertEpoch(expected: number, current: number, reset = false) {
     if (!Number.isSafeInteger(expected) || expected < 0) {
@@ -56,7 +68,10 @@ export class ProgressService implements OnModuleInit {
   /**
    * Resolve only the MongoDB identity supplied by an authenticated controller.
    */
-  private async findUser(userId: string, session: ClientSession | null = null): Promise<User> {
+  private async findUser(
+    userId: string,
+    session: ClientSession | null = null,
+  ): Promise<User> {
     if (!Types.ObjectId.isValid(userId)) {
       throw new NotFoundException('Authenticated user not found');
     }
@@ -73,12 +88,22 @@ export class ProgressService implements OnModuleInit {
   async getUserProgress(userId: string, targetLanguage?: string) {
     const session = await this.connection.startSession();
     try {
-      return await observedTransaction(session, 'progress', () => this.getProgressSnapshot(userId, targetLanguage, session),
-        { readConcern: { level: 'snapshot' } });
-    } finally { await session.endSession(); }
+      return await observedTransaction(
+        session,
+        'progress',
+        () => this.getProgressSnapshot(userId, targetLanguage, session),
+        { readConcern: { level: 'snapshot' } },
+      );
+    } finally {
+      await session.endSession();
+    }
   }
 
-  private async getProgressSnapshot(userId: string, targetLanguage: string | undefined, session: ClientSession) {
+  private async getProgressSnapshot(
+    userId: string,
+    targetLanguage: string | undefined,
+    session: ClientSession,
+  ) {
     const user = await this.findUser(userId, session);
 
     const owner = { userId: user._id.toString() };
@@ -86,9 +111,18 @@ export class ProgressService implements OnModuleInit {
     const filter: Record<string, unknown> = { ...owner };
     if (targetLanguage !== undefined) {
       const language = targetLanguageQuery(targetLanguage);
-      const legacyLessons = await this.lessonModel.find({ targetLanguage: language }).session(session).select('id').lean();
-      filter.$or = [{ targetLanguage: language },
-        { targetLanguage: { $exists: false }, lessonId: { $in: legacyLessons.map(lesson => lesson.id) } }];
+      const legacyLessons = await this.lessonModel
+        .find({ targetLanguage: language })
+        .session(session)
+        .select('id')
+        .lean();
+      filter.$or = [
+        { targetLanguage: language },
+        {
+          targetLanguage: { $exists: false },
+          lessonId: { $in: legacyLessons.map((lesson) => lesson.id) },
+        },
+      ];
     }
 
     const completedProgressList = await this.progressModel
@@ -100,7 +134,9 @@ export class ProgressService implements OnModuleInit {
       lessonId: p.lessonId,
       score: p.score,
       ...(p.awardedXp !== undefined ? { awardedXp: p.awardedXp } : {}),
-      ...(p.progressEpoch !== undefined ? { progressEpoch: p.progressEpoch } : {}),
+      ...(p.progressEpoch !== undefined
+        ? { progressEpoch: p.progressEpoch }
+        : {}),
       ...(p.createdAt instanceof Date ? { completedAt: p.createdAt } : {}),
     }));
     // Streak measures account activity across languages. XP and completion
@@ -190,75 +226,32 @@ export class ProgressService implements OnModuleInit {
           const existing = await this.progressModel
             .findOne({ userId: user._id.toString(), lessonId })
             .session(session);
-          let xpEarned = 0;
+          if (lesson.delivery === 'managed') {
+            throw new ConflictException({
+              code: 'LEARNING_ATTEMPT_REQUIRED',
+              message: 'Use a server-graded attempt for this lesson.',
+            });
+          }
           if (!existing) {
             const required = prerequisiteLevels(lesson.level);
-            if (required.length) {
+            if (required.length)
               await this.assertPrerequisites(
                 user._id.toString(),
                 lang,
                 required,
                 session,
               );
-            }
-            xpEarned = validXp(lesson.xpReward);
-            // Check existing authoritative totals and overflow before any award.
-            validXp(validXp(user.totalXp) + xpEarned);
-            validXp(this.languageXp(user, lang) + xpEarned);
-            await this.progressModel.create(
-              [
-                {
-                  userId: user._id.toString(),
-                  lessonId,
-                  score,
-                  status: 'completed',
-                  targetLanguage: lang,
-                  awardedXp: xpEarned,
-                  progressEpoch,
-                },
-              ],
-              { session },
-            );
-            if (!user.xpPerLanguage || !user.levelPerLanguage) {
-              await this.userModel.updateOne(
-                { _id: user._id },
-                {
-                  $set: {
-                    ...(!user.xpPerLanguage ? { xpPerLanguage: {} } : {}),
-                    ...(!user.levelPerLanguage ? { levelPerLanguage: {} } : {}),
-                  },
-                },
-                { session },
-              );
-            }
-            user = (await this.userModel.findOneAndUpdate(
-              { _id: user._id },
-              {
-                $inc: {
-                  totalXp: xpEarned,
-                  [`xpPerLanguage.${lang}`]: xpEarned,
-                },
-              },
-              { returnDocument: 'after', session },
-            ))!;
-            const xp = this.languageXp(user, lang);
-            await this.userModel.updateOne(
-              { _id: user._id },
-              {
-                $set: {
-                  level: deriveLevel(user.totalXp),
-                  [`levelPerLanguage.${lang}`]: deriveLevel(xp),
-                },
-              },
-              { session },
-            );
-          } else if (score > existing.score) {
-            await this.progressModel.updateOne(
-              { _id: existing._id },
-              { $max: { score } },
-              { session },
-            );
           }
+          const award = await this.writeLessonCompletion(
+            user,
+            lesson,
+            score,
+            progressEpoch,
+            session,
+            existing,
+          );
+          user = award.user;
+          const xpEarned = award.xpEarned;
           // Even duplicate/score-only completions must contend on the owner with
           // reset. A read-only epoch check could otherwise commit after a reset.
           await this.userModel.updateOne(
@@ -291,6 +284,109 @@ export class ProgressService implements OnModuleInit {
     }
   }
 
+  /** Called by the managed engine inside the transaction that finalizes grading. */
+  async recordManagedPass(
+    user: User,
+    lesson: Lesson,
+    score: number,
+    session: ClientSession,
+  ) {
+    this.timeline.assertTransaction(session);
+    if (
+      lesson.delivery !== 'managed' ||
+      !Number.isInteger(score) ||
+      score < 70 ||
+      score > 100
+    ) {
+      throw new BadRequestException('Invalid managed lesson result');
+    }
+    const existing = await this.progressModel
+      .findOne({ userId: user._id.toString(), lessonId: lesson.id })
+      .session(session);
+    const { xpEarned } = await this.writeLessonCompletion(
+      user,
+      lesson,
+      score,
+      user.progressEpoch ?? 0,
+      session,
+      existing,
+    );
+    return xpEarned;
+  }
+
+  private async writeLessonCompletion(
+    user: User,
+    lesson: Lesson,
+    score: number,
+    progressEpoch: number,
+    session: ClientSession,
+    existing: Progress | null,
+  ) {
+    const lessonId = lesson.id;
+    const lang = targetLanguageCode(lesson.targetLanguage);
+    let xpEarned = 0;
+    if (!existing) {
+      xpEarned = validXp(lesson.xpReward);
+      // Check existing authoritative totals and overflow before any award.
+      validXp(validXp(user.totalXp) + xpEarned);
+      validXp(this.languageXp(user, lang) + xpEarned);
+      await this.progressModel.create(
+        [
+          {
+            userId: user._id.toString(),
+            lessonId,
+            score,
+            status: 'completed',
+            targetLanguage: lang,
+            awardedXp: xpEarned,
+            progressEpoch,
+          },
+        ],
+        { session },
+      );
+      if (!user.xpPerLanguage || !user.levelPerLanguage) {
+        await this.userModel.updateOne(
+          { _id: user._id },
+          {
+            $set: {
+              ...(!user.xpPerLanguage ? { xpPerLanguage: {} } : {}),
+              ...(!user.levelPerLanguage ? { levelPerLanguage: {} } : {}),
+            },
+          },
+          { session },
+        );
+      }
+      user = (await this.userModel.findOneAndUpdate(
+        { _id: user._id },
+        {
+          $inc: {
+            totalXp: xpEarned,
+            [`xpPerLanguage.${lang}`]: xpEarned,
+          },
+        },
+        { returnDocument: 'after', session },
+      ))!;
+      const xp = this.languageXp(user, lang);
+      await this.userModel.updateOne(
+        { _id: user._id },
+        {
+          $set: {
+            level: deriveLevel(user.totalXp),
+            [`levelPerLanguage.${lang}`]: deriveLevel(xp),
+          },
+        },
+        { session },
+      );
+    } else if (score > existing.score) {
+      await this.progressModel.updateOne(
+        { _id: existing._id },
+        { $max: { score } },
+        { session },
+      );
+    }
+    return { user, xpEarned };
+  }
+
   private async assertPrerequisites(
     userId: string,
     language: string,
@@ -301,6 +397,7 @@ export class ProgressService implements OnModuleInit {
       .find({
         targetLanguage: targetLanguageQuery(language),
         level: { $in: levels },
+        delivery: { $ne: 'managed' },
       })
       .select({ id: 1, level: 1, _id: 0 })
       .session(session)
@@ -332,28 +429,62 @@ export class ProgressService implements OnModuleInit {
     // Keep Phase 5D's additive alias compatibility. Historical overlap cannot
     // be inferred from bucket values, so never merge/dedupe/rewrite those keys.
     // Every new award increments only the canonical bucket, exactly once.
-    return [...(user.xpPerLanguage ?? [])].reduce((total, [key, xp]) =>
-      tryTargetLanguage(key) === code ? validXp(total + validXp(xp)) : total, 0);
+    return [...(user.xpPerLanguage ?? [])].reduce(
+      (total, [key, xp]) =>
+        tryTargetLanguage(key) === code ? validXp(total + validXp(xp)) : total,
+      0,
+    );
   }
 
   private validateResetRequest(expectedEpoch: number, operationId: string) {
-    if (typeof operationId !== 'string' || !/^[A-Za-z0-9._:-]{1,128}$/.test(operationId)) {
-      throw new BadRequestException({ code: 'INVALID_OPERATION_ID', message: 'A valid X-Idempotency-Key is required' });
+    if (
+      typeof operationId !== 'string' ||
+      !/^[A-Za-z0-9._:-]{1,128}$/.test(operationId)
+    ) {
+      throw new BadRequestException({
+        code: 'INVALID_OPERATION_ID',
+        message: 'A valid X-Idempotency-Key is required',
+      });
     }
-    if (!Number.isSafeInteger(expectedEpoch) || expectedEpoch < 0 || expectedEpoch >= Number.MAX_SAFE_INTEGER) {
-      throw new BadRequestException({ code: expectedEpoch === undefined ? 'MISSING_PROGRESS_EPOCH' : 'INVALID_PROGRESS_EPOCH', message: 'A valid expected epoch is required' });
+    if (
+      !Number.isSafeInteger(expectedEpoch) ||
+      expectedEpoch < 0 ||
+      expectedEpoch >= Number.MAX_SAFE_INTEGER
+    ) {
+      throw new BadRequestException({
+        code:
+          expectedEpoch === undefined
+            ? 'MISSING_PROGRESS_EPOCH'
+            : 'INVALID_PROGRESS_EPOCH',
+        message: 'A valid expected epoch is required',
+      });
     }
   }
 
-  private resetResult(userId: string, expectedEpoch: number, receipt: ProgressReset) {
+  private resetResult(
+    userId: string,
+    expectedEpoch: number,
+    receipt: ProgressReset,
+  ) {
     if (receipt.expectedEpoch !== expectedEpoch) {
-      receiptEvent('receipt.conflict', 'progress_reset', userId, receipt.operationId);
+      receiptEvent(
+        'receipt.conflict',
+        'progress_reset',
+        userId,
+        receipt.operationId,
+      );
       throw new ConflictException({
-      code: 'RESET_IDEMPOTENCY_CONFLICT', message: 'Idempotency key was used for a different request',
+        code: 'RESET_IDEMPOTENCY_CONFLICT',
+        message: 'Idempotency key was used for a different request',
       });
     }
-    return { message: 'Progress successfully reset', userId, progressEpoch: receipt.progressEpoch,
-      operationId: receipt.operationId, expectedEpoch: receipt.expectedEpoch };
+    return {
+      message: 'Progress successfully reset',
+      userId,
+      progressEpoch: receipt.progressEpoch,
+      operationId: receipt.operationId,
+      expectedEpoch: receipt.expectedEpoch,
+    };
   }
 
   // Read a durable result only. Recovery must never execute a quarantined reset.
@@ -392,7 +523,8 @@ export class ProgressService implements OnModuleInit {
   ) {
     const scope = await this.timeline.admission();
     this.validateResetRequest(expectedEpoch, operationId);
-    const result = (receipt: ProgressReset) => this.resetResult(userId, expectedEpoch, receipt);
+    const result = (receipt: ProgressReset) =>
+      this.resetResult(userId, expectedEpoch, receipt);
     let created = false;
     const run = () =>
       this.timeline.transaction(

@@ -32,6 +32,19 @@ const known: Record<string, [number, string]> = {
     409,
     'Complete the preceding levels in this language first.',
   ],
+  LEARNING_ATTEMPT_REQUIRED: [
+    409,
+    'Use a server-graded attempt for this lesson.',
+  ],
+  LEARNING_LOCKED: [409, 'Complete the activity requirements first.'],
+  LEARNING_REVISION_CHANGED: [
+    409,
+    'Lesson content changed. Start a new attempt from Lessons.',
+  ],
+  LEARNING_CONTENT_UNAVAILABLE: [
+    409,
+    'This learning activity is unavailable or requires a newer client.',
+  ],
   FLASHCARD_REVIEW_STALE: [
     409,
     'This card changed or is no longer due. Refresh your cards.',
