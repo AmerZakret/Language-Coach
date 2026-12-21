@@ -38,6 +38,13 @@ class ProgressService extends ChangeNotifier {
       return local.year == today.year && local.month == today.month && local.day == today.day;
     }).length;
   }
+  /// Server completion dates for the current owner and language, or null when
+  /// any completion lacks a date (the Progress screen then shows no history).
+  Map<String, DateTime>? get completionDates {
+    final dates = _completionDates;
+    return dates == null ? null : Map.unmodifiable(dates);
+  }
+
   Map<String, int> get lessonScores => Map.unmodifiable(_lessonScores);
   bool get hasAcknowledgedProgress => _cacheAvailable;
 

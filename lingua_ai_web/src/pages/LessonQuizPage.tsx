@@ -236,7 +236,7 @@ function Exercise({ lesson, questions, owner }: { lesson: Lesson; questions: Que
             <span title={progressLabel} aria-label={progressLabel} className="lugani-lesson-step">{index + 1}<span aria-hidden="true"> / </span>{questions.length}</span>
           </div>
         </div>
-        <Button className="lugani-lesson-sound" variant="ghost" aria-label={t("sound_effects")} aria-pressed={soundEnabled} onClick={toggleSound}>
+        <Button className="lugani-lesson-sound" variant="ghost" aria-label={t("sound_effects")} aria-pressed={soundEnabled} onClick={() => toggleSound()}>
           <LuganiIcon name="speaker-high" />
         </Button>
       </header>

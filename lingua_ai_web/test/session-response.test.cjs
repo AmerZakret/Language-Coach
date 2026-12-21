@@ -62,6 +62,7 @@ function harness(initial = {}) {
   const depsEqual = (a, b) => a && b && a.length === b.length && a.every((v, i) => Object.is(v, b[i]));
   const react = {
     createContext: () => ({ Provider: 'provider' }), useContext: () => {},
+    useSyncExternalStore: (_subscribe, snapshot) => snapshot(),
     useState: initial => {
       const r = activeRunner, i = r.cursor++;
       if (!(i in r.slots)) r.slots[i] = typeof initial === 'function' ? initial() : initial;
@@ -104,11 +105,13 @@ function harness(initial = {}) {
     storage: 'utils/progressStorage.ts', types: 'types/progress.ts',
     progress: 'context/ProgressContext.tsx', target: 'context/TargetLanguageContext.tsx',
     cards: 'pages/FlashcardsPage.tsx', queue: 'utils/offlineQueue.ts', authPage: 'components/auth/AuthPage.tsx', communityImage: 'components/CommunityImage.tsx',
-    profile: 'pages/ProfilePage.tsx', writing: 'pages/WritingPracticePage.tsx', pronunciation: 'pages/PronunciationPracticePage.tsx', language: 'utils/targetLanguage.ts', mutation: 'utils/flashcardMutation.ts', communityCache: 'utils/communityFeedCache.ts', community: 'pages/CommunityPage.tsx', coach: 'pages/AiCoachPage.tsx' };
+    dataSettings: 'components/profile/SettingsSafety.tsx', profileEdit: 'components/profile/EditProfile.tsx', profileCopy: 'components/profile/profileCopy.ts',
+    writing: 'pages/WritingPracticePage.tsx', pronunciation: 'pages/PronunciationPracticePage.tsx', language: 'utils/targetLanguage.ts', mutation: 'utils/flashcardMutation.ts', communityCache: 'utils/communityFeedCache.ts', community: 'pages/CommunityPage.tsx', coach: 'pages/AiCoachPage.tsx' };
   const exposed = {
     cards: 'fetchCards, handleSaveCard, handleDeleteCard, handleStudyScore, handleNextCard, handleOpenAdd, handleOpenEdit, setFormData, allCards, dueCards, loading, error, successMsg, modal, studyResults, startStudy, studyFinished, currentStudyIndex',
     authPage: 'handleSubmit, setEmail, setPassword, loading, error',
-    profile: 'handleSave, setName, saved, resetConfirm, setResetConfirm',
+    profileEdit: 'save, setValue',
+    dataSettings: 'open, setOpen',
     writing: 'handleSubmit, setTopic, setText, feedback, error, loading',
     pronunciation: 'submit, setTake, setPhrase, result, error',
     community: 'startEditing, setEditingText, handleUpdatePost, handleCreatePost, handleToggleLike, handleDeletePost, setSelectedLanguage, setNewPostText, setNewPostImage, fetchFeed, posts, loading, error, newPostText, isPosting',
@@ -124,6 +127,9 @@ function harness(initial = {}) {
     // replacing their implementation or adding production test exports.
     if (name === 'writing' || name === 'coach' || name === 'pronunciation') {
       const position = source.lastIndexOf('\n  return (');
+      source = source.slice(0, position) + `\n  globalThis.__capture({${exposed[name]}});` + source.slice(position);
+    } else if (name === 'dataSettings' || name === 'profileEdit') {
+      const position = source.lastIndexOf('\n  return <');
       source = source.slice(0, position) + `\n  globalThis.__capture({${exposed[name]}});` + source.slice(position);
     } else if (exposed[name]) source = source.replace(/\n  return \(\r?\n/, `\n  globalThis.__capture({${exposed[name]}});\n  return (\n`);
     const compiled = ts.transpileModule(source, { compilerOptions: {
@@ -151,15 +157,21 @@ function harness(initial = {}) {
         if (path === 'axios') return { isAxiosError: error => Boolean(error?.response) };
         if (path === 'react/jsx-runtime') return { jsx, jsxs: jsx, Fragment: 'fragment' };
         if (path === 'motion/react') return { motion: new Proxy({}, { get: (_, name) => String(name) }) };
-        if (path.endsWith('/design/motion')) return { useLuganiMotion: () => true, settled: {}, luganiMotion: {} };
+        if (path.endsWith('/design/motion')) return { useLuganiMotion: () => true, useMediaQuery: () => false, settled: {}, luganiMotion: {} };
+        if (path.endsWith('/profileCopy')) return load('profileCopy');
+        if (path.endsWith('/backendReachability')) return { backendReachability: { refresh: async () => {} } };
         if (path.endsWith('/utils/dailyPhrase')) return { dailyPhrase: () => ['Hello world', 'Hello world', 'Merhaba'] };
         if (path.endsWith('/ui/card')) return { Card: 'section' };
         if (path.endsWith('/VocabularyWorkspace')) return { VocabularyWorkspace: 'section' };
+        if (path.endsWith('/CommunityWorkspace')) return { CommunityWorkspace: 'section' };
         if (path.endsWith('/TutorWorkspace')) return { TutorWorkspace: 'section' };
         if (path.endsWith('/utils/soundService')) return { playFeedback() {} };
         if (path.endsWith('.css')) return {};
         if (path === 'lucide-react') return new Proxy({}, { get: (_, name) => String(name) });
-        if (path === 'react-router-dom') return { useNavigate: () => () => calls.push(['navigate']) };
+        if (path === 'react-router-dom') return {
+          useNavigate: () => () => calls.push(['navigate']),
+          useBlocker: () => ({ state: 'unblocked' }),
+        };
         if (path.endsWith('.png')) return 'image';
         if (path.endsWith('/userKey')) return load('userKey');
         if (path.endsWith('/authSessionStorage')) return load('authStorage');
@@ -250,7 +262,15 @@ function harness(initial = {}) {
     const r = { slots: [], pending: [], cursor: 0, writes: 0, dirty: false, mounted: true };
     r.render = () => {
       activeRunner = r; r.cursor = 0; r.dirty = false;
-      r.result = component(name === 'authPage' ? { initialMode: 'login' } : { children: null });
+      let props = { children: null };
+      if (name === 'authPage') props = { initialMode: 'login' };
+      if (name === 'profileEdit') props = { name: h.auth().user?.name ?? '', onSaved: () => calls.push(['profile-saved']) };
+      if (name === 'dataSettings') {
+        const { user, isGuest, token } = h.auth();
+        const owner = load('userKey').getUserProgressKey(user, isGuest, token);
+        props = { capture: load('guard').useSessionGuard(owner) };
+      }
+      r.result = component(props);
       if (name === 'pronunciation') r.result = r.result.type(r.result.props);
       for (const effect of r.pending.splice(0)) effect();
       return r.result?.props?.value;
@@ -474,31 +494,31 @@ function findResetButton(node) {
 }
 for (const switchAccount of [true, false]) {
   test(`profile reset callback respects the active session (switch account: ${switchAccount})`, async () => {
-    const h = harness(); h.mountAuth(); await h.login(A); h.mount('profile', 'ProfilePage'); await h.settle();
-    h.child.exposed.setResetConfirm(true); h.child.render();
+    const h = harness(); h.mountAuth(); await h.login(A); h.mount('dataSettings', 'DataSettings'); await h.settle();
+    h.child.exposed.setOpen(true); h.child.render();
     const pending = deferred(); let resets = 0;
     h.resetProgress = () => { resets++; return pending.promise; };
     const resetting = findResetButton(h.child.result).props.onClick();
     if (switchAccount) {
-      await h.switchToB(); h.child.exposed.setResetConfirm(true); h.child.render();
+      await h.switchToB(); h.child.exposed.setOpen(true); h.child.render();
     }
     const writes = h.child.writes;
-    pending.resolve(); await resetting; await h.settle();
+    pending.resolve('saved'); await resetting; await h.settle();
     assert.equal(resets, 1);
-    assert.equal(h.child.exposed.resetConfirm, switchAccount);
+    assert.equal(h.child.exposed.open, switchAccount);
     if (switchAccount) assert.equal(h.child.writes, writes);
   });
 }
 test('profile reset deferred state updater cannot close a newer owner confirmation', async () => {
-  const h = harness(); h.mountAuth(); await h.login(A); h.mount('profile', 'ProfilePage'); await h.settle();
-  h.child.exposed.setResetConfirm(true); h.child.render();
+  const h = harness(); h.mountAuth(); await h.login(A); h.mount('dataSettings', 'DataSettings'); await h.settle();
+  h.child.exposed.setOpen(true); h.child.render();
   const pending = deferred(); h.resetProgress = () => pending.promise;
   const resetting = findResetButton(h.child.result).props.onClick();
-  h.deferChildState = true; pending.resolve(); await resetting;
+  h.deferChildState = true; pending.resolve('saved'); await resetting;
   h.deferChildState = false; await h.switchToB();
-  h.child.exposed.setResetConfirm(true); h.child.render();
+  h.child.exposed.setOpen(true); h.child.render();
   for (const apply of h.deferredState.splice(0)) apply(); await h.settle();
-  assert.equal(h.child.exposed.resetConfirm, true);
+  assert.equal(h.child.exposed.open, true);
 });
 
 test('FlashcardsPage pending create edit compacts latest form fields into durable create', async () => {
@@ -682,12 +702,15 @@ test('older same-session language update cannot overwrite a newer language', asy
   assert.equal(h.auth().user.targetLanguage, 'French');
 });
 test('stale profile-name response cannot replace B authentication', async () => {
-  const h = harness(); h.mountAuth(); await h.login(A); h.mount('profile', 'ProfilePage'); await h.settle();
-  h.child.exposed.setName('new name'); h.child.render();
-  const pending = deferred(); h.api.updateProfile = () => pending.promise;
-  const operation = h.child.exposed.handleSave(); await h.switchToB();
+  const h = harness(); h.mountAuth(); await h.login(A); h.mount('profileEdit', 'EditProfile'); await h.settle();
+  h.child.result.props.onOpenChange(true);
+  h.child.exposed.setValue('new name'); h.child.render();
+  const pending = deferred(); let requests = 0;
+  h.api.updateProfile = () => { requests++; return pending.promise; };
+  const operation = h.child.exposed.save({ preventDefault() {} }); await h.switchToB();
   pending.resolve({ ...user(A), name: 'new name' }); await operation; await h.settle();
-  assert.equal(h.auth().user.id, B); assert.equal(h.child.exposed.saved, false);
+  assert.equal(requests, 1);
+  assert.equal(h.auth().user.id, B); assert.ok(!h.calls.some(([event]) => event === 'profile-saved'));
 });
 test('login screen cannot apply an old login response after B is active', async () => {
   const h = harness(); h.mountAuth(); h.mount('authPage', 'AuthPage'); await h.settle();
@@ -1374,14 +1397,17 @@ for (const operation of ['create', 'edit', 'delete', 'like']) {
     });
   }
 }
-test('older like response cannot overwrite a newer reaction result', async () => {
+test('Community serializes rapid likes and sends the next explicit state after acknowledgement', async () => {
   const h = await communityHarness(), old = deferred(), next = deferred(); let count = 0;
   h.fetchCommunity = async () => communityFeed(); h.communityMutation = () => ++count === 1 ? old.promise : next.promise;
   h.mount('community', 'CommunityPage'); await h.settle();
   const first = h.child.exposed.handleToggleLike('post'); h.child.render();
+  await h.child.exposed.handleToggleLike('post');
+  assert.equal(count, 1);
+  old.resolve({ likesCount: 1, likedByMe: true }); await first; await h.settle();
   const second = h.child.exposed.handleToggleLike('post');
   next.resolve({ likesCount: 0, likedByMe: false }); await second; await h.settle();
-  old.resolve({ likesCount: 1, likedByMe: true }); await first; await h.settle();
+  assert.deepEqual(h.calls.filter(call => call[0] === 'community-like').map(call => call[2]), [true, false]);
   assert.equal(h.child.exposed.posts[0].likesCount, 0); assert.equal(h.child.exposed.posts[0].likedByMe, false);
 });
 
@@ -1447,13 +1473,14 @@ test('9D old Community acknowledgement cannot clear a newer draft', async () => 
   const oldWork = h.child.exposed.handleCreatePost({ preventDefault() {} });
   h.child.exposed.setNewPostText('newer'); h.child.render();
   await h.child.exposed.handleCreatePost({ preventDefault() {} }); await h.settle();
+  assert.equal(attempts, 1);
   older.resolve({}); await oldWork; await h.settle();
   assert.equal(h.child.exposed.newPostText, 'newer');
   await h.child.exposed.handleCreatePost({ preventDefault() {} });
   const calls = h.calls.filter(call => call[0] === 'community-create');
   assert.equal(calls[0][1].get('text'), 'older');
   assert.equal(calls[1][1].get('text'), 'newer');
-  assert.equal(calls[2][1].get('text'), 'newer');
+  assert.equal(calls.length, 2);
 });
 
 test('9D Community UI passes original image bytes to the durable API rather than manufacturing keys', async () => {

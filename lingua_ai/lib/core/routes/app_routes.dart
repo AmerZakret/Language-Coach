@@ -9,11 +9,13 @@ import '../../screens/lessons/lesson_result_screen.dart';
 import '../../screens/lessons/managed_attempt_screen.dart';
 import '../../screens/coach/ai_coach_screen.dart';
 import '../../screens/profile/profile_screen.dart';
+import '../../screens/profile/settings_screen.dart';
 import '../../screens/writing/writing_practice_screen.dart';
 import '../../screens/flashcards/flashcard_review_screen.dart';
 import '../../screens/flashcards/flashcards_screen.dart';
 import '../../screens/pronunciation/pronunciation_practice_screen.dart';
 import '../../screens/community/community_screen.dart';
+import '../../screens/progress/progress_screen.dart';
 import '../../services/auth_service.dart';
 import '../../widgets/bottom_nav_bar.dart';
 
@@ -34,6 +36,7 @@ class AppRoutes {
   static const String flashcardsReview = '/flashcards-review';
   static const String pronunciationPractice = '/pronunciation-practice';
   static const String community = '/community';
+  static const String progress = '/progress';
 
   static WidgetBuilder _signedIn(Widget screen, {bool workspace = false}) =>
       (_) {
@@ -54,12 +57,16 @@ class AppRoutes {
       managedLearning: _signedIn(const ManagedAttemptScreen()),
       aiCoach: _signedIn(const AiCoachScreen(), workspace: true),
       profile: _signedIn(const ProfileScreen(), workspace: true),
-      settings: _signedIn(const ProfileScreen(settings: true), workspace: true),
+      settings: _signedIn(const SettingsScreen(), workspace: true),
       writing: _signedIn(const WritingPracticeScreen(), workspace: true),
       flashcards: _signedIn(const FlashcardsScreen(), workspace: true),
       flashcardsReview: _signedIn(const FlashcardReviewScreen()),
       pronunciationPractice: _signedIn(const PronunciationPracticeScreen()),
       community: _signedIn(const CommunityScreen(), workspace: true),
+      progress: (context) => _signedIn(
+        ProgressScreen(initialTab: ModalRoute.of(context)?.settings.arguments == 2 ? 2 : 0),
+        workspace: true,
+      )(context),
     };
   }
 }

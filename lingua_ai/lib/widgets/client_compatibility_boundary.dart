@@ -1,55 +1,41 @@
 import 'package:flutter/material.dart';
+import '../core/theme/app_theme.dart';
+import 'lugani_learning.dart';
 import '../services/client_compatibility.dart';
+import '../services/auth_service.dart';
 import '../services/data_timeline.dart';
 import '../services/online_intent_service.dart';
 
 class ClientCompatibilityBoundary extends StatelessWidget {
   final Widget child;
-  const ClientCompatibilityBoundary({super.key, required this.child});
+  final GlobalKey<NavigatorState>? navigatorKey;
+  const ClientCompatibilityBoundary({
+    super.key,
+    required this.child,
+    this.navigatorKey,
+  });
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: Listenable.merge([ClientCompatibility(), DataTimeline()]),
     builder: (context, _) => Column(
       children: [
         if (ClientCompatibility().updateRequired)
-          const Material(
-            color: Color(0xFFFEF3C7),
-            child: SafeArea(
-              bottom: false,
-              child: Padding(
-                padding: EdgeInsets.all(12),
-                child: Text(
-                  'Client update or pending-work reconciliation is required. Saved work is preserved; mutations are paused.',
-                  style: TextStyle(color: Color(0xFF78350F)),
-                  textDirection: TextDirection.ltr,
-                ),
-              ),
-            ),
+          const _RecoveryBanner(
+            message:
+                'Client update or pending-work reconciliation is required. Saved work is preserved; mutations are paused.',
           ),
         if (DataTimeline().recoveryRequired ||
             DataTimeline().hasEvidence ||
             DataTimeline().state == TimelineState.unavailable)
-          Material(
-            color: const Color(0xFFFEF3C7),
-            child: SafeArea(
-              bottom: false,
-              child: Padding(
-                padding: const EdgeInsets.all(12),
-                child: Column(
-                  children: [
-                    const Text(
-                      'Server history needs reconciliation. Saved actions are preserved. '
-                      'Actions from another or an unverified history cannot be sent.',
-                      textDirection: TextDirection.ltr,
-                    ),
-                    TextButton(
-                      onPressed: () => _review(context),
-                      child: const Text('Review saved online actions'),
-                    ),
-                  ],
-                ),
-              ),
-            ),
+          _RecoveryBanner(
+            message:
+                'Server history needs reconciliation. Saved actions are preserved. '
+                'Actions from another or an unverified history cannot be sent.',
+            review: () {
+              final dialogContext =
+                  navigatorKey?.currentState?.overlay?.context ?? context;
+              _review(dialogContext);
+            },
           ),
         Expanded(child: child),
       ],
@@ -57,9 +43,10 @@ class ClientCompatibilityBoundary extends StatelessWidget {
   );
 
   Future<void> _review(BuildContext context) async {
+    final session = AuthService().captureSession();
     try {
       final items = await OnlineIntentService.list();
-      if (!context.mounted) return;
+      if (!context.mounted || !session.isDataCurrent) return;
       await showDialog<void>(
         context: context,
         builder: (dialog) => AlertDialog(
@@ -112,7 +99,9 @@ class ClientCompatibilityBoundary extends StatelessWidget {
                                     ],
                                   ),
                                 );
-                                if (confirmed != true) return;
+                                if (confirmed != true || !session.isDataCurrent) {
+                                  return;
+                                }
                                 await OnlineIntentService.discardForReconciliation(
                                   item['id'],
                                 );
@@ -146,5 +135,67 @@ class ClientCompatibilityBoundary extends StatelessWidget {
         );
       }
     }
+  }
+}
+
+class _RecoveryBanner extends StatelessWidget {
+  const _RecoveryBanner({required this.message, this.review});
+  final String message;
+  final VoidCallback? review;
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = AppTheme.warning;
+    return Material(
+      color: AppTheme.warningSurface,
+      child: SafeArea(
+        bottom: false,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.sizeOf(context).height * .34,
+          ),
+          child: SingleChildScrollView(
+            padding: const EdgeInsetsDirectional.fromSTEB(16, 10, 16, 8),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsetsDirectional.only(end: 9, top: 2),
+                  child: LuganiIcon('lock-simple', size: 19, color: ink),
+                ),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          message,
+                          textDirection: TextDirection.ltr,
+                          style: Theme.of(context).textTheme.bodyMedium
+                              ?.copyWith(
+                                color: ink,
+                                fontWeight: FontWeight.w700,
+                              ),
+                        ),
+                      ),
+                      if (review != null)
+                        TextButton(
+                          style: TextButton.styleFrom(foregroundColor: ink),
+                          onPressed: review,
+                          child: const Text(
+                            'Review saved online actions',
+                            textDirection: TextDirection.ltr,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }

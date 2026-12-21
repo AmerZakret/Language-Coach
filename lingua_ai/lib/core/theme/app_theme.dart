@@ -50,6 +50,7 @@ class AppTheme {
   static Color get action =>
       _dark ? LuganiTokens.dark.accent : LuganiTokens.light.accent;
   static Color get actionFill => _dark ? const Color(0xFFFF913E) : primaryFill;
+  static const onActionFill = Color(0xFF24160D);
   static Color get success => _dark ? mint : const Color(0xFF285740);
   static Color get successSurface =>
       _dark ? const Color(0xFF23342B) : const Color(0xFFEFF2E5);
@@ -93,7 +94,7 @@ class AppTheme {
     final text = dark ? ivory : ink;
     final primary = dark ? LuganiTokens.dark.accent : LuganiTokens.light.accent;
     final fill = dark ? const Color(0xFFFF913E) : primaryFill;
-    const onFill = Color(0xFF24160D);
+    const onFill = onActionFill;
     final onPrimary = dark ? onFill : Colors.white;
     final outline = dark ? const Color(0xFF888480) : const Color(0xFF927666);
     final selection = dark ? const Color(0xFF43322A) : const Color(0xFFFFE8D5);

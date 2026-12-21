@@ -55,7 +55,7 @@ class SoundService {
     try { navigator.vibrate?.(length); } catch { /* Hardware support is optional. */ }
   }
 
-  play(event: FeedbackEvent) {
+  play(event: FeedbackEvent, { haptic = true } = {}) {
     if (!this.enabled && !this.haptics) return;
     if (this.media.size || window.speechSynthesis?.speaking || window.speechSynthesis?.pending) return;
     const now = performance.now();
@@ -67,7 +67,7 @@ class SoundService {
 
     this.previousTime = now;
     this.previous = event;
-    if (this.haptics) this.vibrate(next.haptic);
+    if (this.haptics && haptic) this.vibrate(next.haptic);
     if (!this.enabled) return;
     try {
       this.stop();

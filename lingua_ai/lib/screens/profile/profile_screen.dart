@@ -1,361 +1,470 @@
 import 'dart:async';
-import '../../widgets/account_deletion_action.dart';
-import '../../widgets/safety_actions.dart';
 import 'package:flutter/material.dart';
-import '../../core/theme/app_theme.dart';
+
 import '../../core/localization/language_service.dart';
-import '../../services/auth_service.dart';
-import '../../services/progress_service.dart';
-import '../../services/sound_service.dart';
-import '../../services/theme_service.dart';
+import '../../core/localization/target_language.dart';
 import '../../core/localization/target_language_service.dart';
-import '../../widgets/target_language_modal.dart';
 import '../../core/routes/app_routes.dart';
-import '../../services/user_api_service.dart';
-import '../../services/api_response.dart';
+import '../../core/theme/app_theme.dart';
+import '../../core/theme/lugani_motion.dart';
+import '../../core/theme/lugani_tokens.dart';
+import '../../services/auth_service.dart';
+import '../../services/connectivity_service.dart';
+import '../../services/flashcard_service.dart';
+import '../../services/learning_api.dart';
+import '../../services/progress_insights.dart';
+import '../../services/progress_service.dart';
+import '../../services/progress_snapshot.dart';
+import '../../services/xp_level.dart';
+import '../../widgets/lugani_learning.dart';
+import '../../widgets/profile_identity.dart';
+import '../../widgets/profile_cover_art.dart';
+import '../../widgets/progress/milestone_badge.dart';
+import 'edit_profile_screen.dart';
+import 'personal_copy.dart';
 
-class ProfileScreen extends StatelessWidget {
-  const ProfileScreen({super.key, this.settings = false});
+class ProfileScreen extends StatefulWidget {
+  const ProfileScreen({super.key});
 
-  final bool settings;
+  @override
+  State<ProfileScreen> createState() => _ProfileScreenState();
+}
 
-  Future<void> _confirmProgressReset(BuildContext context) async {
-    final lang = LanguageService();
-    final session = AuthService().captureSession();
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(lang.getString('reset_learning_progress')),
-        content: Text(lang.getString('reset_learning_confirm')),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: Text(lang.getString('cancel')),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: Text(lang.getString('reset_learning_progress')),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !context.mounted || !session.isDataCurrent) return;
-    String message;
-    try {
-      final saved = await ProgressService().resetProgress();
-      message = saved ? 'reset_learning_saved' : 'reset_learning_pending';
-    } catch (_) {
-      message = 'reset_learning_failed';
+class _ProfileScreenState extends State<ProfileScreen> {
+  final _auth = AuthService();
+  final _target = TargetLanguageService();
+  final _connection = ConnectivityService();
+  final _progress = ProgressService();
+  final _cards = FlashcardService();
+  String? _loadedScope;
+  List<LearningJson>? _courses;
+
+  String get _scope =>
+      '${_auth.sessionVersion}|${_auth.captureSession().timelineRevision}|${_target.currentLanguage}|${_connection.isOffline}';
+
+  @override
+  void initState() {
+    super.initState();
+    for (final service in [_auth, _target, _connection]) {
+      service.addListener(_load);
     }
-    if (context.mounted && session.isDataCurrent) {
-      if (message == 'reset_learning_saved') {
-        unawaited(SoundService().feedback(LuganiFeedback.confirm));
-      } else if (message == 'reset_learning_failed') {
-        unawaited(SoundService().feedback(LuganiFeedback.notification));
-      }
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(lang.getString(message))));
-    }
-  }
-
-  void _showEditNameDialog(
-    BuildContext context,
-    AuthService auth,
-    LanguageService lang,
-  ) {
-    if (auth.isGuest) return;
-    final session = auth.captureSession();
-
-    final controller = TextEditingController(text: auth.currentUserName);
-
-    showDialog(
-      context: context,
-      builder: (context) {
-        return AlertDialog(
-          backgroundColor: AppTheme.surfaceColor,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(24),
-          ),
-          title: Text(
-            lang.getString('full_name'),
-            style: TextStyle(
-              color: AppTheme.textPrimaryColor,
-              fontWeight: FontWeight.w900,
-            ),
-          ),
-          content: TextField(
-            controller: controller,
-            style: TextStyle(color: AppTheme.textPrimaryColor),
-            decoration: InputDecoration(
-              hintText: lang.getString('full_name'),
-              hintStyle: const TextStyle(color: Colors.grey),
-              enabledBorder: UnderlineInputBorder(
-                borderSide: BorderSide(
-                  color: AppTheme.primaryColor.withValues(alpha: 0.3),
-                ),
-              ),
-              focusedBorder: const UnderlineInputBorder(
-                borderSide: BorderSide(color: AppTheme.primaryColor),
-              ),
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: Text(
-                lang.getString('cancel'),
-                style: const TextStyle(color: Colors.grey),
-              ),
-            ),
-            TextButton(
-              onPressed: () async {
-                if (!session.isDataCurrent || !context.mounted) return;
-                final newName = controller.text.trim();
-                if (newName.isNotEmpty && newName != auth.currentUserName) {
-                  try {
-                    await UserApiService().updateProfile(name: newName);
-                    if (!session.isDataCurrent || !context.mounted) return;
-                    auth.updateName(newName);
-                    unawaited(SoundService().feedback(LuganiFeedback.confirm));
-                  } catch (e) {
-                    if (context.mounted && canHandleApiError(session, e)) {
-                      unawaited(
-                        SoundService().feedback(LuganiFeedback.notification),
-                      );
-                      ScaffoldMessenger.of(
-                        context,
-                      ).showSnackBar(SnackBar(content: Text(e.toString())));
-                    }
-                    return;
-                  }
-                }
-                if (context.mounted && session.isDataCurrent) {
-                  Navigator.pop(context);
-                }
-              },
-              child: Text(
-                lang.getString('save'),
-                style: const TextStyle(
-                  color: AppTheme.primaryColor,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ),
-          ],
-        );
-      },
-    );
+    unawaited(_load());
   }
 
   @override
-  Widget build(BuildContext context) {
-    final lang = LanguageService();
-    final target = TargetLanguageService();
-    final auth = AuthService();
-    final progress = ProgressService();
-    final sound = SoundService();
-    final theme = ThemeService();
-    return ListenableBuilder(
-      listenable: Listenable.merge([
-        lang,
-        target,
-        auth,
-        progress,
-        sound,
-        theme,
-      ]),
-      builder: (context, child) => Scaffold(
-        appBar: AppBar(
-          title: Text(
-            lang.getString(settings ? 'settings' : 'profile_settings_title'),
-          ),
-        ),
+  void dispose() {
+    for (final service in [_auth, _target, _connection]) {
+      service.removeListener(_load);
+    }
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    final scope = _scope;
+    if (_loadedScope == scope) return;
+    final session = _auth.captureSession();
+    setState(() {
+      _loadedScope = scope;
+      _courses = null;
+    });
+    final api = LearningApi();
+    if (!api.available) return;
+    try {
+      final courses = await api.catalog(
+        TargetLanguage.code(_target.currentLanguage),
+        offline: _connection.isOffline,
+      );
+      if (mounted && session.isDataCurrent && _scope == scope) {
+        setState(() => _courses = courses);
+      }
+    } catch (_) {
+      // Course milestones stay unavailable until scoped data can be read.
+    }
+  }
+
+  Future<void> _edit() async {
+    final session = _auth.captureSession();
+    final changed = await Navigator.of(
+      context,
+    ).push<bool>(MaterialPageRoute(builder: (_) => const EditProfileScreen()));
+    if (!mounted || !session.isDataCurrent || changed != true) return;
+    setState(() {});
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(personalText('profile_saved'))));
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge([
+      LanguageService(),
+      _auth,
+      _target,
+      _progress,
+      _cards,
+      _connection,
+    ]),
+    builder: (context, _) {
+      final data = ProgressSnapshot.from(
+        progress: _progress,
+        cards: _cards.allCards,
+        courses: _loadedScope == _scope ? _courses : null,
+        coursesLoaded: _loadedScope == _scope && _courses != null,
+      );
+      final personalName = _auth.currentUserName;
+      final name =
+          !_auth.isGuest &&
+              _auth.hasCurrentProfile &&
+              !personalName.contains('@') &&
+              personalName.trim().isNotEmpty
+          ? personalName
+          : null;
+      final language = _target.getLanguageName(_target.currentLanguage);
+      final level = data.available
+          ? XpLevels.levelFromXp(
+              data.totalXp,
+            ).toLowerCase().replaceAll('-', '_')
+          : null;
+      return Scaffold(
+        appBar: AppBar(title: Text(personalText('profile'))),
         body: SafeArea(
           top: false,
           child: Align(
             alignment: Alignment.topCenter,
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 560),
+              constraints: const BoxConstraints(maxWidth: 860),
               child: ListView(
-                padding: const EdgeInsets.fromLTRB(18, 14, 18, 28),
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 28),
                 children: [
-                  _section(lang.getString('account_settings')),
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: const Icon(Icons.person_outline),
-                    title: Text(
-                      auth.isGuest
-                          ? lang.getString('guest_user')
-                          : auth.currentUserName,
-                    ),
-                    subtitle: auth.currentUserEmail.isEmpty
-                        ? null
-                        : Text(auth.currentUserEmail),
-                    trailing: auth.isGuest
-                        ? null
-                        : IconButton(
-                            tooltip: lang.getString('edit_name'),
-                            icon: const Icon(Icons.edit_outlined),
-                            onPressed: () =>
-                                _showEditNameDialog(context, auth, lang),
-                          ),
-                  ),
-                  _section(lang.getString('learning_stats')),
-                  Wrap(
-                    spacing: 20,
-                    runSpacing: 9,
-                    children: [
-                      _stat(lang.getString('xp'), progress.totalXp),
-                      if (auth.token.isNotEmpty &&
-                          progress.hasAcknowledgedProgress)
-                        _stat(lang.getString('streak'), progress.streak),
-                      _stat(
-                        lang.getString('completed'),
-                        progress.completedLessonsCount,
-                      ),
-                    ],
-                  ),
-                  TextButton(
-                    onPressed: () => _confirmProgressReset(context),
-                    child: Text(lang.getString('reset_learning_progress')),
-                  ),
-                  _section(lang.getString('learning_settings')),
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(lang.getString('interface_language')),
-                    trailing: DropdownButton<String>(
-                      value: lang.currentLanguage,
-                      underline: const SizedBox(),
-                      items: const [
-                        DropdownMenuItem(value: 'en', child: Text('English')),
-                        DropdownMenuItem(value: 'tr', child: Text('Türkçe')),
-                      ],
-                      onChanged: (value) {
-                        if (value != null) lang.changeLanguage(value);
-                      },
+                  LuganiEntrance(
+                    duration: LuganiMotion.page,
+                    child: _Identity(
+                      name: name,
+                      language: language,
+                      level: level,
+                      guest: _auth.isGuest,
+                      edit:
+                          !_auth.isGuest &&
+                              _auth.token.isNotEmpty &&
+                              _auth.hasCurrentProfile
+                          ? _edit
+                          : null,
                     ),
                   ),
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(lang.getString('target_language')),
-                    subtitle: Text(
-                      target.getLanguageName(target.currentLanguage),
+                  const SizedBox(height: 18),
+                  _Heading(
+                    title: personalText('learning_stats'),
+                    action: personalText('pg_view'),
+                    onPressed: () =>
+                        Navigator.pushNamed(context, AppRoutes.progress),
+                  ),
+                  _Stats(data),
+                  const SizedBox(height: 14),
+                  _Heading(
+                    title: personalText('pg_milestones'),
+                    action: personalText('pg_view_all'),
+                    onPressed: () => Navigator.pushNamed(
+                      context,
+                      AppRoutes.progress,
+                      arguments: 2,
                     ),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: () => showModalBottomSheet<void>(
-                      context: context,
-                      useSafeArea: true,
-                      isScrollControlled: true,
-                      builder: (_) => const TargetLanguageModal(),
-                    ),
                   ),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(lang.getString('sound_effects')),
-                    value: sound.isSoundEnabled,
-                    onChanged: (_) => sound.toggleSound(),
-                  ),
-                  SwitchListTile(
-                    title: Text(lang.getString('haptic_feedback')),
-                    value: sound.hapticsEnabled,
-                    onChanged: (_) => sound.toggleHaptics(),
-                  ),
-                  SwitchListTile(
-                    title: Text(lang.getString('reduce_motion')),
-                    value: sound.reducedMotion,
-                    onChanged: (_) => sound.toggleReducedMotion(),
-                  ),
-                  _section(lang.getString('appearance')),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(lang.getString('dark_mode')),
-                    value: theme.isDarkMode,
-                    onChanged: (value) {
-                      unawaited(theme.setDarkMode(value));
-                      unawaited(sound.feedback(LuganiFeedback.toggle));
-                    },
-                  ),
-                  const SizedBox(height: 16),
-                  if (auth.token.isNotEmpty)
-                    AccountDeletionAction(
-                      key: ValueKey(auth.captureSession().revision),
-                    ),
-                  OutlinedButton.icon(
-                    onPressed: () async {
-                      final session = auth.captureSession();
-                      if (!await confirmSafetyAction(
-                            context,
-                            'logout',
-                            'logout_confirm',
-                          ) ||
-                          !context.mounted ||
-                          !session.isCurrent) {
-                        return;
-                      }
-                      try {
-                        if (!await auth.revokeAndLogout() || !context.mounted) {
-                          return;
-                        }
-                      } catch (_) {
-                        if (context.mounted && session.isCurrent) {
-                          unawaited(
-                            sound.feedback(LuganiFeedback.notification),
-                          );
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(
-                                lang.getString('logout_unconfirmed'),
-                              ),
-                            ),
-                          );
-                        }
-                        return;
-                      }
-                      Navigator.pushNamedAndRemoveUntil(
-                        context,
-                        AppRoutes.login,
-                        (_) => false,
-                      );
-                    },
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: AppTheme.error,
-                    ),
-                    icon: const Icon(Icons.logout),
-                    label: Text(lang.getString('logout')),
-                  ),
+                  LuganiEntrance(child: _Achievements(data.statuses)),
                 ],
               ),
             ),
           ),
         ),
+      );
+    },
+  );
+}
+
+class _Identity extends StatelessWidget {
+  const _Identity({
+    required this.name,
+    required this.language,
+    required this.level,
+    required this.guest,
+    this.edit,
+  });
+  final String? name;
+  final String language;
+  final String? level;
+  final bool guest;
+  final VoidCallback? edit;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = LuganiTokens.of(context);
+    return Card(
+      margin: EdgeInsets.zero,
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          ExcludeSemantics(
+            child: SizedBox(
+              height: 110,
+              width: double.infinity,
+              child: ColoredBox(
+                color: colors.hero,
+                child: Stack(
+                  clipBehavior: Clip.hardEdge,
+                  children: [
+                    PositionedDirectional(
+                      end: 18,
+                      top: -58,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: colors.blue,
+                          shape: BoxShape.circle,
+                        ),
+                        child: const SizedBox.square(dimension: 190),
+                      ),
+                    ),
+                    PositionedDirectional(
+                      end: 8,
+                      top: 0,
+                      child: CustomPaint(
+                        size: const Size(223, 107),
+                        painter: ProfileCoverArt(
+                          colors,
+                          Theme.of(context).colorScheme,
+                        ),
+                      ),
+                    ),
+                    PositionedDirectional(
+                      start: 20,
+                      top: 18,
+                      child: Image.asset(
+                        Theme.of(context).brightness == Brightness.dark
+                            ? 'assets/images/lugani-mark-dark.png'
+                            : 'assets/images/lugani-mark.png',
+                        width: 34,
+                        height: 34,
+                        fit: BoxFit.contain,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 15),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    ProfileIdentity(name: name, size: 62),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Semantics(
+                            header: true,
+                            child: Text(
+                              name ??
+                                  personalText(
+                                    guest ? 'guest_learner' : 'profile',
+                                  ),
+                              style: AppTheme.editorial(24),
+                            ),
+                          ),
+                          Wrap(
+                            spacing: 8,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              TextButton.icon(
+                                onPressed: () => Navigator.pushNamed(
+                                  context,
+                                  AppRoutes.settings,
+                                  arguments: 'learning',
+                                ),
+                                icon: const LuganiIcon('globe', size: 17),
+                                label: Text(language),
+                              ),
+                              if (level != null) Text(personalText(level!)),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    if (edit != null)
+                      FilledButton.icon(
+                        onPressed: edit,
+                        icon: const LuganiIcon('pencil-line', size: 18),
+                        label: Text(personalText('edit_profile')),
+                      ),
+                    OutlinedButton.icon(
+                      onPressed: () =>
+                          Navigator.pushNamed(context, AppRoutes.settings),
+                      icon: const LuganiIcon('gear', size: 18),
+                      label: Text(personalText('settings')),
+                    ),
+                  ],
+                ),
+                if (guest)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 10),
+                    child: Text(personalText('guest_help')),
+                  ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
+}
 
-  Widget _section(String title) => Padding(
-    padding: const EdgeInsets.only(top: 12, bottom: 5),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Divider(),
-        const SizedBox(height: 6),
-        Semantics(
-          header: true,
-          child: Text(title, style: AppTheme.editorial(22)),
-        ),
-      ],
-    ),
-  );
+class _Heading extends StatelessWidget {
+  const _Heading({
+    required this.title,
+    required this.action,
+    required this.onPressed,
+  });
+  final String title, action;
+  final VoidCallback onPressed;
 
-  Widget _stat(String label, int value) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 5),
-    child: Text(
-      '$value $label',
-      style: TextStyle(
-        color: AppTheme.textPrimary,
-        fontWeight: FontWeight.w600,
+  @override
+  Widget build(BuildContext context) => Wrap(
+    alignment: WrapAlignment.spaceBetween,
+    crossAxisAlignment: WrapCrossAlignment.center,
+    spacing: 10,
+    children: [
+      Semantics(
+        header: true,
+        child: Text(title, style: AppTheme.editorial(20)),
       ),
-    ),
+      TextButton(onPressed: onPressed, child: Text(action)),
+    ],
   );
+}
+
+class _Stats extends StatelessWidget {
+  const _Stats(this.data);
+  final ProgressSnapshot data;
+
+  @override
+  Widget build(BuildContext context) {
+    final values = [
+      ('flame', 'streak', data.available ? data.streak : null),
+      ('lightning', 'xp', data.available ? data.totalXp : null),
+      (
+        'book-open',
+        'pg_lessons_done',
+        data.available || data.lessonsCompleted > 0
+            ? data.lessonsCompleted
+            : null,
+      ),
+      ('cards', 'pg_saved_words', data.savedWords),
+    ];
+    return Card(
+      margin: EdgeInsets.zero,
+      child: LayoutBuilder(
+        builder: (context, bounds) {
+          final columns = bounds.maxWidth >= 600 ? 4 : 2;
+          return Wrap(
+            children: [
+              for (final (icon, label, value) in values)
+                SizedBox(
+                  width: bounds.maxWidth / columns,
+                  child: Padding(
+                    padding: const EdgeInsetsDirectional.fromSTEB(
+                      12,
+                      12,
+                      10,
+                      12,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        LuganiIcon(
+                          icon,
+                          size: 19,
+                          color: LuganiTokens.of(context).accent,
+                        ),
+                        const SizedBox(height: 5),
+                        Text(personalText(label)),
+                        Text(
+                          value == null
+                              ? personalText('pg_unavailable')
+                              : '$value',
+                          style: AppTheme.editorial(value == null ? 13 : 22),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _Achievements extends StatelessWidget {
+  const _Achievements(this.statuses);
+  final List<MilestoneStatus> statuses;
+
+  @override
+  Widget build(BuildContext context) {
+    final earned = statuses
+        .where((status) => status.state == MilestoneState.earned)
+        .take(3)
+        .toList();
+    final preview = earned.isNotEmpty ? earned : statuses.take(3);
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Wrap(
+          spacing: 10,
+          runSpacing: 10,
+          children: [
+            for (final status in preview)
+              SizedBox(
+                width: 86,
+                child: Column(
+                  children: [
+                    MilestoneBadge(
+                      art: status.definition.art,
+                      earned: status.state == MilestoneState.earned,
+                      size: 53,
+                    ),
+                    const SizedBox(height: 5),
+                    Text(
+                      personalText('pg_ms_${status.id}'),
+                      textAlign: TextAlign.center,
+                    ),
+                    Text(
+                      personalText(switch (status.state) {
+                        MilestoneState.earned => 'pg_earned',
+                        MilestoneState.locked => 'pg_locked',
+                        MilestoneState.unknown => 'pg_unknown',
+                      }),
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
 }

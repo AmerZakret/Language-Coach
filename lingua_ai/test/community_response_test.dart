@@ -57,6 +57,48 @@ void main() {
     await login(a);
   });
 
+  testWidgets(
+    'Community writing starter stays editable and discard does not publish',
+    (tester) async {
+      var mutations = 0;
+      await http.runWithClient(
+        () async {
+          await tester.pumpWidget(const MaterialApp(home: CommunityScreen()));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Create post'));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Writing feedback'));
+          await tester.pumpAndSettle();
+          final field = find.byWidgetPredicate(
+            (widget) =>
+                widget is TextField &&
+                widget.decoration?.labelText == 'Post text',
+          );
+          expect(
+            tester.widget<TextField>(field).controller!.text,
+            startsWith('Could someone help'),
+          );
+          await tester.enterText(field, 'Edited local draft');
+          await tester.pumpAndSettle();
+          await tester.tap(find.byTooltip('Cancel'));
+          await tester.pumpAndSettle();
+          expect(find.text('Discard this draft?'), findsOneWidget);
+          await tester.tap(find.text('Discard draft'));
+          await tester.pumpAndSettle();
+          expect(find.text('Edited local draft'), findsNothing);
+          expect(mutations, 0);
+        },
+        () => MockClient((request) async {
+          if (request.url.path.endsWith('/community/posts')) {
+            if (request.method != 'GET') mutations++;
+            return feed(a, 'A synthetic learning question');
+          }
+          return http.Response('{}', 200);
+        }),
+      );
+    },
+  );
+
   for (final boundary in ['account', 'language', 'language ABA', 'unmount']) {
     testWidgets('Community ignores late UI/cache response after $boundary',
         (tester) async {
@@ -114,7 +156,12 @@ void main() {
     await http.runWithClient(() async {
       await tester.pumpWidget(const MaterialApp(home: CommunityScreen()));
       await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextField).first, 'A draft');
+      await tester.tap(find.text('Create post'));
+      await tester.pumpAndSettle();
+      final editor = find.byWidgetPredicate(
+        (widget) => widget is TextField && widget.decoration?.labelText == 'Post text',
+      );
+      await tester.enterText(editor, 'A draft');
       await auth.loginAsGuest();
       await tester.pumpAndSettle();
       expect(find.text('A draft'), findsNothing);

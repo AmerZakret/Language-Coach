@@ -151,6 +151,7 @@ class CommunityService {
     bool acceptedRules = false,
     String? text,
     String? imagePath,
+    String? imageName,
     SessionSnapshot? expectedSession,
     String? operationId,
     bool Function()? isCurrent,
@@ -159,13 +160,14 @@ class CommunityService {
       final session = expectedSession ?? AuthService().captureSession();
       _requireSession(session);
       final target = TargetLanguage.code(learningLanguage);
+      final imageSubtype = _getFileExtension(imageName ?? imagePath ?? '');
       final fields = <String, String>{'learningLanguage': target,
         if (acceptedRules) 'acceptedRules': 'community-v1',
         if (text?.trim().isNotEmpty == true) 'text': text!.trim()};
       final intent = await OnlineIntentService.beginCommunityCreate(target, fields,
           operationId: operationId,
           selectedFilename: imagePath == null ? null : kIsWeb
-              ? 'image.${_getFileExtension(imagePath)}'
+              ? 'image.$imageSubtype'
               : imagePath.split(Platform.pathSeparator).last,
           expectedSession: session);
       _requireSession(session, isCurrent);
@@ -202,8 +204,8 @@ class CommunityService {
           final multipartFile = http.MultipartFile.fromBytes(
             'image',
             response.bodyBytes,
-            filename: 'image.${_getFileExtension(imagePath)}',
-            contentType: MediaType('image', _getFileExtension(imagePath)),
+            filename: 'image.$imageSubtype',
+            contentType: MediaType('image', imageSubtype),
           );
           request.files.add(multipartFile);
         } else {
@@ -219,7 +221,7 @@ class CommunityService {
             final multipartFile = await http.MultipartFile.fromPath(
               'image',
               imagePath,
-              contentType: MediaType('image', _getFileExtension(imagePath)),
+              contentType: MediaType('image', imageSubtype),
             );
             _requireSession(session, isCurrent);
             request.files.add(multipartFile);
@@ -258,6 +260,7 @@ class CommunityService {
     String? text,
     bool? removeImage,
     String? newImagePath,
+    String? newImageName,
     SessionSnapshot? expectedSession,
     String? operationId,
     bool Function()? isCurrent,
@@ -268,17 +271,17 @@ class CommunityService {
       final token = AuthService().token;
       final uri =
           Uri.parse('${ApiConfig.baseUrl}${ApiConfig.communityPosts}/$postId');
+      final imageSubtype = _getFileExtension(newImageName ?? newImagePath ?? '');
       final slot = '${session.revision}:edit:$postId';
+      final payload = jsonEncode(
+        [postId, expectedRevision, text, removeImage, newImagePath, imageSubtype],
+      );
       final id = _intents.operation(
           slot,
-          jsonEncode(
-              [postId, expectedRevision, text, removeImage, newImagePath]),
+          payload,
           operationId: operationId);
       final uploadKey = '${session.revision}:community-update:$id';
-      _bindUpload(
-          uploadKey,
-          jsonEncode(
-              [postId, expectedRevision, text, removeImage, newImagePath]));
+      _bindUpload(uploadKey, payload);
       final request = http.MultipartRequest('PUT', uri);
       request.headers['X-Idempotency-Key'] = id;
       if (acceptedRules) request.fields['acceptedRules'] = 'community-v1';
@@ -303,8 +306,8 @@ class CommunityService {
           final multipartFile = http.MultipartFile.fromBytes(
             'image',
             response.bodyBytes,
-            filename: 'image.${_getFileExtension(newImagePath)}',
-            contentType: MediaType('image', _getFileExtension(newImagePath)),
+            filename: 'image.$imageSubtype',
+            contentType: MediaType('image', imageSubtype),
           );
           request.files.add(multipartFile);
         } else {
@@ -313,7 +316,7 @@ class CommunityService {
             final multipartFile = await http.MultipartFile.fromPath(
               'image',
               newImagePath,
-              contentType: MediaType('image', _getFileExtension(newImagePath)),
+              contentType: MediaType('image', imageSubtype),
             );
             request.files.add(multipartFile);
           } else {

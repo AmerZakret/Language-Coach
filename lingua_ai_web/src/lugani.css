@@ -39,6 +39,14 @@
   --l-cards-bg: #263e37;
   --l-danger: #a93637;
   --l-on-danger: #fff;
+  --l-preview-light-canvas: #fffcf8;
+  --l-preview-light-surface: #f8f1e9;
+  --l-preview-light-feature: #ffe8d5;
+  --l-preview-light-ink: #927666;
+  --l-preview-dark-canvas: #17181a;
+  --l-preview-dark-surface: #292a2c;
+  --l-preview-dark-feature: #43322a;
+  --l-preview-dark-ink: #888480;
   --background: var(--l-bg);
   --foreground: var(--l-text);
   --primary: var(--l-action-fill);

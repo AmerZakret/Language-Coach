@@ -62,26 +62,26 @@ class SoundService extends ChangeNotifier {
   bool get hapticsEnabled => _haptics;
   bool get reducedMotion => _reduced;
 
-  Future<void> toggleSound() async {
+  Future<void> toggleSound({bool quiet = false}) async {
     _isSoundEnabled = !_isSoundEnabled;
     if (!_isSoundEnabled) await stop();
     await _prefs.setBool('sound_enabled', _isSoundEnabled);
     notifyListeners();
-    await feedback(LuganiFeedback.toggle);
+    if (!quiet) await feedback(LuganiFeedback.toggle);
   }
 
-  Future<void> toggleHaptics() async {
+  Future<void> toggleHaptics({bool quiet = false}) async {
     _haptics = !_haptics;
     await _prefs.setBool('lugani_haptics', _haptics);
     notifyListeners();
-    await feedback(LuganiFeedback.toggle);
+    if (!quiet) await feedback(LuganiFeedback.toggle);
   }
 
-  Future<void> toggleReducedMotion() async {
+  Future<void> toggleReducedMotion({bool quiet = false}) async {
     _reduced = !_reduced;
     await _prefs.setBool('lugani_reduced_motion', _reduced);
     notifyListeners();
-    await feedback(LuganiFeedback.toggle);
+    if (!quiet) await feedback(LuganiFeedback.toggle);
   }
 
   Future<void> playCorrect() => feedback(LuganiFeedback.correct);
@@ -111,7 +111,7 @@ class SoundService extends ChangeNotifier {
     });
   }
 
-  Future<void> feedback(LuganiFeedback event) async {
+  Future<void> feedback(LuganiFeedback event, {bool haptic = true}) async {
     if (_media.isNotEmpty || (!_isSoundEnabled && !_haptics)) return;
     final now = _clock.elapsedMilliseconds;
     final next = _events[event]!;
@@ -126,7 +126,7 @@ class SoundService extends ChangeNotifier {
     _previous = event;
     _last = now;
     final generation = ++_generation;
-    if (_haptics) {
+    if (_haptics && haptic) {
       try {
         if (next.strength == 0) {
           await HapticFeedback.selectionClick();

@@ -57,6 +57,11 @@ const cardsDestination = (
   label: 'flashcards',
   icon: 'cards',
 );
+const progressDestination = (
+  route: AppRoutes.progress,
+  label: 'progress',
+  icon: 'trophy',
+);
 
 bool luganiWideNavigation(BuildContext context) =>
     MediaQuery.sizeOf(context).width > LuganiTokens.compactWidth;
@@ -302,6 +307,7 @@ class _LuganiWideShellState extends State<LuganiWideShell> {
                           heading('learn_nav'),
                           link(lessonsDestination),
                           link(cardsDestination),
+                          link(progressDestination),
                           heading('practice'),
                           link(writingDestination),
                           link(speakingDestination),

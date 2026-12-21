@@ -1,0 +1,95 @@
+.lugani-personal { width: min(100%, 62rem); margin-inline: auto; display: grid; gap: 1.35rem; min-inline-size: 0; }
+.lugani-personal :is(h1,h2,h3,p,dl,dd,ul) { margin: 0; }
+.lugani-personal h1 { font-size: clamp(1.55rem, 3vw, 2.1rem); line-height: 1.16; overflow-wrap: anywhere; }
+.lugani-personal h2 { font-size: clamp(1.2rem, 2vw, 1.45rem); line-height: 1.25; }
+.lugani-personal h3 { font-family: var(--l-heading); font-size: 1rem; font-weight: 850; margin-block-end: .6rem; }
+.lugani-personal :is(p,dt) { color: var(--l-muted); }
+.personal-identity { padding: 0; overflow: hidden; border: 1px solid var(--l-border-subtle); border-radius: 1.2rem; background: var(--l-surface); }
+.personal-cover { position: relative; isolation: isolate; overflow: hidden; min-height: clamp(100px, 16vw, 154px); background: var(--l-selection); }
+.personal-cover-orbit { position: absolute; inset-inline-end: 4%; inset-block-start: -100%; width: min(60%, 23rem); aspect-ratio: 1; border-radius: 50%; background: var(--l-writing-bg); }
+.personal-cover-mark { position: absolute; inset-inline-start: 1.35rem; inset-block-start: 1.2rem; width: 2rem; opacity: .9; }
+.personal-cover-art { position: absolute; height: 99%; width: min(70%, 19.5rem); inset-inline-end: 2%; inset-block-start: 0; }
+.personal-bio { position: relative; display: flex; gap: .75rem 1.1rem; align-items: center; flex-wrap: wrap; padding: .9rem 1.35rem 1.3rem; }
+.personal-bio > .personal-portrait { margin-block-start: -2.3rem; }
+.personal-portrait { inline-size: 4.5rem; block-size: 4.5rem; flex: none; border: 3px solid var(--l-surface); border-radius: 50%; overflow: hidden; color: var(--l-action); background: var(--l-selection); }
+.personal-portrait .lugani-avatar-content { inline-size: 100%; block-size: 100%; display: grid; place-items: center; font: 850 1.35rem var(--l-heading); color: inherit; background: transparent; }
+.personal-portrait .lugani-icon { inline-size: 1.75rem; block-size: 1.75rem; }
+.personal-name { flex: 1 1 12rem; min-inline-size: 0; }
+.personal-details { display: flex; flex-wrap: wrap; gap: .25rem .8rem; margin-block-start: .38rem; color: var(--l-muted); font-size: .88rem; }
+.personal-details :is(a,span) { display: inline-flex; align-items: center; gap: .3rem; }
+.personal-details a { color: var(--l-action); }
+.personal-guest,.personal-bio .personal-saved { flex: 1 0 100%; }
+.personal-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.personal-actions > :is(button,a), .personal-settings-panel :is(button,a) { max-inline-size: 100%; white-space: normal; text-align: start; }
+.personal-section-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: .35rem .85rem; }
+.personal-summary { display: grid; gap: .5rem; }
+.personal-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); background: var(--l-surface); border: 1px solid var(--l-border-subtle); border-radius: 1.15rem; }
+.personal-stats > div { display: grid; grid-template-columns: auto minmax(0, 1fr); align-content: center; align-items: center; gap: .25rem .55rem; min-width: 0; padding: .85rem; }
+.personal-stats > div + div { border-inline-start: 1px solid var(--l-border-subtle); }
+.personal-stats .lugani-icon { color: var(--l-action); }
+.personal-stats dt { overflow-wrap: anywhere; font-size: .84rem; }
+.personal-stats dd { grid-column: 2; font: 850 1.42rem/1.12 var(--l-heading); overflow-wrap: anywhere; }
+.personal-stats dd small { font: 650 .78rem/1.2 var(--l-body); color: var(--l-muted); }
+.personal-settings-grid { display: grid; grid-template-columns: minmax(12rem, .58fr) minmax(0, 1.7fr); align-items: start; gap: clamp(.85rem, 2.6vw, 2rem); }
+.personal-settings-index { display: grid; gap: .55rem; }
+.personal-settings-index nav { display: grid; gap: .2rem; }
+.personal-settings-index .personal-settings-link { justify-content: flex-start; width: 100%; padding-block: .7rem; text-align: start; white-space: normal; border: 1px solid transparent; }
+.personal-settings-link > span:nth-child(2) { flex: 1; }
+.personal-settings-link .lugani-icon { flex: none; }
+.personal-settings-link[aria-current] { background: var(--l-selection); color: var(--l-action); }
+.personal-chevron { transform: rotate(180deg); opacity: .75; }
+[dir=rtl] .personal-chevron { transform: none; }
+.personal-settings-panel { min-inline-size: 0; padding: clamp(1rem, 2.5vw, 1.55rem); border: 1px solid var(--l-border-subtle); border-radius: 1rem; background: var(--l-surface); }
+.personal-settings-controls { display: grid; gap: 1rem; justify-items: start; margin-block-start: 1.15rem; }
+.personal-settings-panel .personal-settings-back { display: inline-flex; align-items: center; justify-content: start; gap: .35rem; padding-inline: 0; margin-block-end: .45rem; color: var(--l-action); }
+.personal-account { display: flex; align-items: center; gap: .65rem; min-inline-size: 0; max-inline-size: 100%; overflow-wrap: anywhere; }
+.personal-account .personal-portrait { width: 3rem; height: 3rem; }
+.personal-row { width: 100%; min-inline-size: 0; min-block-size: 2.9rem; display: flex; gap: .65rem; align-items: center; justify-content: space-between; padding-block: .6rem; border-block-end: 1px solid var(--l-border-subtle); }
+.personal-row > :first-child { overflow-wrap: anywhere; min-inline-size: 0; }
+.personal-row button { flex-shrink: 0; }
+.personal-setting-field { width: 100%; display: grid; gap: .4rem; font-weight: 700; }
+.personal-setting-field select { max-width: 24rem; }
+.personal-theme { min-inline-size: 0; width: 100%; }
+.personal-theme legend { font-weight: 750; margin-block-end: .55rem; }
+.personal-themes { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: .55rem; }
+.personal-theme-option { position: relative; cursor: pointer; display: grid; align-content: start; gap: .55rem; padding: .45rem; min-inline-size: 0; border: 1px solid var(--l-border-subtle); border-radius: .7rem; }
+.personal-theme-option > span:not(.personal-preview) { display: flex; align-items: center; gap: .3rem; font-size: .8rem; font-weight: 750; overflow-wrap: anywhere; }
+.personal-theme-option > input { position: absolute; opacity: 0; }
+.personal-theme-option:focus-within { outline: 2px solid var(--l-focus); outline-offset: 2px; }
+.personal-theme-option[data-selected=true] { background: var(--l-selection); border-color: var(--l-action); }
+.personal-theme-option .personal-theme-check { position: absolute; inset-inline-end: .24rem; inset-block-start: .24rem; display: grid; place-items: center; width: 1.35rem; height: 1.35rem; border-radius: 50%; background: var(--l-action-fill); color: var(--l-on-action); }
+.personal-theme-check .lugani-icon { width: .85rem; height: .85rem; }
+.personal-preview { display: flex; overflow: hidden; border-radius: .45rem; outline: 1px solid var(--l-border-subtle); min-height: clamp(42px, 7vw, 78px); }
+.personal-mini { flex: 1 1 0; display: grid; grid-template-columns: 1fr 2.6fr; gap: .27rem; background: var(--preview-canvas); padding: .3rem; min-width: 0; }
+.personal-mini[data-theme=light] { --preview-canvas: var(--l-preview-light-canvas); --preview-surface: var(--l-preview-light-surface); --preview-feature: var(--l-preview-light-feature); --preview-ink: var(--l-preview-light-ink); }
+.personal-mini[data-theme=dark] { --preview-canvas: var(--l-preview-dark-canvas); --preview-surface: var(--l-preview-dark-surface); --preview-feature: var(--l-preview-dark-feature); --preview-ink: var(--l-preview-dark-ink); }
+.personal-mini > i { background: var(--preview-surface); border-radius: .2rem; border-block-start: .22rem solid var(--l-action-fill); }
+.personal-mini > span { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); grid-template-rows: 1.2fr 1fr; gap: .23rem; }
+.personal-mini > span > i { border-radius: .2rem; background: var(--preview-surface); border-block-end: .15rem solid var(--preview-ink); }
+.personal-mini > span > i:first-child { grid-column: 1 / -1; background: var(--preview-feature); border-block-end-color: var(--l-action-fill); }
+.personal-blocks,.personal-danger,.personal-data { width: 100%; min-inline-size: 0; }
+.personal-danger { border-block-start: 1px solid var(--l-border-subtle); padding-block-start: 1rem; }
+.personal-data > div { display: flex; justify-content: space-between; gap: 1rem; border-block-end: 1px solid var(--l-border-subtle); padding-block: .5rem; }
+.personal-data dd { font-weight: 750; }
+.personal-warning { background: var(--l-warning-bg); color: var(--l-warning) !important; padding: .65rem .9rem; border-radius: .6rem; }
+.personal-warning button { margin-inline-start: .55rem; min-height: 40px; text-decoration: underline; font-weight: 750; }
+.lugani-personal .personal-saved { color: var(--l-success); }
+.personal-error { color: var(--l-error); }
+.personal-dialog { display: grid; gap: .7rem; }
+.personal-form { display: grid; gap: .6rem; }
+@media (min-width: 1100px) {
+  .lugani-personal .lugani-milestone-row { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (max-width: 720px) {
+  .personal-settings-grid { grid-template-columns: minmax(0,1fr); }
+  .personal-settings-index nav { background: var(--l-surface); border: 1px solid var(--l-border-subtle); border-radius: 1rem; padding: .25rem; }
+  .personal-settings-index .personal-settings-link { min-block-size: 48px; border-radius: .7rem; }
+  .personal-stats { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .personal-stats > div:nth-child(odd) { border-inline-start: 0; }
+  .personal-stats > div:nth-child(n+3) { border-block-start: 1px solid var(--l-border-subtle); }
+}
+@media (max-width: 430px) {
+  .personal-bio { padding-inline: 1rem; }
+  .personal-bio > .personal-portrait { inline-size: 3.8rem; block-size: 3.8rem; }
+  .personal-theme-option > span:not(.personal-preview) > .lugani-icon { width: .9rem; height: .9rem; flex: none; }
+}

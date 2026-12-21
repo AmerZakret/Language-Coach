@@ -23,14 +23,15 @@ const community: Destination = ["/community", "community", "users-three"];
 const profile: Destination = ["/profile", "profile", "user"];
 const settings: Destination = ["/settings", "settings", "gear"];
 const practice: Destination = ["/practice", "practice", "microphone"];
-const learning: Destination[] = [lessons, ["/flashcards", "flashcards", "cards"]];
+const progressPage: Destination = ["/progress", "progress", "trophy"];
+const learning: Destination[] = [lessons, ["/flashcards", "flashcards", "cards"], progressPage];
 const practicing: Destination[] = [practice, ["/writing", "writing", "pencil-line"],
   ["/pronunciation-practice", "pronunciation_nav", "microphone"], chat];
 const practiceRoutes = new Set(["/writing", "/pronunciation-practice", "/flashcards"]);
 
 export function AppLayout() {
   const { t } = useLanguage();
-  const { user } = useAuth();
+  const { user, isGuest } = useAuth();
   const { progress } = useProgress();
   const { isDark, toggleTheme } = useTheme();
   const { isOffline } = useNetwork();
@@ -93,10 +94,10 @@ export function AppLayout() {
       <header className="lugani-topbar">
         <Link to="/" className="lugani-mobile-brand"><img src={wordmark} alt="Lugani" /></Link>
         <div className="lugani-tools">
-          {progress.available && <span className="lugani-streak" title={t("day_streak")}
-            aria-label={`${t("day_streak")} ${progress.streak}`}>
+          {progress.available && <Link className="lugani-streak" to="/progress" title={t("pg_view")}
+            aria-label={`${t("day_streak")} ${progress.streak}. ${t("pg_view")}`}>
             <LuganiIcon name="flame" /> <span>{progress.streak}<span className="lugani-streak-unit"> {t("days_short")}</span></span>
-          </span>}
+          </Link>}
           <Tooltip label={t(isDark ? "theme_light" : "theme_dark")}>
             <Button variant="ghost" onClick={() => {
               toggleTheme();
@@ -107,7 +108,7 @@ export function AppLayout() {
                 transition={luganiMotion.component}><LuganiIcon name={isDark ? "sun" : "moon"} /></motion.span>
             </Button>
           </Tooltip>
-          <AccountMenu name={user?.name} quiet={mediaRoute} />
+          <AccountMenu name={isGuest ? undefined : user?.name} quiet={mediaRoute} />
         </div>
       </header>
       {offlineNotice}

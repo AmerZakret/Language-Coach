@@ -118,7 +118,7 @@ function AttemptWorkspace({ course, unit, kind, lesson }: { course: string; unit
       <div className="lugani-lesson-header-center"><p className="lugani-lesson-title">{title}</p>
         {attempt && <Progress value={attempt.answered} max={attempt.total} aria-label={t("lesson_progress")} />}
       </div>
-      <Button variant="ghost" className="lugani-lesson-sound" aria-label={t("sound_effects")} aria-pressed={soundEnabled} onClick={toggleSound}>
+      <Button variant="ghost" className="lugani-lesson-sound" aria-label={t("sound_effects")} aria-pressed={soundEnabled} onClick={() => toggleSound()}>
         <LuganiIcon name="speaker-high" />
       </Button>
     </header>

@@ -1,193 +1,106 @@
-import { Button } from "../components/ui/button";
-import { Input } from "../components/ui/input";
-import { Switch } from "../components/ui/switch";
-import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "../components/ui/dialog";
-import { FeedbackMessage } from "../design/motion-boundary";
-import { playFeedback } from "../utils/soundService";
-import { LuganiIcon } from "../components/common/LuganiIcon";
-import { Link } from 'react-router-dom';
-import { AccountDeletion } from '../components/AccountSafety';
-import { useState, useEffect } from "react";
+import { useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { motion } from "motion/react";
 import { useAuth } from "../context/AuthContext";
 import { useLanguage } from "../context/LanguageContext";
-import { useTargetLanguage } from "../context/TargetLanguageContext";
 import { useProgress } from "../context/ProgressContext";
+import { useTargetLanguage } from "../context/TargetLanguageContext";
 import { useTheme } from "../context/ThemeContext";
-import { useSound } from "../context/SoundContext";
+import { useProgressData } from "../components/progress/useProgressData";
+import { useProgressMilestones } from "../components/progress/useProgressMilestones";
+import { MilestonePreview } from "../components/progress/ProgressAchievements";
+import { ProfileIdentity } from "../components/common/ProfileIdentity";
+import { LuganiIcon } from "../components/common/LuganiIcon";
+import { Button } from "../components/ui/button";
+import { Card } from "../components/ui/card";
+import { EditProfile } from "../components/profile/EditProfile";
+import { profileCopy } from "../components/profile/profileCopy";
+import { luganiMotion, settled, useLuganiMotion } from "../design/motion";
 import { getLevelFromXp } from "../utils/levelUtils";
-import type { TargetLanguage } from "../types/language";
-import { updateProfile } from "../api/authApi";
 import { getUserProgressKey } from "../utils/userKey";
-import { useSessionGuard } from "../utils/useSessionGuard";
+import "../lugani-personal.css";
 
-const INTERFACE_LANGS = [
-  { value: "en", label: "English" },
-  { value: "tr", label: "Türkçe" }
-];
+export function ProfilePage() {
+  const { user, isGuest, token } = useAuth();
+  return <PersonalProfile key={getUserProgressKey(user, isGuest, token)} />;
+}
 
-const TARGET_LANGS = ["English", "German", "Spanish", "French", "Arabic"];
-
-export function ProfilePage({ settings = false }: { settings?: boolean }) {
-  const { user, isGuest, logout, updateUser, token } = useAuth();
-  const [logoutError, setLogoutError] = useState(false);
-  const [loggingOut, setLoggingOut] = useState(false);
-  const captureSession = useSessionGuard(getUserProgressKey(user, isGuest, token));
-  const { language, setLanguage, t } = useLanguage();
-  const { targetLanguage, setTargetLanguage } = useTargetLanguage();
-  const { progress, resetProgress } = useProgress();
-  const { soundEnabled, toggleSound, hapticsEnabled, toggleHaptics, reducedMotion, toggleReducedMotion } = useSound();
-  const { isDark, toggleTheme } = useTheme();
-
-  const [name, setName] = useState(user?.name || "");
+function PersonalProfile() {
+  const { user, isGuest, token } = useAuth();
+  const { t, language } = useLanguage();
+  const { targetLanguage } = useTargetLanguage();
+  const { progress } = useProgress();
+  const { isDark } = useTheme();
+  const { cards, courses } = useProgressData();
+  const { statuses } = useProgressMilestones(progress, cards, courses);
   const [saved, setSaved] = useState(false);
-  const [resetConfirm, setResetConfirm] = useState(false);
-  const [resetError, setResetError] = useState(false);
-  const [pendingResetEpoch, setPendingResetEpoch] = useState<number | null>(null);
-  const [resetSaving, setResetSaving] = useState(false);
-  const [saveError, setSaveError] = useState(false);
+  const reduced = useLuganiMotion();
+  const navigate = useNavigate();
+  const name = !isGuest && user?.name && !user.name.includes("@") ? user.name : undefined;
+  const languageName = t("lang_" + targetLanguage.toLowerCase());
+  const level = progress.available ? getLevelFromXp(progress.totalXp) : null;
+  const number = new Intl.NumberFormat(language);
+  const stats = [
+    ["flame", "day_streak", progress.available ? progress.streak : null],
+    ["lightning", "total_xp", progress.available ? progress.totalXp : null],
+    ["book-open", "pg_lessons_done", progress.available || progress.completedLessonIds.length ? progress.completedLessonIds.length : null],
+    ["cards", "pg_saved_words", cards.status === "ready" ? cards.data.length : null],
+  ] as const;
 
-  useEffect(() => {
-    if (user?.name) {
-      setName(user.name);
-    }
-  }, [user]);
-
-  const currentLevel = getLevelFromXp(progress.totalXp);
-  const userName = user?.name || (isGuest ? 'Guest User' : 'User');
-  const userEmail = user?.email;
-
-  const handleSave = async () => {
-    const isCurrent = captureSession();
-    if (!isCurrent()) return;
-    setSaveError(false);
-    try {
-      if (name.trim() && name !== user?.name && !isGuest && token) {
-        const updatedUser = await updateProfile({ name });
-        if (!isCurrent()) return;
-        await updateUser(updatedUser);
-      }
-      if (!isCurrent()) return;
-      setSaved(true);
-      playFeedback("confirm");
-      setTimeout(() => { if (isCurrent()) setSaved(false); }, 2000);
-    } catch {
-      if (isCurrent()) {
-        setSaveError(true);
-        playFeedback("notification");
-      }
-    }
-  };
-
-  return (
-    <section className="lugani-reading lugani-profile">
-      <h1>{t(settings ? "settings" : "profile_settings_title")}</h1>
-
-      <section className="lugani-settings-section">
-        <h2>{t("account_settings")}</h2>
-        <p><strong>{userName}</strong>{userEmail && <span className="lugani-muted block">{userEmail}</span>}</p>
-        {!isGuest && <form className="space-y-3" onSubmit={event => { event.preventDefault(); void handleSave(); }}>
-          <label htmlFor="profile-name">{t("full_name")}</label>
-          <Input id="profile-name" name="name" autoComplete="name" value={name}
-            onChange={event => setName(event.target.value)} required />
-          <Button type="submit">{t("save_settings")}</Button>
-          {saved && <FeedbackMessage className="lugani-saved"><LuganiIcon name="check" />{t("settings_saved")}</FeedbackMessage>}
-          {saveError && <FeedbackMessage tone="error" className="lugani-form-error rounded-lg p-2">{t("profile_save_failed")}</FeedbackMessage>}
-        </form>}
-      </section>
-
-      <section className="lugani-settings-section">
-        <h2>{t("learning_settings")}</h2>
-        <label className="lugani-setting-field">
-          <span>{t("interface_language")}</span>
-          <select className="form-input" value={language} onChange={event => setLanguage(event.target.value === "tr" ? "tr" : "en")}>
-            {INTERFACE_LANGS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
-          </select>
-        </label>
-        <label className="lugani-setting-field">
-          <span>{t("target_language")}</span>
-          <select className="form-input" value={targetLanguage} onChange={event => setTargetLanguage(event.target.value as TargetLanguage)}>
-            {TARGET_LANGS.map(lang => <option key={lang} value={lang}>{t("lang_" + lang.toLowerCase())}</option>)}
-          </select>
-        </label>
-        <label className="lugani-setting-check">
-          <Switch id="lugani-sound" checked={soundEnabled} onCheckedChange={toggleSound} />{t("sound_effects")}
-        </label>
-      </section>
-
-      <section className="lugani-settings-section">
-        <h2>{t("appearance")}</h2>
-        <label className="lugani-setting-check">
-          <Switch id="lugani-dark" checked={isDark} onCheckedChange={() => { toggleTheme(); playFeedback("toggle"); }} />{t("dark_mode_setting")}
-        </label>
-        <label className="lugani-setting-check">
-          <Switch id="lugani-haptics" checked={hapticsEnabled} onCheckedChange={toggleHaptics} />{t("haptic_feedback")}
-        </label>
-        <label className="lugani-setting-check">
-          <Switch id="lugani-reduced-motion" checked={reducedMotion} onCheckedChange={toggleReducedMotion} />{t("reduce_motion")}
-        </label>
-      </section>
-
-      <section className="lugani-settings-section">
-        <h2>{t("progress")}</h2>
-        <dl className="lugani-profile-progress">
-          <div><dt>{t("level")}</dt><dd>{t(currentLevel.toLowerCase().replace("-", "_"))}</dd></div>
-          <div><dt>{t("xp_earned")}</dt><dd>{progress.totalXp}</dd></div>
-          {token && progress.available &&
-            <div><dt>{t("day_streak")}</dt><dd>{progress.streak}</dd></div>}
-          <div><dt>{t("lessons_done")}</dt><dd>{progress.completedLessonIds.length}</dd></div>
-        </dl>
-        {pendingResetEpoch !== null && (progress.progressEpoch ?? pendingResetEpoch) === pendingResetEpoch &&
-          <p role="status">{t("reset_pending")}</p>}
-        <Dialog open={resetConfirm} onOpenChange={open => {
-          if (resetSaving) return;
-          if (open) setResetError(false);
-          setResetConfirm(open);
-        }}>
-          <DialogTrigger asChild><Button variant="outline">{t("reset_progress_btn")}</Button></DialogTrigger>
-          <DialogContent open={resetConfirm}>
-            <DialogTitle>{t("reset_progress_btn")}</DialogTitle>
-            <DialogDescription>{t("reset_confirm_msg")}</DialogDescription>
-            {resetError && <p role="alert">{t("profile_save_failed")}</p>}
-            <div className="flex flex-wrap gap-2 mt-3">
-              <DialogClose asChild><Button variant="outline" disabled={resetSaving}>{t("cancel")}</Button></DialogClose>
-              <Button variant="danger" disabled={resetSaving} onClick={async () => {
-                const isCurrent = captureSession();
-                if (!isCurrent()) return;
-                setResetSaving(true);
-                setResetError(false);
-                try {
-                  const status = await resetProgress();
-                  if (isCurrent() && status !== 'cancelled') {
-                    if (status === "saved") playFeedback("confirm");
-                    setResetConfirm(previous => isCurrent() ? false : previous);
-                    setPendingResetEpoch(previous => isCurrent()
-                      ? status === 'pending' ? (progress.progressEpoch ?? 0) : null
-                      : previous);
-                  }
-                } catch {
-                  if (isCurrent()) {
-                    setResetError(previous => isCurrent() ? true : previous);
-                    playFeedback("notification");
-                  }
-                } finally {
-                  if (isCurrent()) setResetSaving(previous => isCurrent() ? false : previous);
-                }
-              }}>{t("yes_reset_all")}</Button>
+  return <section className="lugani-personal" aria-label={t("profile")}>
+    <motion.div initial={reduced ? false : { opacity: .8, y: 6 }} animate={{ opacity: 1, y: 0 }}
+      transition={reduced ? settled : luganiMotion.page}>
+      <Card className="personal-identity">
+        <div className="personal-cover" aria-hidden="true">
+          <span className="personal-cover-mark"><img src={`/assets/lugani/emblem${isDark ? "-dark" : ""}.svg`} alt="" /></span>
+          <span className="personal-cover-orbit" />
+          <svg className="personal-cover-art" viewBox="0 0 252 120" focusable="false">
+            <path fill="var(--l-speaking-bg)" d="M29 58Q61 38 95 58V104Q61 88 29 106ZM95 58Q128 38 161 58V106Q128 88 95 104Z" />
+            <path fill="none" stroke="var(--l-speaking)" strokeWidth="3" strokeLinecap="round"
+              d="M29 58Q61 38 95 58Q128 38 161 58V106Q128 88 95 104Q61 88 29 106ZM95 58V104M41 69Q60 62 80 69M41 81Q60 74 80 81M108 70Q127 62 147 69M108 82Q127 74 147 81" />
+            <path fill="var(--l-action-fill)" d="M142 16H194Q203 16 203 25V48Q203 57 194 57H176L163 69V57H142Q133 57 133 48V25Q133 16 142 16Z" />
+            <path stroke="var(--l-on-action)" strokeWidth="3.5" strokeLinecap="round" d="M149 32H186M149 43H174" />
+            <path fill="var(--l-chat)" d="M209 74L244 63L225 99L222 83Z" />
+            <circle fill="var(--l-success)" cx="110" cy="27" r="4" />
+            <circle fill="var(--l-action)" cx="52" cy="26" r="3" />
+            <path stroke="var(--l-success)" strokeWidth="3" strokeLinecap="round" d="M181 88V102M174 95H188" />
+          </svg>
+        </div>
+        <div className="personal-bio">
+          <div className="personal-portrait"><ProfileIdentity name={name} /></div>
+          <div className="personal-name">
+            <h1 dir="auto">{name ?? (isGuest ? profileCopy(language, "guest") : t("profile"))}</h1>
+            <div className="personal-details">
+              <Link to="/settings?section=learning" title={t("target_language")} aria-label={`${t("target_language")}: ${languageName}`}>
+                <LuganiIcon name="globe" />{languageName}
+              </Link>
+              {level && <span><LuganiIcon name="lightning" />{t(level.toLowerCase().replace("-", "_"))}</span>}
             </div>
-          </DialogContent>
-        </Dialog>
-      </section>
-      <Link className="btn-secondary my-3" to="/privacy">{t('privacy_title')}</Link>
-      {token && <AccountDeletion key={user?.id} guest={isGuest} />}
-      {logoutError && <FeedbackMessage tone="error">{t('logout_unconfirmed')}</FeedbackMessage>}
-      <button type="button" disabled={loggingOut} onClick={async () => {
-        if (!window.confirm(t('logout_confirm'))) return;
-        setLogoutError(false);
-        setLoggingOut(true);
-        try { await logout(); }
-        catch { setLogoutError(true); playFeedback("notification"); }
-        finally { setLoggingOut(false); }
-      }} className="btn-secondary lugani-logout mt-5"><LuganiIcon name="arrow-right" className="lugani-directional" />{t("logout")}</button>
+          </div>
+          <div className="personal-actions">
+            {!isGuest && token && <EditProfile name={user?.name ?? ""} onSaved={() => setSaved(true)} />}
+            <Button asChild variant="outline"><Link to="/settings"><LuganiIcon name="gear" />{t("settings")}</Link></Button>
+          </div>
+          {saved && <p className="personal-saved" role="status">{t("settings_saved")}</p>}
+          {isGuest && <p className="personal-guest">{profileCopy(language, "guestHelp")}</p>}
+        </div>
+      </Card>
+    </motion.div>
+    <section className="personal-summary" aria-labelledby="personal-summary">
+      <header className="personal-section-head">
+        <h2 id="personal-summary">{profileCopy(language, "summary")}</h2>
+        <Button asChild variant="plain" className="lugani-text-link"><Link to="/progress">
+          {t("pg_view")}<LuganiIcon name="arrow-right" className="lugani-directional" />
+        </Link></Button>
+      </header>
+      <dl className="personal-stats">
+        {stats.map(([icon, label, value]) => <div key={label}>
+          <LuganiIcon name={icon} />
+          <dt>{t(label)}</dt>
+          <dd>{value === null ? <small>{t("pg_unavailable")}</small> : number.format(value)}</dd>
+        </div>)}
+      </dl>
     </section>
-  );
+    <MilestonePreview statuses={statuses} onViewAll={() => navigate("/progress?tab=achievements")} />
+  </section>;
 }

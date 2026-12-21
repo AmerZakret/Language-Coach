@@ -5,9 +5,19 @@ const React=require('react'),{createRoot}=require('react-dom/client');
 const tick=()=>new Promise(r=>setImmediate(r));
 function fixture(fetch){
   const revoked=[],created=[];class ImageURL extends URL{static createObjectURL(blob){const value='blob:synthetic-'+created.length;created.push(blob);return value;}static revokeObjectURL(url){revoked.push(url);}}
-  const module={exports:{}};vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.resolve(__dirname,'../src/components/CommunityImage.tsx'),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText,{module,exports:module.exports,require,URL:ImageURL,Blob,AbortController,fetch});
+  const components = {
+    './ui/button': { Button: 'button' },
+    './ui/dialog': {
+      Dialog: ({ children }) => children,
+      DialogContent: ({ open, children }) => open ? React.createElement('section', null, children) : null,
+      DialogDescription: 'p', DialogTitle: 'h2',
+    },
+    './common/LuganiIcon': { LuganiIcon: () => null },
+  };
+  const module={exports:{}};vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.resolve(__dirname,'../src/components/CommunityImage.tsx'),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText,{module,exports:module.exports,require: id => components[id] ?? require(id),URL:ImageURL,Blob,AbortController,fetch,window});
   const container=document.createElement('div'),root=createRoot(container);
-  const render=async(props={})=>React.act(async()=>{root.render(React.createElement(module.exports.CommunityImage,{src:'https://api.example.invalid/uploads/community/fixture.png',baseUrl:'https://api.example.invalid',token:'synthetic-owner-A',...props}));await tick();});
+  const fixtureOwner = 'synthetic-owner-A';
+  const render=async(props={})=>React.act(async()=>{root.render(React.createElement(module.exports.CommunityImage,{src:'https://api.example.invalid/uploads/community/fixture.png',baseUrl:'https://api.example.invalid',token:fixtureOwner,t: text => text,...props}));await tick();});
   return{container,root,render,created,revoked,close:()=>React.act(async()=>root.unmount())};
 }
 test('authenticated image read stays on API origin and revokes its session-local blob',async()=>{
@@ -25,4 +35,17 @@ test('session replacement hides prior image and discards delayed prior response'
 });
 test('oversized authenticated response never allocates an image blob',async()=>{
   const f=fixture(async()=>new Response(new Uint8Array(5*1024*1024+1),{headers:{'content-type':'image/png'}}));try{await f.render();assert.equal(f.created.length,0);assert.equal(f.container.querySelector('img'),null);}finally{await f.close();}
+});
+test('a failed protected image can be retried without exposing a remote image URL', async () => {
+  let reads = 0;
+  const f = fixture(async () => ++reads === 1 ? new Response(null, { status: 404 }) :
+    new Response(new Uint8Array([1]), { headers: { 'content-type': 'image/png' } }));
+  try {
+    await f.render();
+    assert.equal(f.container.querySelector('img'), null);
+    assert.match(f.container.textContent, /Image unavailable/);
+    await React.act(async () => { f.container.querySelector('button').click(); await tick(); });
+    assert.equal(reads, 2);
+    assert.equal(f.container.querySelector('img').getAttribute('src'), 'blob:synthetic-0');
+  } finally { await f.close(); }
 });

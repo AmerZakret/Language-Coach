@@ -7,8 +7,15 @@ import 'services/auth_service.dart';
 import 'services/theme_service.dart';
 import 'services/sound_service.dart';
 
-class LinguaAIApp extends StatelessWidget {
+class LinguaAIApp extends StatefulWidget {
   const LinguaAIApp({super.key});
+
+  @override
+  State<LinguaAIApp> createState() => _LinguaAIAppState();
+}
+
+class _LinguaAIAppState extends State<LinguaAIApp> {
+  final _navigatorKey = GlobalKey<NavigatorState>();
 
   @override
   Widget build(BuildContext context) {
@@ -27,10 +34,11 @@ class LinguaAIApp extends StatelessWidget {
       builder: (context, _) {
         return MaterialApp(
           title: 'Lugani',
+          navigatorKey: _navigatorKey,
           debugShowCheckedModeBanner: false,
           theme: AppTheme.lightTheme,
           darkTheme: AppTheme.darkTheme,
-          themeMode: themeService.isDarkMode ? ThemeMode.dark : ThemeMode.light,
+          themeMode: themeService.mode,
           themeAnimationDuration: SoundService().reducedMotion
               ? Duration.zero
               : kThemeAnimationDuration,
@@ -46,6 +54,7 @@ class LinguaAIApp extends StatelessWidget {
                     ? TextDirection.rtl
                     : TextDirection.ltr,
                 child: ClientCompatibilityBoundary(
+                  navigatorKey: _navigatorKey,
                   child: child ?? const SizedBox.shrink(),
                 ),
               ),

@@ -21,6 +21,7 @@ import '../../widgets/bottom_nav_bar.dart';
 import '../../widgets/lesson_text.dart';
 import '../../widgets/lugani_brand.dart';
 import '../../widgets/lugani_learning.dart';
+import '../../widgets/profile_identity.dart';
 import '../../widgets/target_language_modal.dart';
 import 'lesson_units.dart';
 import 'managed_courses.dart';
@@ -147,16 +148,30 @@ class _HomeScreenState extends State<HomeScreen> {
             Padding(
               padding: const EdgeInsetsDirectional.only(end: 7),
               child: Semantics(
-                label: '${t('day_streak')} ${_progress.streak}',
+                button: true,
+                label: '${t('day_streak')} ${_progress.streak}. ${t('pg_view')}',
                 excludeSemantics: true,
-                child: Row(
-                  children: [
-                    LuganiIcon('flame', color: LuganiTokens.of(context).accent),
-                    Text(
-                      '${_progress.streak}',
-                      style: const TextStyle(fontWeight: FontWeight.w800),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(AppTheme.buttonRadius),
+                  onTap: () => _visit(AppRoutes.progress),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 8,
                     ),
-                  ],
+                    child: Row(
+                      children: [
+                        LuganiIcon(
+                          'flame',
+                          color: LuganiTokens.of(context).accent,
+                        ),
+                        Text(
+                          '${_progress.streak}',
+                          style: const TextStyle(fontWeight: FontWeight.w800),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -175,6 +190,10 @@ class _HomeScreenState extends State<HomeScreen> {
             onSelected: (route) => _visit(route),
             itemBuilder: (context) => [
               PopupMenuItem(
+                value: AppRoutes.progress,
+                child: Text(t('progress')),
+              ),
+              PopupMenuItem(
                 value: AppRoutes.profile,
                 child: Text(t('profile')),
               ),
@@ -183,20 +202,10 @@ class _HomeScreenState extends State<HomeScreen> {
                 child: Text(t('settings')),
               ),
             ],
-            icon: CircleAvatar(
-              radius: 16,
-              backgroundColor: AppTheme.primaryLight,
-              foregroundColor: AppTheme.textPrimary,
-              child:
-                  _auth.hasCurrentProfile &&
-                      _auth.currentUserName.trim().isNotEmpty
-                  ? Text(
-                      String.fromCharCode(
-                        _auth.currentUserName.trim().runes.first,
-                      ).toUpperCase(),
-                      style: const TextStyle(fontWeight: FontWeight.w800),
-                    )
-                  : const LuganiIcon('user', size: 17),
+            icon: ProfileIdentity(
+              size: 34,
+              name: !_auth.isGuest && _auth.hasCurrentProfile
+                  ? _auth.currentUserName : null,
             ),
           ),
         ],

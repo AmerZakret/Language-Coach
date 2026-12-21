@@ -3,7 +3,7 @@ import { AccountDeletion } from './components/AccountSafety';
 import { TimelineBoundary } from './components/TimelineBoundary';
 import { ClientRecoveryNotice } from './components/ClientRecoveryNotice';
 import { ReleaseCompatibilityNotice } from './components/ReleaseCompatibilityNotice';
-import { BrowserRouter as Router, Routes, Route, Link, Navigate, useLocation } from 'react-router-dom';
+import { createBrowserRouter, RouterProvider, Routes, Route, Link, Navigate, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { LanguageProvider, useLanguage } from './context/LanguageContext';
 import { TargetLanguageProvider } from './context/TargetLanguageContext';
@@ -21,9 +21,11 @@ import { ManagedAttemptPage } from './pages/ManagedAttemptPage';
 import { AiCoachPage } from './pages/AiCoachPage';
 import { WritingPracticePage } from './pages/WritingPracticePage';
 import { ProfilePage } from './pages/ProfilePage';
+import { SettingsPage } from './pages/SettingsPage';
 import { FlashcardsPage } from './pages/FlashcardsPage';
 import { PronunciationPracticePage } from './pages/PronunciationPracticePage';
 import { CommunityPage } from './pages/CommunityPage';
+import { ProgressPage } from './pages/ProgressPage';
 import { PracticePage } from './pages/PracticePage';
 import { PrivacyPage } from './pages/PrivacyPage';
 
@@ -60,8 +62,9 @@ function AppRoutes() {
         <Route path="flashcards" element={<FlashcardsPage suggestion={state} />} />
         <Route path="pronunciation-practice" element={<PronunciationPracticePage />} />
         <Route path="community" element={<CommunityPage />} />
+        <Route path="progress" element={<ProgressPage />} />
         <Route path="profile" element={<ProfilePage />} />
-        <Route path="settings" element={<ProfilePage settings />} />
+        <Route path="settings" element={<SettingsPage />} />
       </Route>
       
       <Route path="*" element={<Navigate to="/" replace />} />
@@ -95,16 +98,18 @@ function LearningApp() {
   );
 }
 
+// The existing route tree lives under the data router so its forms can block
+// same-document navigation through React Router's history integration.
+const router = createBrowserRouter([
+  { path: '/privacy', element: <PrivacyPage /> },
+  { path: '*', element: <LearningApp /> },
+]);
+
 export default function App() {
   return (
     <LanguageProvider>
       <ThemeProvider>
-        <Router>
-          <Routes>
-            <Route path="/privacy" element={<PrivacyPage />} />
-            <Route path="*" element={<LearningApp />} />
-          </Routes>
-        </Router>
+        <RouterProvider router={router} />
       </ThemeProvider>
     </LanguageProvider>
   );

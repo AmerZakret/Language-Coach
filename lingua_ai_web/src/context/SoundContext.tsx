@@ -2,7 +2,12 @@ import { createContext, useContext, useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { soundService } from "../utils/soundService";
 
-const SoundContext = createContext({
+type Toggle = (options?: { quiet?: boolean }) => void;
+const SoundContext = createContext<{
+  soundEnabled: boolean; toggleSound: Toggle;
+  hapticsEnabled: boolean; toggleHaptics: Toggle;
+  reducedMotion: boolean; toggleReducedMotion: Toggle;
+}>({
   soundEnabled: true, toggleSound: () => {},
   hapticsEnabled: false, toggleHaptics: () => {},
   reducedMotion: false, toggleReducedMotion: () => {},
@@ -27,19 +32,19 @@ export function SoundProvider({ children }: { children: ReactNode }) {
   }, [reducedMotion]);
 
   return <SoundContext.Provider value={{
-    soundEnabled, toggleSound: () => {
+    soundEnabled, toggleSound: ({ quiet } = {}) => {
       soundService.setEnabled(!soundEnabled);
       setSoundEnabled(!soundEnabled);
-      soundService.play("toggle");
+      if (!quiet) soundService.play("toggle");
     },
-    hapticsEnabled, toggleHaptics: () => {
+    hapticsEnabled, toggleHaptics: ({ quiet } = {}) => {
       soundService.setHaptics(!hapticsEnabled);
       setHapticsEnabled(!hapticsEnabled);
-      soundService.play("toggle");
+      if (!quiet) soundService.play("toggle");
     },
-    reducedMotion, toggleReducedMotion: () => {
+    reducedMotion, toggleReducedMotion: ({ quiet } = {}) => {
       setReducedMotion(!reducedMotion);
-      soundService.play("toggle");
+      if (!quiet) soundService.play("toggle");
     },
   }}>{children}</SoundContext.Provider>;
 }

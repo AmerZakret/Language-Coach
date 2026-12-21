@@ -1,0 +1,246 @@
+/* WP08 Progress, statistics and learning milestones. Tokens only. */
+a.lugani-streak { color: inherit; text-decoration: none; border-radius: var(--l-radius-small); padding: 4px 6px; }
+a.lugani-streak:hover { background: var(--l-card-hover); }
+a.lugani-streak:focus-visible { outline: 2px solid var(--l-focus); outline-offset: 2px; }
+
+.lugani-progress-page { --pg-gap: clamp(14px, 1.6vw, 20px); inline-size: min(100%, 1180px); margin-inline: auto;
+  display: grid; gap: var(--pg-gap); min-inline-size: 0; }
+.lugani-progress-header { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--l-space-4); flex-wrap: wrap; }
+.lugani-progress-header h1 { margin: 0; font-family: var(--l-heading); font-size: clamp(1.75rem, 2.4vw, 2.3rem); line-height: 1.08; }
+.lugani-progress-header p { margin: 4px 0 0; color: var(--l-muted); }
+.lugani-progress-language { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px;
+  background: var(--l-surface2); color: var(--l-text2); font-weight: 700; font-size: .88rem; }
+.lugani-progress-alert { display: flex; align-items: center; justify-content: space-between; gap: var(--l-space-3); flex-wrap: wrap;
+  padding: var(--l-space-3) var(--l-space-4); border-radius: var(--l-radius-control); background: var(--l-warning-bg); color: var(--l-text); }
+.lugani-progress-alert p { margin: 0; }
+.lugani-progress-note { margin: 0; color: var(--l-muted); font-size: .9rem; line-height: 1.45; }
+.lugani-progress-guest { padding: 10px 14px; border-radius: var(--l-radius-control); background: var(--l-surface2); }
+.lugani-progress-fine { margin: 0; color: var(--l-muted); font-size: .8rem; }
+.lugani-progress-empty-line { margin: 0; }
+
+/* Tabs (components/ui/tabs.tsx) */
+.lugani-tabs-list { display: inline-flex; gap: 2px; padding: 4px; border-radius: 999px; background: var(--l-surface2);
+  border: 1px solid var(--l-border-subtle); max-inline-size: 100%; overflow-x: auto; scrollbar-width: none; }
+.lugani-tabs-trigger { position: relative; min-block-size: 40px; padding: 0 18px; border: 0; border-radius: 999px; background: none;
+  color: var(--l-muted); font: inherit; font-weight: 700; cursor: pointer; white-space: nowrap; }
+.lugani-tabs-trigger[data-state="active"] { color: var(--l-text); }
+.lugani-tabs-trigger:hover { color: var(--l-text); }
+.lugani-tabs-trigger:focus-visible { outline: 2px solid var(--l-focus); outline-offset: 2px; }
+.lugani-tabs-indicator { position: absolute; inset: 0; border-radius: inherit; background: var(--l-surface);
+  box-shadow: 0 1px 3px #0e0d0c1f; }
+.lugani-tabs-label { position: relative; }
+.lugani-tabs-content { display: grid; gap: var(--pg-gap); margin-block-start: var(--pg-gap); min-inline-size: 0; }
+.lugani-tabs-content:focus-visible { outline: 2px solid var(--l-focus); outline-offset: 4px; border-radius: var(--l-radius-control); }
+
+/* Segmented toggles */
+.lugani-segmented { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px; border-radius: var(--l-radius-control);
+  background: var(--l-surface2); }
+.lugani-segmented > button { min-block-size: 34px; padding: 0 11px; border-radius: 9px; border: 0; background: none;
+  color: var(--l-muted); font-weight: 700; font-size: .84rem; cursor: pointer; }
+.lugani-segmented > button[aria-pressed="true"] { background: var(--l-surface); color: var(--l-text); box-shadow: inset 0 0 0 1px var(--l-border-subtle); }
+.lugani-segmented > button:focus-visible { outline: 2px solid var(--l-focus); outline-offset: 1px; }
+
+/* Cards */
+.lugani-progress-card { display: grid; align-content: start; gap: var(--l-space-3); min-inline-size: 0;
+  padding: clamp(16px, 1.8vw, 22px); border: 1px solid var(--l-border-subtle); border-radius: var(--l-radius-panel); background: var(--l-surface); }
+.lugani-progress-card h2 { margin: 0; display: flex; align-items: center; gap: 8px; font-family: var(--l-heading); font-size: 1.15rem; line-height: 1.2; }
+.lugani-progress-card h2 .lugani-icon { color: var(--l-accent); }
+.lugani-progress-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--l-space-3); flex-wrap: wrap; }
+.lugani-progress-card-head p { margin: 3px 0 0; font-size: .86rem; }
+.lugani-text-link { display: inline-flex; align-items: center; gap: 4px; min-block-size: 36px; padding: 0 6px; border: 0; background: none;
+  color: var(--l-accent); font-weight: 750; cursor: pointer; border-radius: var(--l-radius-small); }
+.lugani-text-link:focus-visible { outline: 2px solid var(--l-focus); }
+
+.lugani-progress-welcome { display: flex; align-items: center; gap: var(--l-space-4); padding: var(--l-space-4) var(--l-space-6);
+  border-radius: var(--l-radius-panel); background: var(--l-hero); }
+.lugani-progress-welcome img { inline-size: 76px; block-size: 76px; object-fit: contain; flex: none; }
+.lugani-progress-welcome h2 { margin: 0 0 4px; font-family: var(--l-heading); font-size: 1.2rem; }
+.lugani-progress-welcome p { margin: 0; }
+
+/* Key indicators: XP leads, the rest stay compact. */
+.lugani-stats { display: grid; grid-template-columns: minmax(0, 1.45fr) repeat(3, minmax(0, 1fr)); gap: var(--pg-gap); }
+.lugani-stat { display: flex; gap: 12px; align-items: flex-start; min-inline-size: 0; padding: 16px;
+  border-radius: var(--l-radius-panel); background: var(--l-surface); border: 1px solid var(--l-border-subtle); }
+.lugani-stat > div { display: grid; gap: 4px; min-inline-size: 0; flex: 1; overflow-wrap: anywhere; hyphens: auto; }
+.lugani-stat-xp { background: var(--l-hero); border-color: transparent; }
+.lugani-stat-icon { display: grid; place-items: center; flex: none; inline-size: 40px; block-size: 40px; border-radius: 12px;
+  background: var(--l-surface2); color: var(--l-accent); }
+.lugani-stat-xp .lugani-stat-icon { background: var(--l-surface); }
+.lugani-stat[data-tone="words"] .lugani-stat-icon { background: var(--l-cards-bg); color: var(--l-cards); }
+.lugani-stat[data-tone="days"] .lugani-stat-icon { background: var(--l-success-bg); color: var(--l-success); }
+.lugani-stat[data-tone="lessons"] .lugani-stat-icon { background: var(--l-speaking-bg); color: var(--l-speaking); }
+.lugani-stat-label { margin: 0; color: var(--l-muted); font-size: .84rem; font-weight: 650; }
+.lugani-stat-value { margin: 0; font-family: var(--l-heading); font-size: clamp(1.5rem, 2.2vw, 1.95rem); font-weight: 800;
+  line-height: 1.05; font-variant-numeric: tabular-nums; }
+.lugani-stat-missing { font-family: var(--l-body); font-size: .95rem; font-weight: 650; color: var(--l-muted); }
+.lugani-stat-hint { margin: 0; color: var(--l-muted); font-size: .8rem; }
+.lugani-stat-level { border-radius: 6px; font-weight: 700; color: var(--l-text2); cursor: help; }
+.lugani-stat-level:focus-visible { outline: 2px solid var(--l-focus); }
+.lugani-stat-skeleton { block-size: 10px; inline-size: 60%; }
+.lugani-stat .lugani-progress { block-size: 7px; }
+
+/* Overview composition */
+.lugani-progress-grid { display: grid; grid-template-columns: minmax(0, 1.75fr) minmax(280px, 1fr); gap: var(--pg-gap); align-items: start; }
+.lugani-progress-stack { display: grid; gap: var(--pg-gap); }
+.lugani-progress-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--pg-gap); align-items: start; }
+
+/* Activity chart */
+.lugani-activity-head { align-items: flex-end; }
+.lugani-activity-total { display: flex; align-items: baseline; gap: 8px; margin: 4px 0 0; }
+.lugani-activity-total strong { font-family: var(--l-heading); font-size: 1.8rem; line-height: 1; font-variant-numeric: tabular-nums; }
+.lugani-activity-total span { color: var(--l-muted); font-size: .86rem; }
+.lugani-activity-controls { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+.lugani-chart { position: relative; inline-size: 100%; min-inline-size: 0; border-radius: var(--l-radius-control); touch-action: pan-y; }
+.lugani-chart:focus-visible { outline: 2px solid var(--l-focus); outline-offset: 3px; }
+.lugani-chart svg { display: block; inline-size: 100%; max-inline-size: 100%; overflow: visible; }
+.lugani-chart-grid line { stroke: var(--l-border-subtle); stroke-width: 1; }
+.lugani-chart-grid text, .lugani-chart-label { fill: var(--l-muted); font-size: 11px; font-family: var(--l-body); font-variant-numeric: tabular-nums; }
+.lugani-chart-axis { stroke: var(--l-border); stroke-width: 1; opacity: .6; }
+.lugani-chart-bar { fill: var(--l-action-fill); }
+.lugani-chart-empty { fill: var(--l-track); }
+.lugani-chart-focus { fill: var(--l-selection); opacity: .7; }
+[data-today="true"] .lugani-chart-label { fill: var(--l-text); font-weight: 700; }
+.lugani-chart-tooltip { position: absolute; inset-block-start: -6px; inline-size: 150px; display: grid; gap: 2px; padding: 8px 10px;
+  border-radius: var(--l-radius-small); background: var(--l-text); color: var(--l-bg); font-size: .78rem; pointer-events: none;
+  box-shadow: var(--l-hover-elevation); text-align: center; }
+.lugani-chart-tooltip strong { font-size: .9rem; }
+
+/* Daily goal and streak */
+.lugani-streak-card { background: var(--l-surface); }
+.lugani-goal-count { font-variant-numeric: tabular-nums; }
+.lugani-streak-hero { display: flex; align-items: center; gap: 16px; }
+.lugani-streak-hero p { margin: 0; }
+.lugani-streak-value { font-family: var(--l-heading); font-size: 1.3rem; font-weight: 800; line-height: 1.15; }
+.lugani-goal-ring { position: relative; flex: none; inline-size: 92px; block-size: 92px; }
+.lugani-goal-ring svg:first-child { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; transform: rotate(-90deg); }
+.lugani-goal-track { fill: none; stroke: var(--l-track); stroke-width: 6; }
+.lugani-goal-fill { fill: none; stroke: var(--l-sage); stroke-width: 6; stroke-linecap: round; }
+.lugani-flame { position: absolute; inset: 22px; inline-size: 48px; block-size: 48px; }
+.lugani-flame-outer { fill: var(--l-orange); }
+.lugani-flame-inner { fill: var(--l-writing); }
+.lugani-flame-core { fill: var(--l-cover); }
+.light .lugani-flame-inner { fill: #ffc067; }
+.lugani-flame[data-lit="false"] .lugani-flame-outer { fill: var(--l-track); }
+.lugani-flame[data-lit="false"] .lugani-flame-inner { fill: var(--l-surface3); }
+.lugani-flame[data-lit="false"] .lugani-flame-core { fill: var(--l-surface2); }
+
+.lugani-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; margin: 0; padding: 0; list-style: none; }
+.lugani-week li { display: grid; justify-items: center; gap: 4px; }
+.lugani-week li > span { display: grid; place-items: center; inline-size: min(34px, 100%); aspect-ratio: 1; border-radius: 50%;
+  background: var(--l-surface2); border: 1.5px dashed var(--l-border-subtle); --l-icon-size: 16px; }
+.lugani-week li[data-done="true"] > span { background: var(--l-sage); border: 0; color: var(--l-surface); }
+.lugani-week li[data-today] > span { outline: 2px solid var(--l-accent); outline-offset: 2px; }
+.lugani-week small { color: var(--l-muted); font-size: .72rem; font-weight: 700; }
+.lugani-week-count { margin: 0; font-weight: 700; }
+
+/* Journey */
+.lugani-journey-course { display: grid; gap: 6px; padding-block: 4px; }
+.lugani-journey-course p { margin: 0; font-size: .86rem; }
+.lugani-journey-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.lugani-journey-next { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  padding-block-start: 10px; border-block-start: 1px solid var(--l-border-subtle); }
+.lugani-journey-next p { margin: 0; display: grid; gap: 2px; min-inline-size: 0; }
+.lugani-journey-next .lugani-muted { font-size: .8rem; }
+
+/* Records */
+.lugani-records { display: grid; gap: 10px; margin: 0; }
+.lugani-records > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px;
+  border-radius: var(--l-radius-control); background: var(--l-surface2); flex-wrap: wrap; }
+.lugani-records dt { display: flex; align-items: center; gap: 8px; color: var(--l-text2); font-weight: 650; }
+.lugani-records dt .lugani-icon { color: var(--l-accent); }
+.lugani-records dd { margin: 0; display: grid; justify-items: end; }
+.lugani-records dd span { color: var(--l-muted); font-size: .78rem; }
+
+/* Heatmap */
+.lugani-heat-legend { display: flex; align-items: center; gap: 4px; color: var(--l-muted); font-size: .78rem; }
+.lugani-heat-legend i, .lugani-heatmap-grid button { inline-size: 14px; block-size: 14px; border-radius: 4px; }
+.lugani-heatmap { min-inline-size: 0; }
+.lugani-heatmap-scroll { overflow-x: auto; padding: 2px 2px 6px; scrollbar-width: thin; }
+.lugani-heatmap-months { display: grid; gap: 3px; margin-inline-start: 34px; block-size: 16px; color: var(--l-muted); font-size: .72rem; }
+.lugani-heatmap-months span { white-space: nowrap; }
+.lugani-heatmap-body { display: flex; gap: 6px; inline-size: max-content; }
+.lugani-heatmap-days { display: grid; grid-template-rows: repeat(7, 14px); row-gap: 3px; inline-size: 28px; color: var(--l-muted); font-size: .68rem; }
+.lugani-heatmap-days span { line-height: 14px; }
+.lugani-heatmap-days span:nth-child(1) { grid-row: 1; }
+.lugani-heatmap-days span:nth-child(2) { grid-row: 3; }
+.lugani-heatmap-days span:nth-child(3) { grid-row: 5; }
+.lugani-heatmap-grid { display: grid; grid-template-rows: repeat(7, 14px); gap: 3px; }
+.lugani-heatmap-grid button { padding: 0; border: 0; cursor: pointer; }
+.lugani-heatmap-grid button:focus-visible { outline: 2px solid var(--l-focus); outline-offset: 1px; }
+.lugani-heatmap-grid button[aria-pressed="true"] { outline: 2px solid var(--l-text); outline-offset: 1px; }
+:is(.lugani-heat-legend i, .lugani-heatmap-grid button)[data-level="0"] { background: var(--l-surface3); }
+:is(.lugani-heat-legend i, .lugani-heatmap-grid button)[data-level="1"] { background: color-mix(in srgb, var(--l-action-fill) 30%, var(--l-surface)); }
+:is(.lugani-heat-legend i, .lugani-heatmap-grid button)[data-level="2"] { background: color-mix(in srgb, var(--l-action-fill) 55%, var(--l-surface)); }
+:is(.lugani-heat-legend i, .lugani-heatmap-grid button)[data-level="3"] { background: color-mix(in srgb, var(--l-action-fill) 78%, var(--l-surface)); }
+:is(.lugani-heat-legend i, .lugani-heatmap-grid button)[data-level="4"] { background: var(--l-action-fill); }
+.lugani-heatmap-grid button[data-future] { background: transparent; box-shadow: inset 0 0 0 1px var(--l-border-subtle); cursor: default; }
+.lugani-heatmap-grid button[data-today] { box-shadow: inset 0 0 0 2px var(--l-text); }
+.lugani-heat-detail { min-block-size: 1.4em; }
+.lugani-heat-detail p { margin: 0; color: var(--l-text2); font-size: .86rem; }
+
+/* Milestones */
+.lugani-milestone-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr)); gap: 12px;
+  margin: 0; padding: 0; list-style: none; }
+.lugani-milestone-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
+.lugani-milestone { display: flex; align-items: center; gap: 12px; inline-size: 100%; block-size: 100%; padding: 12px;
+  border: 1px solid var(--l-border-subtle); border-radius: 18px; background: var(--l-surface); color: inherit; font: inherit;
+  text-align: start; cursor: pointer; }
+.lugani-milestone:hover { background: var(--l-card-hover); }
+.lugani-milestone:focus-visible { outline: 2px solid var(--l-focus); outline-offset: 2px; }
+.lugani-milestone[data-state="earned"] { border-color: color-mix(in srgb, var(--l-action-fill) 40%, var(--l-border-subtle)); }
+.lugani-milestone[data-compact="true"] { flex-direction: column; text-align: center; padding: 12px 8px; gap: 8px; }
+.lugani-milestone-art { position: relative; flex: none; display: grid; }
+.lugani-milestone[data-state="locked"] .lugani-badge-art, .lugani-milestone[data-state="unknown"] .lugani-badge-art { opacity: .92; }
+.lugani-milestone-lock, .lugani-milestone-check { position: absolute; inset-block-end: -2px; inset-inline-end: -2px; display: grid;
+  place-items: center; inline-size: 24px; block-size: 24px; border-radius: 50%; border: 2px solid var(--l-surface); --l-icon-size: 13px; }
+.lugani-milestone-lock { background: var(--l-surface3); color: var(--l-text2); }
+.lugani-milestone-check { background: var(--l-sage); color: var(--l-surface); }
+.lugani-milestone-copy { display: grid; gap: 4px; min-inline-size: 0; flex: 1; }
+.lugani-milestone-copy strong { font-family: var(--l-heading); font-size: 1rem; line-height: 1.2; }
+.lugani-milestone[data-compact="true"] .lugani-milestone-copy strong { font-size: .9rem; }
+.lugani-milestone-desc { color: var(--l-muted); font-size: .82rem; line-height: 1.35; }
+.lugani-milestone-state { display: inline-flex; align-items: center; gap: 4px; color: var(--l-muted); font-size: .78rem; font-weight: 700; --l-icon-size: 13px; }
+.lugani-milestone[data-state="earned"] .lugani-milestone-state { color: var(--l-success); }
+.lugani-milestone[data-compact="true"] .lugani-milestone-state { justify-content: center; }
+.lugani-milestone-meter { display: grid; gap: 3px; font-size: .76rem; color: var(--l-muted); font-variant-numeric: tabular-nums; }
+.lugani-milestone-meter .lugani-progress { block-size: 6px; }
+.lugani-milestone-pill { display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; border-radius: 999px; font-size: .78rem;
+  font-weight: 750; background: var(--l-surface2); color: var(--l-text2); --l-icon-size: 13px; }
+.lugani-milestone-pill[data-state="earned"] { background: var(--l-success-bg); color: var(--l-success); }
+.lugani-milestone-dialog { inline-size: min(26rem, 100%); text-align: center; }
+.lugani-milestone-dialog .lugani-sheet-title { text-align: start; }
+.lugani-milestone-hero { display: grid; place-items: center; }
+.lugani-milestone-title { margin: 0; font-family: var(--l-heading); font-size: 1.4rem; }
+.lugani-milestone-progress { display: grid; gap: 8px; padding: 12px; border-radius: var(--l-radius-control); background: var(--l-surface2); text-align: start; }
+.lugani-milestone-progress > div { display: flex; justify-content: space-between; gap: 8px; font-size: .88rem; }
+.lugani-milestone-progress p { margin: 0; color: var(--l-muted); font-size: .86rem; }
+.lugani-milestone-toast-region { position: fixed; z-index: 40; inset-inline: 0; inset-block-end: calc(84px + env(safe-area-inset-bottom));
+  display: grid; justify-items: center; pointer-events: none; padding-inline: 16px; }
+.lugani-milestone-toast { pointer-events: auto; display: flex; align-items: center; gap: 12px; padding: 10px 10px 10px 12px;
+  border-radius: 18px; background: var(--l-surface); border: 1px solid var(--l-border-subtle); box-shadow: var(--l-overlay-elevation); }
+.lugani-milestone-toast div { display: grid; }
+.lugani-milestone-toast span { color: var(--l-muted); font-size: .86rem; }
+
+@media (max-width: 1100px) {
+  .lugani-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .lugani-progress-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 720px) {
+  .lugani-progress-pair { grid-template-columns: minmax(0, 1fr); }
+  .lugani-activity-controls { justify-content: flex-start; }
+  .lugani-tabs-list { display: flex; }
+  .lugani-tabs-trigger { flex: 1; padding: 0 10px; }
+}
+@media (max-width: 480px) {
+  .lugani-stats { gap: 10px; }
+  .lugani-stat { padding: 12px; gap: 10px; }
+  .lugani-stat-icon { inline-size: 34px; block-size: 34px; }
+  .lugani-stat-xp { grid-column: 1 / -1; }
+  .lugani-stat:not(.lugani-stat-xp) { flex-direction: column; gap: 8px; }
+  .lugani-progress-welcome { padding: var(--l-space-4); }
+  .lugani-progress-welcome img { inline-size: 56px; block-size: 56px; }
+  .lugani-milestone-grid { grid-template-columns: minmax(0, 1fr); }
+  .lugani-activity-controls, .lugani-activity-controls .lugani-segmented { inline-size: 100%; }
+  .lugani-activity-controls .lugani-segmented { display: flex; flex-wrap: nowrap; }
+  .lugani-activity-controls .lugani-segmented > button { flex: 1 1 0; min-inline-size: 0; padding: 0 4px; white-space: nowrap; }
+}
