@@ -1,0 +1,144 @@
+.lugani-page:has(.tutor) { max-inline-size: none; padding: 0; }
+.tutor {
+  --tutor-gutter: clamp(14px, 4vw, 43px);
+  --tutor-reading: 45rem;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  height: calc(100dvh - 67px);
+  min-height: 305px;
+  min-inline-size: 0;
+  color: var(--l-text);
+}
+.lugani-workspace:has(.lugani-offline) .tutor { height: calc(100dvh - 105px); }
+.tutor-header {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 5px var(--tutor-gutter) 12px;
+  border-block-end: 1px solid var(--l-border-subtle);
+}
+.tutor-header h1 { margin: 0; font-size: clamp(1.25rem, 3vw, 1.6rem); line-height: 1.16; }
+.tutor-header p { display: flex; align-items: center; gap: 6px; color: var(--l-muted); margin: 5px 0 0; font-size: .79rem; }
+.tutor-header p .lugani-icon { --l-icon-size: 16px; }
+.tutor-header-tools { display: flex; flex: none; gap: 5px; }
+.tutor-body { position: relative; min-height: 0; }
+.tutor-transcript {
+  height: 100%; overflow: auto; overscroll-behavior: contain;
+  padding: 0 var(--tutor-gutter); scrollbar-gutter: stable;
+}
+.tutor-reading {
+  inline-size: min(100%, var(--tutor-reading)); min-block-size: 100%; margin-inline: auto;
+  padding-block: clamp(15px, 4vh, 33px); display: flex; flex-direction: column; gap: 24px;
+}
+.tutor-reading.tutor-empty { justify-content: center; }
+.tutor-welcome { display: grid; justify-items: center; gap: 11px; text-align: center; padding: 6px 0; }
+.tutor-emblem {
+  display: grid; place-items: center; inline-size: 65px; block-size: 65px; margin-bottom: 6px;
+  border-radius: 20px; background: var(--l-selection);
+}
+.tutor-emblem img { width: 42px; height: 42px; object-fit: contain; }
+.tutor-welcome h2 { margin: 0; font-size: clamp(1.35rem, 3vw, 2.05rem); line-height: 1.13; }
+.tutor-welcome p { margin: 0; max-inline-size: 40ch; color: var(--l-muted); line-height: 1.55; font-size: .91rem; }
+.tutor-starters { display: flex; justify-content: center; flex-wrap: wrap; gap: 7px; margin-block-start: 10px; }
+.tutor-starters button { font-size: .8rem; min-block-size: 44px; padding: 5px 10px; text-align: start; }
+.tutor-starters .lugani-icon, .tutor-speaking-link .lugani-icon { --l-icon-size: 16px; color: var(--l-action); }
+.tutor-speaking-link { display: flex; align-items: center; gap: 8px; padding: 9px; color: var(--l-muted); font-size: .82rem; }
+.tutor-message { min-inline-size: 0; display: flex; gap: 12px; scroll-margin: 12px; }
+.tutor-message:focus-visible { outline: 2px solid var(--l-focus); outline-offset: 4px; border-radius: 10px; }
+.tutor-message-content { min-inline-size: 0; }
+.tutor-reply .tutor-message-content { flex: 1; }
+.tutor-reply-mark { width: 25px; height: 25px; object-fit: contain; margin-block-start: 3px; flex: none; }
+.tutor-learner { justify-content: flex-end; }
+.tutor-learner .tutor-message-content { max-inline-size: min(100%, 33rem); }
+.tutor-message-text { line-height: 1.68; font-size: clamp(.93rem, 1.4vw, 1.035rem); overflow-wrap: anywhere; }
+.tutor-learner .tutor-message-text { border-radius: 17px 17px 5px 17px; background: var(--l-surface2); padding: 10px 15px; }
+[dir=rtl] .tutor-learner .tutor-message-text { border-radius: 17px 17px 17px 5px; }
+.tutor-message-text p { margin: 0; white-space: pre-wrap; }
+.tutor-message-text > * + * { margin-block-start: .75em; }
+.tutor-message-text :is(ul, ol) { padding-inline-start: 1.4em; margin-block-end: 0; }
+.tutor-message-text ul { list-style: disc; }
+.tutor-message-text ol { list-style: decimal; }
+.tutor-message-text code { font-size: .9em; padding: .1em .25em; border-radius: 5px; background: var(--l-surface3); }
+.tutor-message-actions { display: flex; flex-wrap: wrap; gap: 2px 7px; align-items: start; margin-block-start: 4px; }
+.tutor-learner .tutor-message-actions { justify-content: flex-end; }
+.tutor-message-actions button {
+  display: inline-flex; align-items: center; gap: 5px; min-block-size: 36px; padding: 3px 6px;
+  font-size: .75rem; color: var(--l-muted); border-radius: 8px;
+}
+.tutor-message-actions button:hover { background: var(--l-card-hover); color: var(--l-text); }
+.tutor-message-actions > div > button { border-color: transparent; background: transparent; }
+.tutor-message-actions .lugani-icon { --l-icon-size: 15px; }
+.tutor-pending { margin: 4px 0 0; color: var(--l-warning); font-size: .76rem; }
+.tutor-correction { margin-block-start: 6px; border: 1px solid var(--l-border-subtle); border-radius: 12px; background: var(--l-success-bg); }
+.tutor-correction > button {
+  width: 100%; display: flex; align-items: center; gap: 7px; min-height: 43px;
+  padding: 7px 10px; color: var(--l-success); text-align: start; font-size: .82rem; font-weight: 750;
+}
+.tutor-correction > button .lugani-icon:last-child { margin-inline-start: auto; }
+.tutor-correction > div { padding: 0 10px 6px; }
+.tutor-correction dl { margin: 0; }
+.tutor-correction dt { color: var(--l-muted); font-size: .75rem; margin-block-start: 4px; }
+.tutor-correction dd { margin: 0 0 5px; overflow-wrap: anywhere; font-size: .9rem; white-space: pre-wrap; }
+.tutor-correction del { color: var(--l-muted); }
+.tutor-correction ins { color: var(--l-success); text-decoration-thickness: 2px; text-underline-offset: 3px; font-weight: 750; }
+.tutor-thinking { display: flex; align-items: center; gap: 10px; color: var(--l-muted); font-size: .85rem; }
+.tutor-thinking img { width: 23px; height: 23px; object-fit: contain; }
+.tutor-body .tutor-jump {
+  position: absolute; bottom: 9px; inset-inline-start: 50%; translate: -50% 0;
+  white-space: nowrap; background-color: var(--l-surface); box-shadow: var(--l-hover-elevation);
+}
+[dir=rtl] .tutor-jump { translate: 50% 0; }
+.tutor-footer { padding: 5px var(--tutor-gutter) 9px; background: var(--l-bg); }
+.tutor-compose { max-inline-size: var(--tutor-reading); margin-inline: auto; }
+.tutor-composer {
+  display: flex; align-items: flex-end; gap: 8px; padding: 5px 6px 5px 13px;
+  background: var(--l-surface); border: 1px solid var(--l-border); border-radius: 18px;
+}
+.tutor-composer:focus-within { border-color: var(--l-action); box-shadow: 0 0 0 1px var(--l-action); }
+.tutor-composer textarea {
+  flex: 1; display: block; min-inline-size: 0; max-block-size: 7.8rem; min-block-size: 44px;
+  resize: none; background: transparent; color: var(--l-text); outline: none;
+  line-height: 1.5; font-size: max(1rem, 16px); padding-block: 10px; overflow: auto;
+}
+.tutor-composer button { flex: none; inline-size: 44px; min-block-size: 44px; padding: 0; border-radius: 13px; }
+[dir=rtl] .tutor-composer button .lugani-icon { transform: scaleX(-1); }
+.tutor-privacy { text-align: center; color: var(--l-muted); font-size: .72rem; margin: 6px 0 0; }
+.tutor-status, .tutor-notice { padding: 6px 9px; border-radius: 9px; margin: 0 0 6px; font-size: .82rem; }
+.tutor-status { color: var(--l-success); background: var(--l-success-bg); }
+.tutor-notice { color: var(--l-warning); background: var(--l-warning-bg); display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+.tutor-notice button { min-height: 36px; padding: 2px 6px; text-decoration: underline; }
+.tutor-skeleton { padding: 15px 0; display: grid; gap: 20px; }
+.tutor-skeleton > * { min-block-size: 37px; border-radius: 12px; }
+.tutor-skeleton > :first-child { width: 45%; justify-self: end; }
+.tutor-skeleton > :last-child { width: 70%; }
+.tutor-dialog { position: relative; overflow-wrap: anywhere; }
+.tutor-dialog h2 { padding-inline-end: 38px; }
+.tutor-dialog p { font-size: .87rem; color: var(--l-muted); }
+.tutor-panel-close { position: absolute; inset-block-start: 10px; inset-inline-end: 10px; }
+.tutor-dialog-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.tutor-dialog-actions button { font-size: .82rem; }
+.tutor-history, .tutor-saved { list-style: none; padding: 0; margin: 0; max-block-size: 45vh; overflow: auto; }
+.tutor-history li + li, .tutor-saved li + li { border-block-start: 1px solid var(--l-border-subtle); }
+.tutor-history button, .tutor-saved li {
+  display: flex; justify-content: space-between; align-items: center; gap: 8px;
+  min-height: 44px; inline-size: 100%; padding: 7px; text-align: start; color: var(--l-text); font-size: .86rem;
+}
+.tutor-history button:hover { background: var(--l-card-hover); }
+.tutor-history time { color: var(--l-muted); font-size: .73rem; flex: none; }
+.tutor-saved li > div { display: grid; gap: 3px; }
+.tutor-saved span, .tutor-saved small { color: var(--l-muted); }
+
+@media (min-width: 1050px) {
+  .lugani-dialog-layer-sheet:has(.tutor-panel) { place-items: stretch end; }
+  .lugani-dialog-layer-sheet .tutor-panel { inline-size: min(420px,100%); max-block-size: 100dvh; align-content: start; }
+}
+@media (max-width: 900px) {
+  .tutor { height: calc(100dvh - 134px - env(safe-area-inset-bottom)); }
+  .lugani-workspace:has(.lugani-offline) .tutor { height: calc(100dvh - 170px - env(safe-area-inset-bottom)); }
+  .tutor-transcript { scrollbar-gutter: auto; }
+}
+@media (max-width: 430px) {
+  .tutor-reading { gap: 16px; }
+  .tutor-message { gap: 8px; }
+  .tutor-reply-mark { width: 21px; height: 21px; }
+  .tutor-message-actions button { min-block-size: 44px; }
+  .tutor-welcome { gap: 8px; }
+}

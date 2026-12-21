@@ -1,17 +1,26 @@
-import { stopFeedback, suspendFeedback } from "../utils/soundService";
-import { targetLanguageCode, targetLanguageTtsLocale } from '../utils/targetLanguage';
-import { useState, useEffect, useRef, useLayoutEffect, useCallback } from "react";
-import { Mic, Square, Sparkles, AlertCircle, Volume2, Loader, CheckCircle2, WifiOff } from "lucide-react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { motion } from "motion/react";
+import { useNavigate } from "react-router-dom";
+import { LuganiIcon } from "../components/common/LuganiIcon";
+import { Button } from "../components/ui/button";
+import { Card } from "../components/ui/card";
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "../components/ui/dialog";
+import { Input } from "../components/ui/input";
 import { useAuth } from "../context/AuthContext";
 import { useLanguage } from "../context/LanguageContext";
-import { useTargetLanguage } from "../context/TargetLanguageContext";
 import { useNetwork } from "../context/NetworkContext";
+import { useTargetLanguage } from "../context/TargetLanguageContext";
+import { luganiMotion, settled, useLuganiMotion } from "../design/motion";
 import { assessPronunciation } from "../api/pronunciationApi";
 import type { PronunciationAssessmentResult } from "../api/pronunciationApi";
-import { useSessionGuard } from '../utils/useSessionGuard';
-import { getUserProgressKey } from '../utils/userKey';
-import { usePracticeAvailability } from '../utils/usePracticeAvailability';
 import apiClient from "../api/apiClient";
+import { dailyPhrase } from "../utils/dailyPhrase";
+import { playFeedback, suspendFeedback } from "../utils/soundService";
+import { targetLanguageCode, targetLanguageTtsLocale } from "../utils/targetLanguage";
+import { usePracticeAvailability } from "../utils/usePracticeAvailability";
+import { useSessionGuard } from "../utils/useSessionGuard";
+import { getUserProgressKey } from "../utils/userKey";
+import "../lugani-practice.css";
 
 interface Flashcard {
   _id: string;
@@ -19,201 +28,280 @@ interface Flashcard {
   turkishTranslation: string;
 }
 
-function ScoreRing({ value, color, label }: { value: number; color: string; label: string }) {
-  const r = 36;
-  const circ = 2 * Math.PI * r;
-  const offset = circ - (value / 100) * circ;
-  return (
-    <div className="flex flex-col items-center gap-2">
-      <div className="relative w-24 h-24">
-        <svg width="96" height="96" className="-rotate-90">
-          <circle cx="48" cy="48" r={r} fill="none" stroke="var(--l-surface3)" strokeWidth="8" />
-          <circle cx="48" cy="48" r={r} fill="none" stroke={color} strokeWidth="8" strokeDasharray={circ} strokeDashoffset={offset} strokeLinecap="round" style={{ transition: "stroke-dashoffset 1s ease" }} />
-        </svg>
-        <div className="absolute inset-0 flex items-center justify-center">
-          <span style={{ fontSize: "20px", fontWeight: 900, color }}>{value}</span>
-        </div>
-      </div>
-      <span style={{ fontSize: "12px", fontWeight: 700, color: "var(--l-muted)" }}>{label}</span>
-    </div>
-  );
-}
+type Capture = {
+  recorder: MediaRecorder;
+  stream: MediaStream;
+  timer: ReturnType<typeof setTimeout>;
+  startedAt: number;
+};
+type Take = { blob: Blob; url: string; seconds: number };
+type Phase = "ready" | "permission" | "reference" | "recording" | "stopping" | "recorded" | "playing" | "processing";
+const maxRecordingBytes = 10 * 1024 * 1024;
 
 export function PronunciationPracticePage() {
   const { user, isGuest, token } = useAuth();
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const { targetLanguage } = useTargetLanguage();
-  const { isOffline } = useNetwork();
   const namespace = getUserProgressKey(user, isGuest, token);
   const captureSession = useSessionGuard(namespace, targetLanguage);
-  const { availability, refresh } = usePracticeAvailability('pronunciation');
+  const [view, setView] = useState({ captureSession, revision: 0 });
+  if (view.captureSession !== captureSession) setView({ captureSession, revision: view.revision + 1 });
+  return <SpeakingStudio key={view.revision} captureSession={captureSession}
+    targetLanguage={targetLanguage} t={t} language={language} />;
+}
 
-  // Mode/Source State
-  const [sourceType, setSourceType] = useState<"manual" | "flashcard">("manual");
-  const [targetText, setTargetText] = useState("");
-  const [nativeTranslation, setNativeTranslation] = useState("");
-
-  // Dynamic Sources Data
+function SpeakingStudio({ captureSession, targetLanguage, t, language }: {
+  captureSession: ReturnType<typeof useSessionGuard>;
+  targetLanguage: Parameters<typeof dailyPhrase>[0];
+  t: (key: string) => string;
+  language: string;
+}) {
+  const { isOffline } = useNetwork();
+  const { token, isGuest } = useAuth();
+  const { availability, refresh } = usePracticeAvailability("pronunciation");
+  const reduced = useLuganiMotion();
+  const navigate = useNavigate();
+  const code = targetLanguageCode(targetLanguage);
+  const direction = code === "ar" ? "rtl" : "ltr";
+  const [daily, english, turkish] = dailyPhrase(targetLanguage, "microphone");
+  const [phrase, setPhrase] = useState({ text: daily, translation: turkish, source: "manual" as "manual" | "flashcard" });
+  const [draft, setDraft] = useState(phrase);
   const [flashcards, setFlashcards] = useState<Flashcard[]>([]);
-
-  // Audio Recording State
-  const [isRecording, setIsRecording] = useState(false);
-  const [isStarting, setIsStarting] = useState(false);
-  const [playingRecording, setPlayingRecording] = useState(false);
-  useLayoutEffect(() => {
-    if (isRecording || isStarting || playingRecording) return suspendFeedback();
-  }, [isRecording, isStarting, playingRecording]);
-  const [audioBlob, setAudioBlob] = useState<Blob | null>(null);
-  const [audioUrl, setAudioUrl] = useState<string | null>(null);
-  const [recordDuration, setRecordDuration] = useState(0);
-  const [micPermissionError, setMicPermissionError] = useState<string | null>(null);
-  
-  // API Assessment State
-  const [loading, setLoading] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [confirmLeave, setConfirmLeave] = useState(false);
+  const [phase, setPhase] = useState<Phase>("ready");
+  const [take, setTake] = useState<Take | null>(null);
+  const [seconds, setSeconds] = useState(0);
   const [result, setResult] = useState<PronunciationAssessmentResult | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [assessmentDisabled, setAssessmentDisabled] = useState(false);
-
+  const [disabled, setDisabled] = useState(false);
   const generation = useRef(0);
-  const capture = useRef<{ recorder: MediaRecorder; stream: MediaStream; timer: ReturnType<typeof setTimeout> } | null>(null);
+  const capture = useRef<Capture | null>(null);
+  const requesting = useRef(false);
   const upload = useRef<AbortController | null>(null);
   const playbackUrl = useRef<string | null>(null);
+  const player = useRef<HTMLAudioElement | null>(null);
+  const utterance = useRef<SpeechSynthesisUtterance | null>(null);
+  const referenceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const releaseFeedback = useRef<(() => void) | null>(null);
+  const resultHeading = useRef<HTMLHeadingElement>(null);
+
+  const stopPlayback = useCallback(() => {
+    if (referenceTimer.current) clearTimeout(referenceTimer.current);
+    referenceTimer.current = null;
+    if (utterance.current) {
+      utterance.current = null;
+      window.speechSynthesis?.cancel();
+    }
+    if (player.current) {
+      const audio = player.current;
+      player.current = null;
+      audio.onended = null;
+      audio.onerror = null;
+      audio.pause();
+      audio.removeAttribute("src");
+      audio.load();
+    }
+    releaseFeedback.current?.();
+    releaseFeedback.current = null;
+  }, []);
 
   const release = useCallback(() => {
     generation.current++;
+    requesting.current = false;
     upload.current?.abort();
     upload.current = null;
+    stopPlayback();
     if (playbackUrl.current) URL.revokeObjectURL(playbackUrl.current);
     playbackUrl.current = null;
     const active = capture.current;
     capture.current = null;
     if (!active) return;
     clearTimeout(active.timer);
-    active.recorder.onstop = null;
-    active.recorder.ondataavailable = null;
-    active.recorder.onerror = null;
+    const { recorder, stream } = active;
+    recorder.onstop = null;
+    recorder.ondataavailable = null;
+    recorder.onerror = null;
     try {
-      if (active.recorder.state !== 'inactive') active.recorder.stop();
+      if (recorder.state !== "inactive") recorder.stop();
     } finally {
-      for (const track of active.stream.getTracks()) track.stop();
+      for (const track of stream.getTracks()) track.stop();
     }
-  }, []);
+  }, [stopPlayback]);
 
   const discard = useCallback(() => {
     release();
-    setIsRecording(false);
-    setIsStarting(false);
-    setPlayingRecording(false);
-    setAudioBlob(null);
-    setAudioUrl(null);
+    setPhase("ready");
+    setTake(null);
     setResult(null);
     setError(null);
-    setMicPermissionError(null);
-    setLoading(false);
   }, [release]);
-
-  const [visibleSession, setVisibleSession] = useState(() => captureSession);
-  if (visibleSession !== captureSession) {
-    setVisibleSession(() => captureSession);
-    setTargetText('');
-    setNativeTranslation('');
-    setFlashcards([]);
-    setAssessmentDisabled(false);
-    setIsRecording(false);
-    setIsStarting(false);
-    setAudioBlob(null);
-    setAudioUrl(null);
-    setResult(null);
-    setError(null);
-    setMicPermissionError(null);
-    setLoading(false);
-  }
 
   useLayoutEffect(() => () => {
     release();
-    window.speechSynthesis?.cancel();
   }, [captureSession, release]);
 
   useEffect(() => {
-    if (!isOffline || (!isRecording && !isStarting)) return;
-    const cancel = window.setTimeout(discard, 0);
-    return () => window.clearTimeout(cancel);
-  }, [discard, isOffline, isRecording, isStarting]);
+    if (!token || isGuest || isOffline) return;
+    const controller = new AbortController();
+    const isCurrent = captureSession();
+    void apiClient.get<Flashcard[]>(`/flashcards/all?targetLanguage=${code}`, { signal: controller.signal })
+      .then(({ data }) => { if (!controller.signal.aborted && isCurrent()) setFlashcards(Array.isArray(data) ? data : []); })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [captureSession, code, isGuest, isOffline, token]);
 
-  const updateTarget = (text: string) => {
-    if (text !== targetText) discard();
-    setTargetText(text);
-  };
-
-  // Fetch Flashcards on load
+  const collecting = phase === "recording" || phase === "stopping" || phase === "permission";
+  const busy = collecting || phase === "processing";
+  const unsaved = collecting || (!!take && !result);
   useEffect(() => {
-    if (isOffline) return;
-    let active = true;
-    const fetchSources = async () => {
-      try {
-        if (user?.id && user.id !== "guest") {
-          const fcRes = await apiClient.get(`/flashcards/all?targetLanguage=${targetLanguageCode(targetLanguage)}`);
-          if (active) setFlashcards(fcRes.data || []);
-        }
-      } catch {
-        if (active) setFlashcards([]);
+    function background() {
+      if (!document.hidden) return;
+      if (collecting) {
+        discard();
+        setError("studio_interrupted");
+      } else if (phase === "playing" || phase === "reference") {
+        stopPlayback();
+        setPhase(take ? "recorded" : "ready");
       }
+    }
+    function beforeUnload(event: BeforeUnloadEvent) {
+      if (!unsaved) return;
+      event.preventDefault();
+      event.returnValue = "";
+    }
+    // Keep same-document Back and Forward safe on browsers that expose a
+    // cancelable traversal. Full page exits use the browser's beforeunload UI.
+    const navigation = (window as Window & { navigation?: EventTarget }).navigation;
+    function beforeTraverse(event: Event) {
+      if (!unsaved || !event.cancelable || !("navigationType" in event) || event.navigationType !== "traverse") return;
+      event.preventDefault();
+      setConfirmLeave(true);
+    }
+    navigation?.addEventListener("navigate", beforeTraverse);
+    document.addEventListener("visibilitychange", background);
+    window.addEventListener("beforeunload", beforeUnload);
+    return () => {
+      navigation?.removeEventListener("navigate", beforeTraverse);
+      document.removeEventListener("visibilitychange", background);
+      window.removeEventListener("beforeunload", beforeUnload);
     };
-    void fetchSources();
-    return () => { active = false; };
-  }, [isOffline, targetLanguage, user]);
+  }, [collecting, discard, phase, stopPlayback, take, unsaved]);
 
   useEffect(() => {
-    if (!isRecording) return;
-    const timer = setInterval(() => setRecordDuration(previous => previous + 1), 1000);
-    return () => clearInterval(timer);
-  }, [isRecording]);
+    if (!isOffline || (!collecting && phase !== "reference")) return;
+    const cancel = window.setTimeout(() => {
+      if (collecting) discard();
+      else {
+        stopPlayback();
+        setPhase(take ? "recorded" : "ready");
+      }
+    }, 0);
+    return () => window.clearTimeout(cancel);
+  }, [collecting, discard, isOffline, phase, stopPlayback, take]);
 
-  // Text-To-Speech playback
-  const handleListen = () => {
-    if (isOffline || !targetText.trim()) return;
-    stopFeedback();
-    window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(targetText);
-    const voiceCode = targetLanguageTtsLocale(targetLanguage);
-    utterance.lang = voiceCode;
+  useEffect(() => {
+    if (phase !== "recording") return;
+    const timer = window.setInterval(() => {
+      if (capture.current) setSeconds(Math.floor((performance.now() - capture.current.startedAt) / 1000));
+    }, 250);
+    return () => window.clearInterval(timer);
+  }, [phase]);
 
-    // Load available voices
-    const voices = window.speechSynthesis.getVoices();
-    const voice = voices.find(v => v.lang.startsWith(voiceCode));
-    if (voice) {
-      utterance.voice = voice;
+  useEffect(() => {
+    if (result) resultHeading.current?.focus();
+  }, [result]);
+
+  function playReference(rate: number) {
+    if (busy || isOffline) return;
+    const toggling = phase === "reference";
+    stopPlayback();
+    setPhase(take ? "recorded" : "ready");
+    if (toggling) return;
+    if (!window.speechSynthesis || typeof SpeechSynthesisUtterance === "undefined") {
+      setError("studio_reference_error");
+      return;
     }
-    window.speechSynthesis.speak(utterance);
-  };
+    const speech = new SpeechSynthesisUtterance(phrase.text);
+    speech.lang = targetLanguageTtsLocale(targetLanguage);
+    speech.rate = rate;
+    speech.voice = window.speechSynthesis.getVoices().find(voice => voice.lang === speech.lang) ?? null;
+    function finish(failed = false) {
+      if (utterance.current !== speech) return;
+      stopPlayback();
+      setPhase(take ? "recorded" : "ready");
+      if (failed) setError("studio_reference_error");
+    }
+    speech.onend = () => finish();
+    speech.onerror = () => finish(true);
+    utterance.current = speech;
+    releaseFeedback.current = suspendFeedback();
+    setError(null);
+    setPhase("reference");
+    referenceTimer.current = setTimeout(() => finish(true), 45_000);
+    window.speechSynthesis.speak(speech);
+  }
 
-  const stopRecording = () => {
-    const recorder = capture.current?.recorder;
-    if (recorder?.state === 'recording') recorder.stop();
-  };
+  function playTake() {
+    if (!take || busy) return;
+    const toggling = !!player.current;
+    stopPlayback();
+    setPhase("recorded");
+    if (toggling) return;
+    const audio = new Audio(take.url);
+    player.current = audio;
+    releaseFeedback.current = suspendFeedback();
+    function finish(failed = false) {
+      if (player.current !== audio) return;
+      stopPlayback();
+      setPhase("recorded");
+      if (failed) setError("play_recording_failed");
+    }
+    audio.onended = () => finish();
+    audio.onerror = () => finish(true);
+    setError(null);
+    setPhase("playing");
+    void audio.play().catch(() => finish(true));
+  }
 
-  const startRecording = async () => {
-    if (isOffline || !availability?.available || assessmentDisabled || isStarting || isRecording) return;
+  function stopRecording() {
+    const active = capture.current;
+    if (active?.recorder.state !== "recording") return;
+    setPhase("stopping");
+    active.recorder.stop();
+    for (const track of active.stream.getTracks()) track.stop();
+  }
+
+  async function startRecording() {
+    if (isOffline || !availability?.available || disabled || requesting.current || capture.current || upload.current) return;
     discard();
+    requesting.current = true;
     const attempt = generation.current;
     const currentSession = captureSession();
     const current = () => generation.current === attempt && currentSession();
-    setIsStarting(true);
+    releaseFeedback.current = suspendFeedback();
+    setPhase("permission");
     let stream: MediaStream | undefined;
     try {
-      const mimeType = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg;codecs=opus']
+      const mimeType = ["audio/webm;codecs=opus", "audio/mp4", "audio/ogg;codecs=opus"]
         .find(type => globalThis.MediaRecorder?.isTypeSupported(type));
-      if (!mimeType || !navigator.mediaDevices?.getUserMedia) throw new Error('unsupported');
+      if (!mimeType || !navigator.mediaDevices?.getUserMedia) throw new Error("unsupported");
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       if (!current()) return;
+      if (document.hidden) {
+        discard();
+        setError("studio_interrupted");
+        return;
+      }
       const recordingStream = stream;
-      const recorder = new MediaRecorder(recordingStream, { mimeType, audioBitsPerSecond: 128000 });
+      const recorder = new MediaRecorder(stream, { mimeType, audioBitsPerSecond: 128000 });
       const chunks: Blob[] = [];
       let bytes = 0;
+      const startedAt = performance.now();
       recorder.ondataavailable = ({ data }) => {
         if (!current() || data.size === 0) return;
         bytes += data.size;
-        if (bytes <= 10 * 1024 * 1024) chunks.push(data);
+        if (bytes <= maxRecordingBytes) chunks.push(data);
         else stopRecording();
       };
       recorder.onstop = () => {
@@ -223,363 +311,249 @@ export function PronunciationPracticePage() {
           capture.current = null;
         }
         if (!current()) return;
-        setIsRecording(false);
-        if (bytes > 0 && bytes <= 10 * 1024 * 1024) {
-          const recording = new Blob(chunks, { type: recorder.mimeType || mimeType });
-          playbackUrl.current = URL.createObjectURL(recording);
-          setAudioBlob(recording);
-          setAudioUrl(playbackUrl.current);
-        } else {
-          setError(t('failed_pronunciation'));
+        stopPlayback();
+        if (!bytes || bytes > maxRecordingBytes) {
+          setPhase("ready");
+          setError(bytes ? "studio_failed" : "no_speech_recognized");
+          return;
         }
+        const blob = new Blob(chunks, { type: recorder.mimeType || mimeType });
+        const url = URL.createObjectURL(blob);
+        playbackUrl.current = url;
+        setTake({ blob, url, seconds: Math.min(20, Math.floor((performance.now() - startedAt) / 1000)) });
+        setPhase("recorded");
+        playFeedback("tap");
       };
-      recorder.onerror = () => {
+      const interrupt = () => {
         if (!current()) return;
         discard();
-        setError(t('failed_pronunciation'));
+        setError("studio_interrupted");
       };
+      recorder.onerror = interrupt;
+      for (const track of recordingStream.getAudioTracks()) track.addEventListener("ended", interrupt, { once: true });
       recorder.start(250);
-      capture.current = { recorder, stream, timer: setTimeout(stopRecording, 20000) };
+      capture.current = { recorder, stream, timer: setTimeout(stopRecording, 20_000), startedAt };
       stream = undefined;
-      setRecordDuration(0);
-      setIsRecording(true);
+      setSeconds(0);
+      setPhase("recording");
     } catch (failure) {
       if (!current()) return;
-      setMicPermissionError(t((failure as { name?: string }).name === 'NotAllowedError'
-        ? 'mic_permission_denied' : 'mic_not_supported'));
+      for (const track of stream?.getTracks() ?? []) track.stop();
+      stream = undefined;
+      stopPlayback();
+      setPhase("ready");
+      const name = (failure as { name?: string }).name;
+      setError(name === "NotAllowedError" || name === "SecurityError" ? "mic_permission_denied" : "mic_not_supported");
+      playFeedback("notification");
     } finally {
       for (const track of stream?.getTracks() ?? []) track.stop();
-      if (current()) setIsStarting(false);
+      if (current()) requesting.current = false;
     }
-  };
+  }
 
-  const handleSubmitAssessment = async () => {
-    if (isOffline || !audioBlob || !targetText.trim() || !availability?.available || assessmentDisabled || upload.current) return;
+  async function submit() {
+    if (isOffline || !take || !availability?.available || disabled || upload.current) return;
+    stopPlayback();
     const controller = new AbortController();
     upload.current = controller;
     const currentSession = captureSession();
     const current = () => upload.current === controller && currentSession();
-
-    setLoading(true);
+    setPhase("processing");
     setError(null);
     setResult(null);
-
-    const langCode = targetLanguageCode(targetLanguage);
-
     try {
       const assessment = await assessPronunciation({
-        audio: audioBlob,
-        targetText: targetText.trim(),
-        targetLanguage: langCode,
-        nativeTranslation: nativeTranslation.trim() || undefined,
+        audio: take.blob,
+        targetText: phrase.text,
+        targetLanguage: code,
+        nativeTranslation: phrase.translation.trim() || undefined,
         nativeLanguage: "tr",
-        sourceType: sourceType,
+        sourceType: phrase.source,
       }, controller.signal);
-
-      if (current()) setResult(assessment);
-    } catch (error) {
+      if (current()) {
+        setResult(assessment);
+        playFeedback(assessment.recognizedText.trim() ? "confirm" : "notification");
+      }
+    } catch (failure) {
       if (!current()) return;
-      const code = (error as { response?: { data?: { code?: unknown } } })?.response?.data?.code;
-      const status = (error as { response?: { status?: number } })?.response?.status;
-      if (code === "FEATURE_DISABLED" || status === 503) setAssessmentDisabled(true);
-      else if (status === 429) setError(t("practice_rate_limited"));
-      else setError(t("failed_pronunciation"));
+      const { status, data } = (failure as { response?: { status?: number; data?: { code?: unknown } } }).response ?? {};
+      if (data?.code === "FEATURE_DISABLED" || status === 503) setDisabled(true);
+      else setError(status === 429 ? "practice_rate_limited" : "studio_failed");
+      playFeedback("notification");
     } finally {
       if (current()) {
         upload.current = null;
-        setLoading(false);
+        setPhase("recorded");
       }
     }
-  };
-
-  const getResultColor = (score: number) => {
-    if (score >= 90) return "var(--l-success)";
-    if (score >= 70) return "var(--l-warning)";
-    return "var(--l-error)";
-  };
-
-  if (isOffline) {
-    return (
-      <div className="flex flex-col items-center justify-center text-center p-8 border rounded-2xl h-[450px]" style={{ background: "var(--l-surface)", borderColor: "var(--l-border)", color: "var(--l-text)" }}>
-        <WifiOff size={48} className="text-amber-500 mb-4 animate-bounce" />
-        <h2 style={{ fontSize: "20px", fontWeight: 800 }}>{t("offline_only_title")}</h2>
-        <p style={{ fontSize: "14px", color: "var(--l-muted)", marginTop: "8px", maxWidth: "340px" }}>{t("offline_only_desc")}</p>
-      </div>
-    );
   }
 
+  function requestLeave() {
+    if (unsaved && !result) setConfirmLeave(true);
+    else {
+      discard();
+      void navigate("/practice");
+    }
+  }
 
+  const status = {
+    ready: ["studio_ready", "studio_ready_hint"],
+    permission: ["studio_permission", "studio_private_hint"],
+    reference: ["studio_listening", "studio_ready_hint"],
+    recording: ["studio_recording", "studio_recording_hint"],
+    stopping: ["studio_recording", "studio_recording_hint"],
+    recorded: ["studio_recorded", "studio_recorded_hint"],
+    playing: ["studio_playing", "studio_recorded_hint"],
+    processing: ["studio_processing", "studio_processing_hint"],
+  }[phase];
+  const canRecord = !isOffline && !!availability?.available && !disabled;
+  const showDuration = phase === "recording" || phase === "stopping" || take !== null;
+  const duration = `0:${String(take?.seconds ?? seconds).padStart(2, "0")}`;
+  const transition = reduced ? settled : luganiMotion.component;
+  const translation = language === "en" && phrase.text === daily ? (code === "en" ? "" : english) : phrase.translation;
+  const heard = result?.recognizedText.trim();
+  const simulated = result?.provider === "simulation";
   return (
-    <div className="p-6 max-w-5xl mx-auto space-y-6 animate-fade-in" style={{ background: "var(--l-bg)", minHeight: "100vh" }}>
-      <div>
-        <h1 style={{ color: "var(--l-text)", fontWeight: 600, fontSize: "clamp(1.9rem, 4vw, 2.65rem)" }}>{t('pronunciation_practice')}</h1>
-        <p style={{ fontSize: "14px", color: "var(--l-muted)", marginTop: "4px" }}>{t('pronunciation_subtitle')}</p>
-        <p className="mt-2 text-sm" style={{ color: "var(--l-muted)" }}>
-          {t("pronunciation_privacy")} {availability?.externalFeedback && t("pronunciation_external_feedback")}
-        </p>
-        {(!availability?.available || assessmentDisabled) && <p role="status" className="lugani-offline mt-3">
-          {availability === null ? t("loading") : t("pronunciation_feedback_disabled")}
-          {availability !== null && <button className="underline" onClick={() => { setAssessmentDisabled(false); refresh(); }}>{t("retry")}</button>}
-        </p>}
-      </div>
-
-      <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-start">
-        {/* Left Column: Source selector, Input card, and practice area (Spans 7 of 12) */}
-        <div className="md:col-span-7 space-y-6">
-          
-          {/* Source Tabs */}
-          <div className="flex gap-2 p-1.5 rounded-xl w-full" style={{ background: "var(--l-surface2)", border: "1px solid var(--l-border)" }}>
-            {(["manual", "flashcard"] as const).map((type) => (
-              <button
-                key={type}
-                onClick={() => { if (type !== sourceType) { discard(); setSourceType(type); setTargetText(''); setNativeTranslation(''); } }}
-                className="flex-1 py-2 px-4 rounded-lg text-sm font-bold capitalize transition-all"
-                style={{
-                  background: sourceType === type ? "var(--l-surface)" : "transparent",
-                  color: sourceType === type ? "var(--l-action)" : "var(--l-muted)",
-                  boxShadow: sourceType === type ? "0 4px 12px rgba(99, 102, 241, 0.08)" : "none",
-                  cursor: "pointer"
-                }}
-              >
-                {type === "manual" ? t('manual_input') : t('from_flashcards')}
-              </button>
-            ))}
+    <section className="speaking-studio">
+      <header className="studio-heading">
+        <Button variant="outline" onClick={requestLeave}><LuganiIcon name="caret-left" className="practice-directional" /><span>{t("practice")}</span></Button>
+        <h1>{t("practice_feature")}</h1>
+        <span className="practice-language"><LuganiIcon name="globe" />{new Intl.DisplayNames([language], { type: "language" }).of(code)}</span>
+      </header>
+      <Card className="studio-surface">
+        <div className="studio-prompt">
+          <p className="practice-kicker">{t("studio_prompt")}</p>
+          <h2 lang={code} dir={direction}>{phrase.text}</h2>
+          {translation && translation !== phrase.text && <p dir="auto">{translation}</p>}
+          <div className="studio-actions">
+            <Button variant="outline" disabled={busy || isOffline} onClick={() => playReference(1)}>
+              <LuganiIcon name={phase === "reference" ? "x" : "speaker-high"} />{t(phase === "reference" ? "stop" : "studio_reference")}
+            </Button>
+            <Button variant="outline" disabled={busy || isOffline || phase === "reference"} onClick={() => playReference(.72)}>{t("studio_slow")}</Button>
+            <Button variant="outline" disabled={busy} onClick={() => {
+              stopPlayback();
+              setPhase(take ? "recorded" : "ready");
+              setDraft(phrase);
+              setEditing(true);
+            }}><LuganiIcon name="pencil-line" />{t("studio_edit")}</Button>
           </div>
-
-          {/* Input Area Card */}
-          <div className="p-6 rounded-2xl space-y-5" style={{ background: "var(--l-surface)", border: "1px solid var(--l-border)", boxShadow: "0 4px 20px rgba(0,0,0,0.02)" }}>
-            {sourceType === "manual" ? (
-              <div className="space-y-3.5 animate-fade-in">
-                <label htmlFor="pronunciation-target" style={{ fontSize: "11px", fontWeight: 800, color: "var(--l-muted)", textTransform: "uppercase", letterSpacing: "0.05em" }}>{t('target_sentence')}</label>
-                <textarea
-                  id="pronunciation-target"
-                  maxLength={1000}
-                  value={targetText}
-                  onChange={(e) => updateTarget(e.target.value)}
-                  placeholder={`${t('target_sentence')}...`}
-                  rows={3}
-                  className="form-textarea resize-none"
-                />
-                
-                <label style={{ fontSize: "11px", fontWeight: 800, color: "var(--l-muted)", textTransform: "uppercase", letterSpacing: "0.05em" }}>{t('translation_optional')}</label>
-                <input
-                  type="text"
-                  value={nativeTranslation}
-                  onChange={(e) => setNativeTranslation(e.target.value)}
-                  placeholder={t('translation_optional_placeholder')}
-                  className="form-input"
-                />
-              </div>
-            ) : (
-              <div className="space-y-3.5 animate-fade-in">
-                <label style={{ fontSize: "11px", fontWeight: 800, color: "var(--l-muted)", textTransform: "uppercase", letterSpacing: "0.05em" }}>{t('select_flashcard_word')}</label>
-                {flashcards.length === 0 ? (
-                  <div className="p-8 text-center rounded-xl" style={{ background: "var(--l-surface2)", color: "var(--l-muted)", fontSize: "14px" }}>
-                    {t('no_flashcards_available')}
-                  </div>
-                ) : (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-48 overflow-y-auto pr-1">
-                    {flashcards.map((card) => (
-                      <button
-                        key={card._id}
-                        onClick={() => {
-                          updateTarget(card.targetWord);
-                          setNativeTranslation(card.turkishTranslation);
-                        }}
-                        className="p-3.5 rounded-xl text-left transition-all border flex flex-col hover:bg-[var(--l-card-hover)] cursor-pointer"
-                        style={{
-                          background: targetText === card.targetWord ? "rgba(53,104,89,0.06)" : "transparent",
-                          borderColor: targetText === card.targetWord ? "var(--l-action)" : "var(--l-border)",
-                          color: "var(--l-text)",
-                        }}
-                      >
-                        <span className="font-bold text-sm">{card.targetWord}</span>
-                        <span className="text-xs" style={{ color: "var(--l-muted)" }}>{card.turkishTranslation}</span>
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-
-          {/* Active Speaking Practice Panel */}
-          {targetText.trim() && (
-            <div className="p-8 rounded-2xl space-y-6 text-center animate-fade-in" style={{ background: "var(--l-surface)", border: "1px solid var(--l-border)", boxShadow: "0 10px 30px rgba(0,0,0,0.02)" }}>
-              <div className="space-y-2.5">
-                <h2
-                  dir={targetLanguage === 'Arabic' ? 'rtl' : 'ltr'}
-                  style={{ fontSize: "32px", fontWeight: 900, color: "var(--l-text)", lineHeight: 1.2, letterSpacing: "-0.015em", textAlign: targetLanguage === 'Arabic' ? 'right' : 'center' }}
-                >
-                  "{targetText}"
-                </h2>
-                <p className="lugani-muted">{t("practice_phrase")}</p>
-                {nativeTranslation && (
-                  <p style={{ fontSize: "15px", color: "var(--l-muted)", fontWeight: 500 }}>({nativeTranslation})</p>
-                )}
-              </div>
-
-              {/* Action Buttons: Listen & Record */}
-              <div className="flex flex-wrap items-center justify-center gap-3">
-                <button
-                  onClick={handleListen}
-                  className="btn-secondary py-3 px-6 text-xs font-bold"
-                  style={{ border: "1px solid rgba(99, 102, 241, 0.4)", color: "var(--l-action)" }}
-                >
-                  <Volume2 size={16} />
-                  {t('listen')}
-                </button>
-
-                {!isRecording ? (
-                  <button
-                    onClick={startRecording}
-                    disabled={!availability?.available || assessmentDisabled || isStarting || loading}
-                    className="btn-primary py-3 px-6 text-xs font-bold shadow-lg shadow-indigo-500/20"
-                  >
-                    <Mic size={16} />
-                    {t('record')}
-                  </button>
-                ) : (
-                  <button
-                    onClick={stopRecording}
-                    aria-label={t("stop")}
-                    className="btn-danger py-3 px-6 text-xs font-bold animate-pulse shadow-lg shadow-red-500/25"
-                  >
-                    <Square size={16} fill="white" />
-                    {t('stop')} ({recordDuration}s)
-                  </button>
-                )}
-              </div>
-
-              {/* Error messages */}
-              {micPermissionError && (
-                <div role="alert" className="lugani-form-error flex items-center gap-2 p-4 rounded-xl text-sm">
-                  <AlertCircle size={16} className="shrink-0" />
-                  <span className="text-left font-semibold">{micPermissionError}</span>
-                </div>
-              )}
-
-              {audioUrl && !isRecording && (
-                <div className="pt-5 border-t space-y-4 animate-fade-in" style={{ borderColor: "var(--l-border-subtle)" }}>
-                  <div role="status" className="flex items-center justify-center gap-2 text-sm font-semibold"
-                    style={{ color: "var(--l-success)" }}>
-                    <CheckCircle2 size={16} aria-hidden="true" />
-                    <span>{t("recording_ready")}</span>
-                  </div>
-                  <audio className="w-full" controls preload="metadata" src={audioUrl} aria-label={t("your_recording")}
-                    onPlay={() => setPlayingRecording(true)} onPause={() => setPlayingRecording(false)}
-                    onEnded={() => setPlayingRecording(false)} onEmptied={() => setPlayingRecording(false)} />
-                  <button type="button" className="btn-secondary" onClick={discard}>{t("discard_recording")}</button>
-
-                  <button
-                    onClick={handleSubmitAssessment}
-                    disabled={loading || !availability?.available || assessmentDisabled}
-                    className="w-full btn-primary py-3.5 text-xs font-bold shadow-xl shadow-indigo-600/15"
-                  >
-                    {loading ? (
-                      <>
-                        <Loader size={16} className="animate-spin" />
-                        {t('analyzing_speech')}
-                      </>
-                    ) : (
-                      <>
-                        <Sparkles size={16} />
-                        {t('submit_for_assessment')}
-                      </>
-                    )}
-                  </button>
-                </div>
-              )}
-
-              {/* Helpful tip if not recorded yet */}
-              {!audioUrl && !isRecording && (
-                <p className="text-[11px] text-gray-400 font-medium">{t('click_record_tip')}</p>
-              )}
-            </div>
-          )}
         </div>
 
-        {/* Right Column: Waiting State OR Assessment Results (Spans 5 of 12) */}
-        <div className="md:col-span-5">
-          {loading && (
-            <div className="p-8 rounded-2xl flex flex-col items-center justify-center space-y-4 animate-fade-in" style={{ background: "var(--l-surface)", border: "1px solid var(--l-border)", minHeight: "360px" }}>
-              <div className="relative w-14 h-14">
-                <div className="absolute inset-0 rounded-full border-4 border-indigo-100 dark:border-indigo-950" />
-                <div className="absolute inset-0 rounded-full border-4 border-indigo-500 border-t-transparent animate-spin" />
-              </div>
-              <span className="font-bold text-sm" style={{ color: "var(--l-text)" }}>{t('analyzing_speech')}</span>
-              <p className="text-xs text-center leading-relaxed" style={{ color: "var(--l-muted)", maxWidth: "240px" }}>{t('analyzing_speech_desc')}</p>
+        <div className="studio-deck" data-phase={phase}>
+          <div className="studio-dial">
+            <motion.span className="studio-dial-rings" aria-hidden="true"
+              animate={{ scale: phase === "recording" && !reduced ? [1, 1.10, 1] : 1 }}
+              transition={phase === "recording" && !reduced ? { duration: 1.8, repeat: Infinity, ease: "easeInOut" } : transition} />
+            <Button className="studio-mic" variant="plain"
+              disabled={phase !== "recording" && (!canRecord || busy || !!take)}
+              aria-label={t(phase === "recording" ? "studio_stop" : "studio_record")}
+              onClick={phase === "recording" ? stopRecording : startRecording}>
+              {phase === "recording" || phase === "stopping" ? <span className="studio-stop-glyph" aria-hidden="true" /> :
+                <LuganiIcon name={result ? "check" : take ? "speaker-high" : "microphone"} />}
+            </Button>
+          </div>
+          <motion.div key={phase} className="studio-status"
+            initial={reduced ? false : { opacity: .65, y: 3 }} animate={{ opacity: 1, y: 0 }} transition={transition}>
+            <div role="status" aria-live="polite">
+              <strong>{t(status[0])}</strong>
+              <p>{t(status[1])}</p>
             </div>
-          )}
-
-          {error && !loading && (
-            <div className="p-6 rounded-2xl space-y-4 text-center animate-fade-in border" style={{ background: "var(--l-surface)", borderColor: "#EF4444" }}>
-              <AlertCircle size={36} className="mx-auto text-red-500" />
-              <h3 className="font-bold text-sm text-red-600">{t('evaluation_failed')}</h3>
-              <p className="text-xs leading-relaxed" style={{ color: "var(--l-text)" }}>{error}</p>
-              <p className="text-[10px]" style={{ color: "var(--l-muted)" }}>Pronunciation feedback is temporarily unavailable. Check your connection and try again.</p>
-            </div>
-          )}
-
-          {result && !loading && (
-            <div className="p-6 rounded-2xl space-y-5 animate-fade-in border" style={{ background: "var(--l-surface)", borderColor: "var(--l-border)" }}>
-              <h3 className="font-bold text-sm text-center border-b pb-3" style={{ color: "var(--l-text)", borderColor: "var(--l-border-subtle)" }}>{t('assessment_result')}</h3>
-              
-              <div className="flex justify-center">
-                <ScoreRing
-                  value={result.pronunciationScore}
-                  color={getResultColor(result.pronunciationScore)}
-                  label={t('transcript_match')}
-                />
-              </div>
-
-              {/* Text Comparisons */}
-              <div className="space-y-3 text-xs">
-                <div className="p-3.5 rounded-xl space-y-1" style={{ background: "var(--l-surface2)" }}>
-                  <span className="text-[10px] font-bold text-indigo-500 uppercase tracking-widest">{t('expected')}</span>
-                  <div
-                    dir={targetLanguage === 'Arabic' ? 'rtl' : 'ltr'}
-                    className="font-bold text-sm"
-                    style={{ color: "var(--l-text)", textAlign: targetLanguage === 'Arabic' ? 'right' : 'left' }}
-                  >
-                    {result.targetText}
-                  </div>
-                </div>
-
-                <div className="p-3.5 rounded-xl space-y-1" style={{ background: "var(--l-surface2)" }}>
-                  <span className="text-[10px] font-bold uppercase tracking-widest" style={{ color: getResultColor(result.pronunciationScore) }}>{t('transcribed')}</span>
-                  <div
-                    dir={targetLanguage === 'Arabic' ? 'rtl' : 'ltr'}
-                    className="font-bold text-sm"
-                    style={{ color: "var(--l-text)", textAlign: targetLanguage === 'Arabic' ? 'right' : 'left' }}
-                  >
-                    {result.recognizedText || t("no_speech_recognized")}
-                  </div>
-                </div>
-              </div>
-
-              {/* Gemini Feedback */}
-              <div className="p-4 rounded-xl border space-y-2" style={{ background: "rgba(53,104,89,0.03)", borderColor: "rgba(53,104,89,0.15)" }}>
-                <div className="flex items-center gap-1.5 text-indigo-600">
-                  <Sparkles size={13} />
-                  <span className="text-[10px] font-bold uppercase tracking-wider">{t('ai_coaching_feedback')}</span>
-                </div>
-                <p className="text-xs leading-relaxed font-semibold" style={{ color: "var(--l-text2)" }}>{result.aiFeedback}</p>
-              </div>
-
-
-            </div>
-          )}
-
-          {!result && !loading && !error && (
-            <div className="p-8 rounded-2xl text-center border border-dashed flex flex-col items-center justify-center space-y-3 min-h-[360px]" style={{ borderColor: "var(--l-border)", color: "var(--l-muted)", background: "var(--l-surface)" }}>
-              <Mic size={32} className="opacity-30" />
-              <div className="font-bold text-sm" style={{ color: "var(--l-text)" }}>{t('waiting_for_speech')}</div>
-              <p className="text-xs leading-relaxed max-w-[220px]" style={{ color: "var(--l-muted)" }}>{t('waiting_for_speech_desc')}</p>
-            </div>
-          )}
+            {showDuration && <span className="studio-time" dir="ltr">{duration} {collecting && <small>/ 0:20</small>}</span>}
+          </motion.div>
+          {collecting && <Button variant="outline" onClick={discard}>{t("studio_cancel")}</Button>}
+          {take && !result && <div className="studio-actions">
+            <Button variant="outline" disabled={busy} onClick={playTake}><LuganiIcon name={phase === "playing" ? "x" : "play"} />{t(phase === "playing" ? "stop" : "studio_replay")}</Button>
+            <Button variant="outline" disabled={busy} onClick={() => { discard(); playFeedback("select"); }}>{t("studio_try")}</Button>
+            <Button disabled={!canRecord || busy} onClick={submit}>{t("studio_analyze")}</Button>
+          </div>}
         </div>
-      </div>
-    </div>
+        {isOffline ? <div className="studio-notice" role="status"><LuganiIcon name="globe" /><div><strong>{t("offline_only_title")}</strong><p>{t("offline_only_desc")}</p></div></div> :
+          (!availability?.available || disabled) && <div className="studio-notice" role="status"><LuganiIcon name="globe" />
+            <p>{t(availability === null ? "loading" : "pronunciation_feedback_disabled")}</p>
+            {availability !== null && <Button variant="outline" onClick={() => { setDisabled(false); refresh(); }}>{t("retry")}</Button>}
+          </div>}
+        {error && <div className="studio-notice" role="alert"><LuganiIcon name="microphone" /><p>{t(error)}</p></div>}
+      </Card>
+
+      {result && <motion.div initial={reduced ? false : { opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }}
+        transition={reduced ? settled : luganiMotion.celebration}>
+        <Card className="studio-results">
+          <div className="studio-result-heading">
+            {heard && <div className="studio-score" aria-label={`${t("transcript_match")} ${result.pronunciationScore}%`}>
+              <svg viewBox="0 0 76 76" aria-hidden="true">
+                <circle cx="38" cy="38" r="33" />
+                <motion.circle cx="38" cy="38" r="33" pathLength={1} strokeDasharray="1"
+                  initial={reduced ? false : { strokeDashoffset: 1 }}
+                  animate={{ strokeDashoffset: 1 - Math.max(0, Math.min(100, result.pronunciationScore)) / 100 }}
+                  transition={reduced ? settled : luganiMotion.celebration} />
+              </svg>
+              <span aria-hidden="true">{result.pronunciationScore}%</span>
+            </div>}
+            <div><h2 tabIndex={-1} ref={resultHeading}>{t(heard ? "studio_finished" : "no_speech_recognized")}</h2>
+              <p>{heard && <>{t("transcript_match")} · </>}{t("studio_take_duration")} <bdi>{duration}</bdi></p>
+              {simulated && <p role="note">Simulated feedback · Development fixture</p>}
+            </div>
+          </div>
+          <div className="studio-comparison">
+            <div><strong>{t("studio_expected")}</strong><p lang={code} dir={direction}>{result.targetText}</p></div>
+            <div><strong>{t("studio_recognized")}</strong><p lang={code} dir={direction}>{heard || "—"}</p></div>
+          </div>
+          {result.aiFeedback && <p className="studio-result-note" dir="auto">{result.aiFeedback}</p>}
+          <div className="studio-actions">
+            <Button variant="outline" onClick={playTake}><LuganiIcon name={phase === "playing" ? "x" : "play"} />{t(phase === "playing" ? "stop" : "studio_replay")}</Button>
+            <Button variant="outline" onClick={() => { discard(); playFeedback("select"); }}>{t("studio_try")}</Button>
+            <Button onClick={requestLeave}>{t("studio_return")}</Button>
+          </div>
+        </Card>
+      </motion.div>}
+      <details className="studio-privacy"><summary>{t("studio_privacy")}</summary>
+        <p>{t("studio_local")}. {t("pronunciation_privacy")} {availability?.externalFeedback && t("pronunciation_external_feedback")}</p>
+      </details>
+
+      <Dialog open={editing} onOpenChange={setEditing}>
+        <DialogContent open={editing} className="studio-dialog">
+          <DialogTitle>{t("studio_edit")}</DialogTitle>
+          <DialogDescription>{t("studio_edit_hint")}</DialogDescription>
+          <form onSubmit={event => {
+            event.preventDefault();
+            if (!draft.text.trim()) return;
+            if (draft.text.trim() !== phrase.text || draft.translation !== phrase.translation || draft.source !== phrase.source) discard();
+            setPhrase({ ...draft, text: draft.text.trim() });
+            setEditing(false);
+          }}>
+            <label htmlFor="studio-target">{t("target_sentence")}</label>
+            <textarea id="studio-target" dir={direction} lang={code} rows={3} maxLength={1000} value={draft.text}
+              onChange={event => setDraft({ ...draft, text: event.target.value, source: "manual" })} required />
+            <label htmlFor="studio-translation">{t("translation_optional")}</label>
+            <Input id="studio-translation" dir="auto" maxLength={1000} value={draft.translation}
+              onChange={event => setDraft({ ...draft, translation: event.target.value })} />
+            <label htmlFor="studio-card">{t("from_flashcards")}</label>
+            <select id="studio-card" disabled={!flashcards.length} value=""
+              onChange={event => {
+                const card = flashcards.find(item => item._id === event.target.value);
+                if (card) setDraft({ text: card.targetWord, translation: card.turkishTranslation, source: "flashcard" });
+              }}>
+              <option value="">{t(flashcards.length ? "select_flashcard_word" : "no_flashcards_available")}</option>
+              {flashcards.map(card => <option key={card._id} dir={direction} value={card._id}>{card.targetWord}</option>)}
+            </select>
+            <div className="studio-actions">
+              <DialogClose asChild><Button variant="outline">{t("cancel")}</Button></DialogClose>
+              <Button type="submit" disabled={!draft.text.trim()}>{t("studio_finish_edit")}</Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={confirmLeave} onOpenChange={setConfirmLeave}>
+        <DialogContent open={confirmLeave} role="alertdialog">
+          <DialogTitle>{t("studio_confirm_leave")}</DialogTitle>
+          <DialogDescription>{t("studio_leave_body")}</DialogDescription>
+          <div className="studio-actions">
+            <DialogClose asChild><Button variant="outline">{t("studio_stay")}</Button></DialogClose>
+            <Button onClick={() => { discard(); void navigate("/practice"); }}>{t("studio_leave")}</Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </section>
   );
 }

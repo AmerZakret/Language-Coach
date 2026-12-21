@@ -91,7 +91,8 @@ void main() {
       await tester.pumpWidget(const MaterialApp(home: AiCoachScreen()));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), 'Hello');
-      await tester.tap(find.byIcon(Icons.send_rounded));
+      await tester.pump();
+      await tester.tap(find.byTooltip(LanguageService().getString('send_message')));
       await tester.pumpAndSettle();
       expect(auth.token, isEmpty);
       expect(find.text('Your session has expired. Please sign in again.'),

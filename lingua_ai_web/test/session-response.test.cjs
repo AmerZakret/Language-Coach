@@ -110,9 +110,9 @@ function harness(initial = {}) {
     authPage: 'handleSubmit, setEmail, setPassword, loading, error',
     profile: 'handleSave, setName, saved, resetConfirm, setResetConfirm',
     writing: 'handleSubmit, setTopic, setText, feedback, error, loading',
-    pronunciation: 'handleSubmitAssessment, setAudioBlob, setTargetText, result, error',
+    pronunciation: 'submit, setTake, setPhrase, result, error',
     community: 'startEditing, setEditingText, handleUpdatePost, handleCreatePost, handleToggleLike, handleDeletePost, setSelectedLanguage, setNewPostText, setNewPostImage, fetchFeed, posts, loading, error, newPostText, isPosting',
-    coach: 'messages, historyLoading, handleSend, handleClearChat, isTyping',
+    coach: 'messages, historyLoading, handleSend, handleClearChat, isTyping, input, updateInput',
   };
   function load(name) {
     if (modules.has(name)) return modules.get(name).exports;
@@ -136,7 +136,7 @@ function harness(initial = {}) {
       setTimeout: fn => { timers.push(fn); return timers.length; }, clearTimeout() {},
       setInterval: () => 1, clearInterval() {},
       navigator: { locks: lockManager },
-      document: { addEventListener() {}, removeEventListener() {} }, window: { confirm: () => true },
+      document: { addEventListener() {}, removeEventListener() {} }, window: { confirm: () => true, addEventListener() {}, removeEventListener() {} },
       require: path => {
         if (path.endsWith('/dataTimeline')) return require('./helpers/timelineFixture.cjs').isolatedTimeline;
         if (path.endsWith('/timelineCache')) return load('timelineCache');
@@ -148,7 +148,16 @@ function harness(initial = {}) {
         if (path.endsWith('/clientProtocol')) return load('protocol');
         if (path.endsWith('/releaseCompatibility')) return load('compatibility');
         if (path === 'react') return react;
+        if (path === 'axios') return { isAxiosError: error => Boolean(error?.response) };
         if (path === 'react/jsx-runtime') return { jsx, jsxs: jsx, Fragment: 'fragment' };
+        if (path === 'motion/react') return { motion: new Proxy({}, { get: (_, name) => String(name) }) };
+        if (path.endsWith('/design/motion')) return { useLuganiMotion: () => true, settled: {}, luganiMotion: {} };
+        if (path.endsWith('/utils/dailyPhrase')) return { dailyPhrase: () => ['Hello world', 'Hello world', 'Merhaba'] };
+        if (path.endsWith('/ui/card')) return { Card: 'section' };
+        if (path.endsWith('/VocabularyWorkspace')) return { VocabularyWorkspace: 'section' };
+        if (path.endsWith('/TutorWorkspace')) return { TutorWorkspace: 'section' };
+        if (path.endsWith('/utils/soundService')) return { playFeedback() {} };
+        if (path.endsWith('.css')) return {};
         if (path === 'lucide-react') return new Proxy({}, { get: (_, name) => String(name) });
         if (path === 'react-router-dom') return { useNavigate: () => () => calls.push(['navigate']) };
         if (path.endsWith('.png')) return 'image';
@@ -242,6 +251,7 @@ function harness(initial = {}) {
     r.render = () => {
       activeRunner = r; r.cursor = 0; r.dirty = false;
       r.result = component(name === 'authPage' ? { initialMode: 'login' } : { children: null });
+      if (name === 'pronunciation') r.result = r.result.type(r.result.props);
       for (const effect of r.pending.splice(0)) effect();
       return r.result?.props?.value;
     };
@@ -1047,12 +1057,12 @@ test('Phase 5E: stale writing failure cannot change the replacement session UI',
 test('Phase 6B: successful pronunciation is feedback only, with no persistent XP or reward badge', async () => {
   const h = harness(); h.mountAuth(); await h.login(A); h.isOffline = false;
   h.mount('pronunciation', 'PronunciationPracticePage'); await h.settle();
-  h.child.exposed.setTargetText('Hello world'); h.child.render(); await h.settle();
-  h.child.exposed.setAudioBlob({ recorded: true }); h.child.render();
+  h.child.exposed.setPhrase({ text: 'Hello world', translation: '', source: 'manual' }); h.child.render(); await h.settle();
+  h.child.exposed.setTake({ blob: { recorded: true }, seconds: 2 }); h.child.render();
   const before = h.snapshot();
   h.assessPronunciation = async () => ({ targetText: 'Hello world', recognizedText: 'Hello world',
     targetLanguage: 'en', pronunciationScore: 95, result: 'correct', aiFeedback: 'Useful feedback', provider: 'test' });
-  await h.child.exposed.handleSubmitAssessment(); await h.settle();
+  await h.child.exposed.submit(); await h.settle();
   assert.equal(h.child.exposed.result.pronunciationScore, 95);
   assert.deepEqual(h.calls.filter(call => call[0] === 'xp'), []);
   assert.deepEqual(h.snapshot(), before);
@@ -1506,6 +1516,22 @@ test('7E same-render duplicate AI send dispatch cannot duplicate the displayed p
   assert.equal(calls, 1);
   result.resolve({ reply: 'reply' }); await Promise.all([first, second]); await h.settle();
   assert.equal(h.child.exposed.messages.length, 2);
+});
+
+test('a chat acknowledgement preserves the learner’s newer draft', async () => {
+  const h = await communityHarness();
+  const reply = deferred(), entered = deferred();
+  h.getChatHistory = async () => [];
+  h.sendMessage = async () => { entered.resolve(); return reply.promise; };
+  h.mount('coach', 'AiCoachPage'); await h.settle();
+  h.child.exposed.updateInput('first turn'); await h.settle();
+  const sending = h.child.exposed.handleSend('first turn');
+  await entered.promise;
+  h.child.exposed.updateInput('draft of the next turn'); await h.settle();
+  reply.resolve({ reply: 'First answer' });
+  await sending; await h.settle();
+  assert.equal(h.child.exposed.input, 'draft of the next turn');
+  assert.equal(h.child.exposed.messages.at(-1).message, 'First answer');
 });
 
 test('7E delayed clear acknowledgement cannot retire a later unresolved send ID', async () => {

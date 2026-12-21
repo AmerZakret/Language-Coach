@@ -21,6 +21,8 @@ class FlashcardService extends ChangeNotifier {
 
   List<Flashcard> _cards = [];
   Set<String> _pendingReviewIds = {};
+  bool _syncFailed = false;
+  bool get syncFailed => _syncFailed;
 
   bool Function() _captureContext() {
     final session = AuthService().captureSession();
@@ -113,11 +115,12 @@ class FlashcardService extends ChangeNotifier {
     super.dispose();
   }
 
-  Future<void> reloadFlashcards() async {
+  Future<void> reloadFlashcards({bool waitForRemote = false}) async {
     final isCurrent = _captureContext();
     final key = _getScopedKey('list');
     _cards = [];
     _pendingReviewIds = {};
+    _syncFailed = false;
     final legacyUserPart = AuthService().legacyRegisteredStorageNamespace;
     if (legacyUserPart != null && AuthService().localStorageNamespace == 'local_guest') {
       final lang = TargetLanguageService().currentLanguage;
@@ -142,7 +145,8 @@ class FlashcardService extends ChangeNotifier {
     final auth = AuthService();
     if (auth.localStorageNamespace != 'local_guest' && auth.token.isNotEmpty &&
         ConnectivityService().isOnline) {
-      syncWithBackend();
+      final sync = syncWithBackend();
+      if (waitForRemote) await sync;
     } else {
       if (auth.localStorageNamespace != 'local_guest' && auth.token.isNotEmpty) {
         try {
@@ -199,10 +203,11 @@ class FlashcardService extends ChangeNotifier {
       );
       if (!isCurrent()) return;
       _cards = backendCards;
+      _syncFailed = false;
       await _saveLocal();
-    } catch (e) {
+    } catch (_) {
       if (!isCurrent()) return;
-      debugPrint('Flashcard sync failed: $e');
+      _syncFailed = true;
       notifyListeners(); // Ensure UI still refreshes with cached state
     }
   }

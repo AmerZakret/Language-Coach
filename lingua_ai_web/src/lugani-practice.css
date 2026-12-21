@@ -1,0 +1,112 @@
+/* Practice uses the same surfaces and type as Home and Lessons. */
+.practice-hub, .speaking-studio { color: var(--l-text); margin-inline: auto; min-inline-size: 0; }
+.practice-hub { max-inline-size: 1110px; }
+.practice-heading { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 14px; margin-block-end: 24px; }
+.practice-heading h1, .studio-heading h1 { margin: 0; font: 900 clamp(1.65rem, 3vw, 2.1rem)/1.1 var(--l-heading); }
+.practice-heading p, .practice-feature p, .practice-daily p, .practice-tip p, .studio-prompt > p, .studio-status p, .studio-result-heading p { margin: 6px 0 0; color: var(--l-muted); line-height: 1.55; }
+.practice-language { display: inline-flex; gap: 8px; align-items: center; background: var(--l-surface2); border: 1px solid var(--l-border-subtle); border-radius: 99px; padding: 8px 12px; font-size: .8rem; font-weight: 700; }
+.practice-language .lugani-icon, .practice-kicker .lugani-icon { inline-size: 18px; block-size: 18px; }
+.practice-composition { display: grid; grid-template-columns: minmax(0, 1fr) minmax(210px, .38fr); gap: 24px; align-items: start; }
+.practice-feature, .practice-daily, .practice-tip, .practice-mode, .studio-surface, .studio-results { border: 1px solid var(--l-border-subtle); border-radius: 22px; }
+.practice-feature { background: var(--l-hero, var(--l-selection)); display: grid; grid-template-columns: minmax(0, 1fr) minmax(95px, .57fr); align-items: center; min-block-size: 228px; padding: clamp(18px, 3vw, 32px); }
+.practice-feature-copy { position: relative; z-index: 1; }
+.practice-kicker { display: inline-flex; align-items: center; gap: 7px; color: var(--l-action); font-size: .82rem; font-weight: 800; }
+.practice-feature h2 { font: 900 clamp(1.55rem, 3vw, 2.05rem)/1.08 var(--l-heading); margin: 8px 0 0; }
+.practice-feature p { max-inline-size: 34ch; margin-block-end: 18px; }
+.practice-feature img { justify-self: center; inline-size: min(100%, 230px); max-block-size: 190px; object-fit: contain; }
+.practice-daily { background: var(--l-surface); align-self: stretch; display: flex; flex-direction: column; justify-content: center; padding: clamp(17px, 2.4vw, 26px); }
+.practice-daily blockquote { margin: 14px 0 0; font: 850 clamp(1.2rem, 2vw, 1.49rem)/1.3 var(--l-heading); overflow-wrap: anywhere; }
+.practice-daily p { font-size: .88rem; }
+.practice-modes h2, .practice-tip h2 { margin: 0 0 12px; font: 850 1.35rem/1.2 var(--l-heading); }
+.practice-mode-list { background: var(--l-surface); border: 1px solid var(--l-border-subtle); border-radius: 20px; padding: 2px 12px; }
+.practice-mode { display: grid; grid-template-columns: 42px minmax(0, 1fr) 20px; gap: 12px; align-items: center; padding: 12px 6px; color: var(--l-text); text-decoration: none; border: 0; border-radius: 10px; }
+.practice-mode + .practice-mode { border-block-start: 1px solid var(--l-border-subtle); }
+.practice-mode:hover { background: var(--l-surface2); }
+.practice-mode strong, .practice-mode > span:nth-child(2) > span { display: block; }
+.practice-mode strong { font: 850 1.03rem/1.26 var(--l-heading); }
+.practice-mode > span:nth-child(2) > span { color: var(--l-muted); font-size: .82rem; line-height: 1.45; margin-block-start: 2px; }
+.practice-mode-icon, .practice-tip-icon { inline-size: 42px; block-size: 42px; border-radius: 12px; display: grid; place-items: center; color: var(--l-action); background: var(--l-selection); }
+.practice-mode[data-skill="chat"] .practice-mode-icon { color: var(--l-chat); background: var(--l-chat-bg); }
+.practice-mode[data-skill="writing"] .practice-mode-icon { color: var(--l-success); background: var(--l-success-bg); }
+.practice-mode[data-skill="cards"] .practice-mode-icon { color: var(--l-warning); background: var(--l-warning-bg); }
+.practice-mode > .lugani-icon { color: var(--l-muted); inline-size: 17px; block-size: 17px; }
+.practice-tip { display: flex; align-items: start; gap: 12px; padding: 17px; background: var(--l-surface2); margin-block-start: 37px; }
+.practice-tip-icon { flex: 0 0 36px; block-size: 36px; background: var(--l-success-bg); color: var(--l-success); }
+.practice-tip-icon .lugani-icon { inline-size: 18px; block-size: 18px; }
+.practice-tip h2 { margin: 0; font-size: 1.05rem; }
+.practice-tip p { margin-block-start: 4px; font-size: .83rem; }
+[dir=rtl] .practice-directional { transform: scaleX(-1); }
+
+.speaking-studio { max-inline-size: 880px; padding: 26px 24px max(34px, env(safe-area-inset-bottom)); }
+.studio-heading { display: grid; grid-template-columns: 1fr auto 1fr; gap: 12px; align-items: center; margin-block-end: 22px; }
+.studio-heading > :first-child { justify-self: start; }
+.studio-heading > :last-child { justify-self: end; }
+.studio-heading h1 { font-size: clamp(1.17rem, 3vw, 1.75rem); text-align: center; }
+.studio-surface { background: var(--l-surface); overflow: hidden; }
+.studio-prompt { padding: clamp(19px, 4vw, 36px) clamp(14px, 4vw, 34px) 24px; text-align: center; }
+.studio-prompt > .practice-kicker { color: var(--l-action); margin: 0; }
+.studio-prompt h2 { margin: 9px auto 0; max-inline-size: 38ch; overflow-wrap: anywhere; font: 900 clamp(1.5rem, 4.1vw, 2.65rem)/1.16 var(--l-heading); }
+.studio-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-block-start: 17px; }
+.studio-actions .lugani-icon, .studio-heading .lugani-control .lugani-icon { inline-size: 17px; block-size: 17px; }
+.studio-actions .lugani-control { min-block-size: 44px; }
+.studio-deck { padding: 18px 14px 24px; text-align: center; border-block-start: 1px solid var(--l-border-subtle); background: var(--l-surface2); }
+.studio-dial { inline-size: 146px; block-size: 146px; display: grid; place-items: center; position: relative; margin: auto; }
+.studio-dial-rings { position: absolute; inset: 5px; border-radius: 50%; border: 1px solid color-mix(in srgb, var(--l-action) 29%, transparent); pointer-events: none; }
+.studio-dial-rings::after { content: ""; position: absolute; inset: 12px; border: 1px solid color-mix(in srgb, var(--l-action) 40%, transparent); border-radius: inherit; }
+.studio-mic { z-index: 1; width: 88px; height: 88px; border: 0; border-radius: 50%; background: var(--l-action-fill); color: var(--l-on-action); display: grid; place-items: center; cursor: pointer; }
+.studio-mic:not(:disabled):hover { filter: brightness(1.055); }
+.studio-mic:disabled { cursor: default; filter: none; background: var(--l-selection); color: var(--l-action); }
+.studio-mic .lugani-icon { inline-size: 37px; block-size: 37px; }
+.studio-stop-glyph { inline-size: 25px; block-size: 25px; border-radius: 5px; background: currentColor; }
+.studio-deck:is([data-phase=recording], [data-phase=stopping]) .studio-mic { background: var(--l-error-bg); color: var(--l-error); }
+.studio-deck[data-phase=processing] .studio-dial-rings { border-style: dashed; }
+.studio-status { margin: 3px auto 11px; max-inline-size: 52ch; min-block-size: 56px; }
+.studio-status strong { font: 900 1.15rem/1.25 var(--l-heading); }
+.studio-status p { font-size: .86rem; margin-block-start: 4px; }
+.studio-time { display: inline-block; margin-block-start: 8px; color: var(--l-action); font-size: .86rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.studio-time small { color: var(--l-muted); font-weight: 600; }
+.studio-notice { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 13px 18px; border-block-start: 1px solid var(--l-border-subtle); background: var(--l-warning-bg); color: var(--l-text); font-size: .875rem; }
+.studio-notice p { margin: 0; flex: 1 1 165px; }
+.studio-notice .lugani-icon { color: var(--l-warning); }
+.studio-privacy { margin-block-start: 14px; color: var(--l-muted); font-size: .82rem; line-height: 1.5; }
+.studio-privacy summary { cursor: pointer; padding: 10px 0; font-weight: 800; }
+.studio-privacy p { margin: 0 0 6px; }
+.studio-results { margin-block-start: 15px; padding: clamp(15px, 3vw, 26px); background: var(--l-surface); }
+.studio-result-heading { display: flex; align-items: center; gap: 15px; }
+.studio-result-heading h2 { margin: 0; font: 900 clamp(1.21rem, 3vw, 1.58rem)/1.2 var(--l-heading); }
+.studio-result-heading h2:focus { outline: none; }
+.studio-score { display: grid; place-items: center; inline-size: 72px; block-size: 72px; position: relative; flex: 0 0 72px; font-weight: 900; color: var(--l-success); }
+.studio-score svg { position: absolute; inline-size: 100%; block-size: 100%; rotate: -90deg; }
+.studio-score circle { fill: none; stroke-width: 5; stroke: var(--l-surface3); }
+.studio-score circle + circle { stroke: currentColor; stroke-linecap: round; }
+.studio-comparison { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 9px; margin-block-start: 15px; }
+.studio-comparison > div { background: var(--l-surface2); border-radius: 12px; padding: 13px; }
+.studio-comparison strong { font-weight: 750; font-size: .8rem; color: var(--l-muted); }
+.studio-comparison p, .studio-result-note { margin: 5px 0 0; overflow-wrap: anywhere; }
+.studio-result-note { margin-block-start: 14px; color: var(--l-text2); }
+.studio-results .studio-actions { justify-content: start; }
+.speaking-studio:has(.studio-results) .studio-deck { display: none; }
+.studio-dialog form { display: grid; gap: 8px; }
+.studio-dialog label { font-weight: 750; margin-block-start: 4px; }
+.studio-dialog :is(textarea, select) { width: 100%; min-width: 0; padding: 10px 12px; border: 1px solid var(--l-border); border-radius: 11px; background: var(--l-input-bg); color: var(--l-text); }
+.studio-dialog select { min-block-size: 44px; }
+.studio-dialog .studio-actions { justify-content: end; }
+@media (max-width: 790px) {
+  .practice-composition { grid-template-columns: minmax(0, 1fr); gap: 17px; }
+  .practice-daily { grid-row: 3; }
+  .practice-tip { margin-block-start: 0; }
+}
+@media (max-width: 490px) {
+  .practice-heading { margin-block-end: 16px; align-items: flex-start; gap: 9px; }
+  .practice-feature { grid-template-columns: minmax(0, 1fr) 84px; padding: 15px; min-block-size: 0; }
+  .practice-feature p { font-size: .82rem; margin-block-end: 11px; }
+  .practice-feature-copy .lugani-control { font-size: .83rem; }
+  .practice-mode-list { padding-inline: 8px; }
+  .speaking-studio { padding: 14px 13px max(25px, env(safe-area-inset-bottom)); }
+  .studio-heading { grid-template-columns: auto minmax(0, 1fr); margin-block-end: 14px; }
+  .studio-heading h1 { text-align: start; }
+  .studio-heading > :last-child { display: none; }
+  .studio-prompt { padding-block-start: 19px; }
+  .studio-prompt .studio-actions { gap: 6px; }
+  .studio-prompt .studio-actions .lugani-control { padding-inline: 10px; font-size: .78rem; }
+}

@@ -3,7 +3,9 @@ import { readTimelineCache, writeTimelineCache } from '../utils/timelineCache';
 import { targetLanguageCode, targetLanguageTtsLocale } from '../utils/targetLanguage';
 import type { TargetLanguageCode } from '../types/language';
 import { useState, useEffect, useRef, useCallback } from "react";
-import { ArrowLeft, ArrowRight, Plus, Edit2, Trash2, BookOpen, GraduationCap, X, Calendar, MessageSquare, AlertCircle, Volume2, Star, Play, Pause, Shuffle, Maximize2, Lightbulb } from "lucide-react";
+import { VocabularyWorkspace } from "../components/flashcards/VocabularyWorkspace";
+import { playFeedback } from "../utils/soundService";
+import { isAxiosError } from "axios";
 import { useAuth } from "../context/AuthContext";
 import { useLanguage } from "../context/LanguageContext";
 import { useTargetLanguage } from "../context/TargetLanguageContext";
@@ -18,17 +20,20 @@ import { createFlashcardOperationId, serializeFlashcardMutation } from "../utils
 
 import { mutateLocalGuestCards } from '../utils/localGuestCards';
 
-interface CardData {
+export interface CardData {
   _id: string;
   userId: string;
   targetWord: string;
   turkishTranslation: string;
+  nativeLanguage?: string;
+  nativeTranslation?: string;
   targetLanguage?: TargetLanguageCode;
   exampleSentence?: string;
   note?: string;
   interval: number;
   easinessFactor: number;
   nextReviewDate: string;
+  createdAt?: string;
   reviewCount: number;
   reviewRevision?: number;
   aiContext?: {
@@ -50,15 +55,19 @@ function reviewedCard(card: CardData, score: number): CardData {
   return { ...card, easinessFactor, interval, reviewCount, nextReviewDate };
 }
 
-const SCORE_KEYS = ["forgot", "hard", "okay", "easy", "very_easy", "perfect"];
+const blankForm = { targetWord: "", turkishTranslation: "", exampleSentence: "", note: "" };
+export type CardForm = typeof blankForm;
 
 type FlashcardSuggestion = { flashcardPhrase?: unknown; translation?: unknown; targetLanguage?: unknown; owner?: unknown };
 
-export function FlashcardsPage({ suggestion }: { suggestion?: FlashcardSuggestion | null } = {}) {
+export function FlashcardsPage({ suggestion, onEditorDone }: {
+  suggestion?: FlashcardSuggestion | null;
+  onEditorDone?: (result?: { word: string; translation: string; pending: boolean }) => void;
+} = {}) {
   const { user, isGuest, token } = useAuth();
   const queueOwner = getUserProgressKey(user, isGuest, token);
   const localOnly = queueOwner === 'local_guest';
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const { targetLanguage } = useTargetLanguage();
   const suggestedWord = suggestion?.targetLanguage === targetLanguage && suggestion?.owner === queueOwner
     && typeof suggestion.flashcardPhrase === "string" ? suggestion.flashcardPhrase : "";
@@ -72,6 +81,7 @@ export function FlashcardsPage({ suggestion }: { suggestion?: FlashcardSuggestio
   const [reviewing, setReviewing] = useState(false);
   const [pendingRating, setPendingRating] = useState(false);
   const [pendingCards, setPendingCards] = useState<Set<string>>(new Set());
+  const [pendingChanges, setPendingChanges] = useState(0);
   const [failedReviewCount, setFailedReviewCount] = useState(0);
   useEffect(() => {
     const isCurrent = captureContext();
@@ -79,8 +89,11 @@ export function FlashcardsPage({ suggestion }: { suggestion?: FlashcardSuggestio
       if (!isCurrent()) return;
       try {
         setFailedReviewCount(getFailedOfflineActions().filter(action => action.type === 'review-flashcard').length);
-        setPendingCards(new Set(getOfflineQueue().filter(action => action.type === 'review-flashcard'
-          && dataTimeline.provenance(action) === 'CURRENT').map(action => String(action.payload.cardId ?? action.payload.id))));
+        const changes = getOfflineQueue().filter(action =>
+          action.type.endsWith('-flashcard') && dataTimeline.provenance(action) === 'CURRENT');
+        setPendingChanges(changes.length);
+        setPendingCards(new Set(changes.filter(action => action.type === 'review-flashcard')
+          .map(action => String(action.payload.cardId ?? action.payload.id))));
       }
       catch { setFailedReviewCount(-1); } // Preserve corrupt storage; submissions still fail closed.
     };
@@ -105,30 +118,23 @@ export function FlashcardsPage({ suggestion }: { suggestion?: FlashcardSuggestio
   const [modal, setModal] = useState<null | "add" | "edit">(null);
   const [selectedCard, setSelectedCard] = useState<CardData | null>(null);
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
-  const [flippedListCards, setFlippedListCards] = useState<Record<string, boolean>>({});
-
-  const toggleListCardFlip = (cardId: string) => {
-    setFlippedListCards((prev) => ({
-      ...prev,
-      [cardId]: !prev[cardId],
-    }));
-  };
+  const writeInFlight = useRef<symbol | null>(null);
+  const noticeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const [writing, setWriting] = useState(false);
+  const [initialForm, setInitialForm] = useState(blankForm);
+  const [detailId, setDetailId] = useState<string | null>(null);
 
   // Data states
   const [allCards, setAllCards] = useState<CardData[]>([]);
   const [dueCards, setDueCards] = useState<CardData[]>([]);
   const [originalDueCards, setOriginalDueCards] = useState<CardData[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
   // Form states
-  const [formData, setFormData] = useState({
-    targetWord: "",
-    turkishTranslation: "",
-    exampleSentence: "",
-    note: "",
-  });
+  const [formData, setFormData] = useState(blankForm);
 
   // Study states
   const [currentStudyIndex, setCurrentStudyIndex] = useState(0);
@@ -140,6 +146,8 @@ export function FlashcardsPage({ suggestion }: { suggestion?: FlashcardSuggestio
   const [starredCards, setStarredCards] = useState<Record<string, boolean>>({});
   const [hintVisible, setHintVisible] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [paused, setPaused] = useState(false);
+  const [resumeCards, setResumeCards] = useState<CardData[]>([]);
   const scope = JSON.stringify([queueOwner, targetLanguage, dataTimeline.context()]);
   const [visibleScope, setVisibleScope] = useState<string>();
 
@@ -159,11 +167,14 @@ export function FlashcardsPage({ suggestion }: { suggestion?: FlashcardSuggestio
       const all = readCards("all");
       if (all) setAllCards(all);
       const now = Date.now();
-      const due = (all ?? readCards("due") ?? []).filter(card => Date.parse(card?.nextReviewDate) <= now);
+      const cachedDue = all ?? readCards("due");
+      const due = (cachedDue ?? []).filter(card => Date.parse(card?.nextReviewDate) <= now);
       setDueCards(due);
       setOriginalDueCards(due);
+      return cachedDue !== null;
     };
     setLoading(true);
+    setLoadFailed(false);
     setError(null);
     try {
       if (localOnly) {
@@ -184,10 +195,9 @@ export function FlashcardsPage({ suggestion }: { suggestion?: FlashcardSuggestio
     } catch {
       if (!isCurrent()) return;
       console.error("Failed to fetch cards from server, loading cached.");
-      loadCachedCards();
-      
-      setError(t("offline_data"));
-      setTimeout(() => { if (isCurrent()) setError(null); }, 5000);
+      const cached = loadCachedCards();
+      setLoadFailed(true);
+      if (cached) setError(t("offline_data"));
     } finally {
       if (isCurrent()) setLoading(false);
     }
@@ -197,7 +207,7 @@ export function FlashcardsPage({ suggestion }: { suggestion?: FlashcardSuggestio
     const isCurrent = captureContext();
     if (!isCurrent() || reviewInFlight.current) return;
     const card = dueCards[currentStudyIndex];
-    if (!card || rated.has(card._id)) return;
+    if (!card || rated.has(card._id) || pendingCards.has(card._id)) return;
     const submission = Symbol('review');
     reviewInFlight.current = submission;
     setReviewing(true);
@@ -227,6 +237,7 @@ export function FlashcardsPage({ suggestion }: { suggestion?: FlashcardSuggestio
       }
       if (!isCurrent()) return;
       const reviewed = new Set(rated).add(card._id);
+      playFeedback('confirm');
       setRated(reviewed);
       setStudyResults(previous => [...previous, score]);
       const next = dueCards.findIndex((candidate, index) => index > currentStudyIndex && !reviewed.has(candidate._id));
@@ -250,7 +261,7 @@ export function FlashcardsPage({ suggestion }: { suggestion?: FlashcardSuggestio
         if (isCurrent()) setReviewing(false);
       }
     }
-  }, [captureContext, dueCards, currentStudyIndex, localOnly, targetLanguage, queueOwner, allCards, userId, isOffline, rated]);
+  }, [captureContext, dueCards, currentStudyIndex, localOnly, targetLanguage, queueOwner, allCards, userId, isOffline, rated, pendingCards]);
 
   useEffect(() => {
     // Keep the active study snapshot stable when its own queued review drains.
@@ -268,15 +279,24 @@ export function FlashcardsPage({ suggestion }: { suggestion?: FlashcardSuggestio
       if (!active) return;
       pendingMutationIds.current.clear();
       reviewInFlight.current = null;
+      writeInFlight.current = null;
+      setWriting(false);
+      setDetailId(null);
+      setStarredCards({});
+      setPaused(false);
+      setResumeCards([]);
+      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
       setRated(new Set());
       setReviewing(false);
       setPendingRating(false);
       setAllCards([]);
       setDueCards([]);
       setOriginalDueCards([]);
-      if (suggestedWord && suggestedTranslation && !usedSuggestion.current) {
+      if (suggestedWord && (suggestedTranslation || onEditorDone) && !usedSuggestion.current) {
         usedSuggestion.current = true;
-        setFormData({ targetWord: suggestedWord, turkishTranslation: suggestedTranslation, exampleSentence: "", note: "" });
+        const prefilled = { ...blankForm, targetWord: suggestedWord, turkishTranslation: suggestedTranslation };
+        setFormData(prefilled);
+        setInitialForm(prefilled);
         setModal("add");
       } else {
         setModal(null);
@@ -291,19 +311,23 @@ export function FlashcardsPage({ suggestion }: { suggestion?: FlashcardSuggestio
       return fetchCards();
     });
     return () => { active = false; };
-  }, [user, targetLanguage, captureContext, fetchCards, scope, suggestedWord, suggestedTranslation]);
+  }, [user, targetLanguage, captureContext, fetchCards, scope, suggestedWord, suggestedTranslation, onEditorDone]);
 
   useEffect(() => {
     const handleFullscreenChange = () => {
       setIsFullscreen(!!document.fullscreenElement);
     };
     document.addEventListener("fullscreenchange", handleFullscreenChange);
-    return () => document.removeEventListener("fullscreenchange", handleFullscreenChange);
+    return () => {
+      document.removeEventListener("fullscreenchange", handleFullscreenChange);
+      clearTimeout(noticeTimer.current);
+      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+    };
   }, []);
 
   // Slideshow previews answers without submitting a rating.
   useEffect(() => {
-    let timer: any;
+    let timer: ReturnType<typeof setInterval> | undefined;
     if (isPlaying && view === "study" && !studyFinished) {
       timer = setInterval(() => {
         if (!flipped) {
@@ -316,39 +340,62 @@ export function FlashcardsPage({ suggestion }: { suggestion?: FlashcardSuggestio
 
 
   const handleOpenAdd = () => {
-    setFormData({ targetWord: "", turkishTranslation: "", exampleSentence: "", note: "" });
+    setError(null);
+    setInitialForm(blankForm);
+    setFormData(blankForm);
     setModal("add");
   };
 
   const handleOpenEdit = (card: CardData) => {
+    setError(null);
     setSelectedCard(card);
-    setFormData({
+    const draft = {
       targetWord: card.targetWord,
       turkishTranslation: card.turkishTranslation,
       exampleSentence: card.exampleSentence || "",
       note: card.note || "",
-    });
+    };
+    setInitialForm(draft);
+    setFormData(draft);
     setModal("edit");
   };
 
   const handleSaveCard = async (e: React.FormEvent) => {
     e.preventDefault();
     const isCurrent = captureContext();
-    if (!isCurrent()) return;
-    if (!formData.targetWord || !formData.turkishTranslation) {
+    if (!isCurrent() || !modal || writeInFlight.current || (onEditorDone && loading)) return;
+    if (!formData.targetWord.trim() || !formData.turkishTranslation.trim()) {
       setError(t("field_required_error"));
       return;
     }
+    const submission = Symbol('save');
+    writeInFlight.current = submission;
+    setWriting(true);
+    setError(null);
+    try { await saveCard(); }
+    catch { if (isCurrent()) setError(t('failed_save_card')); }
+    finally {
+      if (writeInFlight.current === submission) {
+        writeInFlight.current = null;
+        if (isCurrent()) setWriting(false);
+      }
+    }
+  };
+
+  const saveCard = async () => {
+    const isCurrent = captureContext();
 
     if (localOnly) {
       try {
         const newCard: CardData = { _id: `local_${createFlashcardOperationId()}`, userId, ...formData,
-          interval: 0, easinessFactor: 2.5, nextReviewDate: new Date().toISOString(), reviewCount: 0 };
+          interval: 0, easinessFactor: 2.5, nextReviewDate: new Date().toISOString(),
+          createdAt: new Date().toISOString(), reviewCount: 0 };
         const { all, due } = await mutateLocalGuestCards<CardData>(targetLanguage, latest => modal === 'add'
           ? [newCard, ...latest] : latest.map(card => card._id === selectedCard?._id ? { ...card, ...formData } : card), isCurrent);
         if (!isCurrent()) return;
         setAllCards(all); setDueCards(due); setOriginalDueCards(due); setModal(null);
         showSuccess(t(modal === 'add' ? 'flashcard_created' : 'flashcard_updated'));
+        onEditorDone?.({ word: formData.targetWord, translation: formData.turkishTranslation, pending: false });
       } catch (error) { if (isCurrent()) setError((error as Error).message); }
       return;
     }
@@ -366,6 +413,7 @@ export function FlashcardsPage({ suggestion }: { suggestion?: FlashcardSuggestio
           interval: 0,
           easinessFactor: 2.5,
           nextReviewDate: new Date().toISOString(),
+          createdAt: new Date().toISOString(),
           reviewCount: 0,
         };
         try { await pushToOfflineQueue('create-flashcard', {
@@ -403,6 +451,7 @@ export function FlashcardsPage({ suggestion }: { suggestion?: FlashcardSuggestio
         showSuccess(t("flashcard_changes_pending"));
       }
       setModal(null);
+      onEditorDone?.({ word: formData.targetWord, translation: formData.turkishTranslation, pending: true });
       return;
     }
 
@@ -421,17 +470,35 @@ export function FlashcardsPage({ suggestion }: { suggestion?: FlashcardSuggestio
         showSuccess(t("flashcard_updated"));
       }
       setModal(null);
-      fetchCards();
-    } catch (err: any) {
+      if (onEditorDone) onEditorDone({ word: formData.targetWord, translation: formData.turkishTranslation, pending: false });
+      else void fetchCards();
+    } catch (err) {
       if (!isCurrent()) return;
       console.error("Failed to save card");
-      setError(err.response?.data?.message || t("failed_save_card"));
+      const message: unknown = isAxiosError(err) ? err.response?.data?.message : undefined;
+      setError(typeof message === 'string' ? message : t("failed_save_card"));
     }
   };
 
   const handleDeleteCard = async (cardId: string) => {
     const isCurrent = captureContext();
-    if (!isCurrent()) return;
+    if (!isCurrent() || writeInFlight.current) return;
+    const submission = Symbol('delete');
+    writeInFlight.current = submission;
+    setWriting(true);
+    setError(null);
+    try { await deleteCard(cardId); }
+    catch { if (isCurrent()) setError(t('failed_delete_card')); }
+    finally {
+      if (writeInFlight.current === submission) {
+        writeInFlight.current = null;
+        if (isCurrent()) setWriting(false);
+      }
+    }
+  };
+
+  const deleteCard = async (cardId: string) => {
+    const isCurrent = captureContext();
     if (localOnly) {
       try {
         const { all, due } = await mutateLocalGuestCards<CardData>(targetLanguage, latest => latest.filter(card => card._id !== cardId), isCurrent);
@@ -478,15 +545,38 @@ export function FlashcardsPage({ suggestion }: { suggestion?: FlashcardSuggestio
   const showSuccess = (msg: string) => {
     const isCurrent = captureContext();
     if (!isCurrent()) return;
+    playFeedback('confirm');
     setSuccessMsg(msg);
-    setTimeout(() => { if (isCurrent()) setSuccessMsg(null); }, 3000);
+    clearTimeout(noticeTimer.current);
+    noticeTimer.current = setTimeout(() => { if (isCurrent()) setSuccessMsg(null); }, 3000);
   };
 
   // Study functions
   const startStudy = () => {
+    if (failedReviewCount < 0) return;
+    setSuccessMsg(null);
+    setError(null);
+    if (paused && resumeCards.length && !loading) {
+      const refreshed = new Map(originalDueCards.map(card => [card._id, card]));
+      const retained = resumeCards.flatMap(card => {
+        if (rated.has(card._id)) return [card];
+        const current = refreshed.get(card._id);
+        return current && !pendingCards.has(card._id) ? [current] : [];
+      });
+      const next = retained.findIndex(card => !rated.has(card._id));
+      if (next >= 0) {
+        const previous = retained.findIndex(card => card._id === resumeCards[currentStudyIndex]?._id);
+        setCurrentStudyIndex(previous < 0 ? next : previous);
+        setDueCards(retained);
+        resetFace();
+        setView('study');
+        return;
+      }
+    }
     const eligible = originalDueCards.filter(card => !pendingCards.has(card._id) && !rated.has(card._id));
     if (!eligible.length) return;
     setRated(new Set());
+    setPaused(false);
     setCurrentStudyIndex(0);
     setFlipped(false);
     setStudyFinished(false);
@@ -499,557 +589,122 @@ export function FlashcardsPage({ suggestion }: { suggestion?: FlashcardSuggestio
   };
 
 
-  const speakWord = (text: string, langKey?: string, e?: React.MouseEvent) => {
-    const isCurrent = captureContext();
-    if (e) e.stopPropagation();
+  const stopSpeech = () => {
+    if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+  };
+
+  const speakWord = (text: string, translation = false) => {
     if ('speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
+      stopSpeech();
       const utterance = new SpeechSynthesisUtterance(text);
-      const voiceLocale = langKey === 'tr' ? 'tr-TR' : targetLanguageTtsLocale(targetLanguage);
-      utterance.lang = voiceLocale;
+      utterance.lang = translation ? 'tr-TR' : targetLanguageTtsLocale(targetLanguage);
       window.speechSynthesis.speak(utterance);
     } else {
       setError(t("tts_unsupported"));
-      setTimeout(() => { if (isCurrent()) setError(null); }, 3000);
     }
   };
 
-  const toggleStar = (cardId: string, e?: React.MouseEvent) => {
-    if (e) e.stopPropagation();
-    setStarredCards((prev) => ({
-      ...prev,
-      [cardId]: !prev[cardId],
-    }));
+  const toggleStar = (cardId: string) => {
+    playFeedback('toggle');
+    setStarredCards(previous => ({ ...previous, [cardId]: !previous[cardId] }));
   };
 
-  const toggleShuffle = () => {
-    if (reviewing) return;
-    const ordered = isShuffled
-      ? originalDueCards.filter(card => dueCards.some(candidate => candidate._id === card._id))
-      : [...dueCards].sort(() => Math.random() - 0.5);
-    setDueCards(ordered);
-    setIsShuffled(!isShuffled);
-    setCurrentStudyIndex(Math.max(0, ordered.findIndex(card => !rated.has(card._id))));
+  const resetFace = () => {
+    stopSpeech();
     setFlipped(false);
     setHintVisible(false);
   };
 
-  const toggleFullscreen = () => {
-    const isCurrent = captureContext();
-    const element = document.getElementById("study-container");
-    if (!element) return;
-    if (!document.fullscreenElement) {
-      element.requestFullscreen().then(() => { if (isCurrent()) setIsFullscreen(true); }).catch(err => {
-        console.error("Error entering fullscreen mode", err);
-      });
-    } else {
-      document.exitFullscreen();
-      setIsFullscreen(false);
+  const toggleShuffle = () => {
+    if (reviewInFlight.current) return;
+    const ordered = isShuffled
+      ? originalDueCards.filter(card => dueCards.some(candidate => candidate._id === card._id))
+      : [...dueCards];
+    if (!isShuffled) {
+      for (let index = ordered.length - 1; index > 0; index--) {
+        const other = Math.floor(Math.random() * (index + 1));
+        [ordered[index], ordered[other]] = [ordered[other], ordered[index]];
+      }
     }
+    if (!ordered.length) return;
+    setDueCards(ordered);
+    setIsShuffled(!isShuffled);
+    setCurrentStudyIndex(Math.max(0, ordered.findIndex(card => !rated.has(card._id))));
+    resetFace();
+  };
+
+  const toggleFullscreen = () => {
+    if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+    else void document.getElementById("study-container")?.requestFullscreen?.().catch(() => {});
   };
 
   const handleNextCard = () => {
-    if (reviewing) return;
-    if (currentStudyIndex + 1 < dueCards.length) {
-      setCurrentStudyIndex((prev) => prev + 1);
-      setFlipped(false);
-      setHintVisible(false);
-    }
+    if (reviewInFlight.current || currentStudyIndex + 1 >= dueCards.length) return;
+    setCurrentStudyIndex(previous => previous + 1);
+    resetFace();
   };
 
   const handlePrevCard = () => {
-    if (reviewing) return;
-    if (currentStudyIndex > 0) {
-      setCurrentStudyIndex((prev) => prev - 1);
-      setFlipped(false);
-      setHintVisible(false);
-    }
+    if (reviewInFlight.current || currentStudyIndex === 0) return;
+    setCurrentStudyIndex(previous => previous - 1);
+    resetFace();
   };
 
   const getHintText = (card: CardData) => {
-    if (card.note) return `${t("note_label")}: ${card.note}`;
+    if (card.note) return card.note;
     if (card.turkishTranslation) {
-      return `${t("starts_with")}: "${card.turkishTranslation.substring(0, 2)}..."`;
+      const segmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+      const prefix = Array.from(segmenter.segment(card.turkishTranslation), part => part.segment).slice(0, 2).join('');
+      return `${t("starts_with")} ?${prefix}??`;
     }
     return t("no_hint_available");
   };
 
   const finishStudy = () => {
-    if (reviewing) return;
+    if (reviewInFlight.current) return;
+    stopSpeech();
+    setIsPlaying(false);
+    if (document.fullscreenElement?.id === 'study-container') void document.exitFullscreen().catch(() => {});
+    setResumeCards(studyFinished ? [] : dueCards);
+    setPaused(!studyFinished);
     setView("list");
-    fetchCards();
+    void fetchCards();
   };
 
-  if (visibleScope !== scope || (loading && allCards.length === 0)) {
-    return (
-      <div className="min-h-screen flex items-center justify-center flex-col" style={{ background: "var(--l-bg)", color: "var(--l-text)" }}>
-        <div className="w-10 h-10 border-4 border-indigo-500 border-t-transparent rounded-full animate-spin mb-4"></div>
-        <p className="font-semibold">{t("loading_vocab")}</p>
-      </div>
-    );
-  }
-
-  // Calculate study progress percent
-  const dueCount = dueCards.filter(card => !rated.has(card._id) && !pendingCards.has(card._id)).length;
-  const progressPercent = dueCards.length > 0 ? (rated.size / dueCards.length) * 100 : 0;
+  const ready = visibleScope === scope;
+  const dueIds = new Set(originalDueCards.filter(card => !rated.has(card._id) && !pendingCards.has(card._id)).map(card => card._id));
+  const detail = allCards.find(card => card._id === detailId);
+  const reviewNotice = failedReviewCount < 0
+    ? language === 'tr' ? 'Kayıtlı tekrarlar okunamadı. Yerel depolamayı onarıp tekrar dene.' : 'Saved review work cannot be read. Recover local storage before submitting reviews.'
+    : failedReviewCount > 0
+      ? language === 'tr' ? `${failedReviewCount} tekrar eşitlenemedi ve kendiliğinden yeniden denenmeyecek. Kartlarını yenileyip tekrar dene.`
+        : `Failed reviews retained for inspection (${failedReviewCount}) will not retry automatically. Refresh your cards before reviewing them again.`
+      : null;
 
   return (
-    <div className="min-h-screen p-6 max-w-6xl mx-auto animate-fade-in" style={{ color: "var(--l-text)" }}>
-      
-      {/* Notifications */}
-      {error && (
-        <div className="fixed bottom-6 right-6 p-4 rounded-xl flex items-center gap-2 shadow-lg animate-fade-in z-50" style={{ background: "#FEE2E2", border: "1px solid #FCA5A5", color: "#B91C1C" }}>
-          <AlertCircle size={18} />
-          <span style={{ fontSize: "13px", fontWeight: 600 }}>{error}</span>
-          <button onClick={() => setError(null)} className="ml-2 hover:opacity-70"><X size={14} /></button>
-        </div>
-      )}
-      {failedReviewCount < 0 && (
-        <div role="alert" className="p-4 mb-4 rounded-xl">
-          Saved review work cannot be read. It has been preserved. Recover local storage before submitting reviews.
-        </div>
-      )}
-      {failedReviewCount > 0 && (
-        <div role="alert" className="p-4 mb-4 rounded-xl" style={{ background: "var(--l-surface)", border: "1px solid #F59E0B" }}>
-          {failedReviewCount} review(s) could not be saved and were retained for inspection. They will not retry automatically.
-          Refresh your cards to reconcile server state, then review the affected cards again.
-          <button onClick={() => { void fetchCards(); }} className="ml-2 underline">Refresh cards</button>
-        </div>
-      )}
-      {successMsg && (
-        <div className="fixed bottom-6 right-6 p-4 rounded-xl flex items-center gap-2 shadow-lg animate-fade-in z-50" style={{ background: "#D1FAE5", border: "1px solid #6EE7B7", color: "#065F46" }}>
-          <span style={{ fontSize: "13px", fontWeight: 600 }}>{successMsg}</span>
-          <button onClick={() => setSuccessMsg(null)} className="ml-2 hover:opacity-70"><X size={14} /></button>
-        </div>
-      )}
-
-      {view === "list" ? (
-        <>
-          {/* Header */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
-            <div>
-              <h1 style={{ fontSize: "clamp(1.9rem, 4vw, 2.65rem)", fontWeight: 600 }}>{t("flashcards")}</h1>
-              <p style={{ fontSize: "14px", color: "var(--l-muted)", marginTop: "2px" }}>
-                {t("flashcards_subtitle")}
-              </p>
-            </div>
-            <div className="flex gap-3">
-              <button
-                onClick={handleOpenAdd}
-                className="flex items-center gap-2 px-5 py-2.5 rounded-xl transition-all duration-200"
-                style={{ background: "#356859", color: "white", fontSize: "13px", fontWeight: 700, boxShadow: "0 4px 14px rgba(53,104,89,0.3)" }}
-              >
-                <Plus size={16} /> {t("add_new_card")}
-              </button>
-              {dueCount > 0 && (
-                <button
-                  onClick={startStudy}
-                  className="flex items-center gap-2 px-5 py-2.5 rounded-xl transition-all duration-200"
-                  style={{ background: "rgba(16,185,129,0.12)", border: "1px solid rgba(16,185,129,0.25)", color: "var(--l-success)", fontSize: "13px", fontWeight: 700 }}
-                >
-                  <GraduationCap size={16} /> {t("study_due")} ({dueCount})
-                </button>
-              )}
-            </div>
-          </div>
-          {/* Cards Grid */}
-          {allCards.length === 0 ? (
-            <div className="p-12 rounded-2xl flex flex-col items-center justify-center text-center" style={{ background: "var(--l-surface)", border: "1px solid var(--l-border)" }}>
-              <div className="w-12 h-12 rounded-full flex items-center justify-center mb-4" style={{ background: "rgba(53,104,89,0.12)" }}>
-                <BookOpen size={22} color="#6366F1" />
-              </div>
-              <h3 style={{ fontSize: "18px", fontWeight: 700, marginBottom: "6px" }}>{t("no_cards_title")}</h3>
-              <p style={{ fontSize: "13px", color: "var(--l-muted)", maxWidth: "320px", marginBottom: "20px" }}>
-                {t("no_cards_desc_language")}
-              </p>
-              <button
-                onClick={handleOpenAdd}
-                className="px-6 py-2.5 rounded-xl text-white font-bold"
-                style={{ background: "#6366F1", fontSize: "13px" }}
-              >
-                {t("add_first_card")}
-              </button>
-            </div>
-          ) : (
-            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              {allCards.map((card) => {
-                const isDue = !pendingCards.has(card._id) && !rated.has(card._id)
-                  && dueCards.some((d) => d._id === card._id);
-                const isFlipped = !!flippedListCards[card._id];
-                return (
-                  <div
-                    key={card._id}
-                    onClick={() => toggleListCardFlip(card._id)}
-                    className="relative cursor-pointer select-none"
-                    style={{ perspective: "1000px", height: "220px" }}
-                  >
-                    <div
-                      className="absolute inset-0 transition-transform duration-500"
-                      style={{
-                        transformStyle: "preserve-3d",
-                        transform: isFlipped ? "rotateY(180deg)" : "rotateY(0deg)",
-                      }}
-                    >
-                      {/* FRONT OF LIST CARD */}
-                      <div
-                        className="absolute inset-0 p-5 rounded-2xl flex flex-col justify-between"
-                        style={{
-                          backfaceVisibility: "hidden",
-                          background: "var(--l-surface)",
-                          border: isDue ? "1.5px solid #10B981" : "1px solid var(--l-border)",
-                          boxShadow: "0 4px 12px rgba(0,0,0,0.03)",
-                        }}
-                      >
-                        <div className="flex justify-between items-start gap-2 mb-3">
-                          <span className="px-2.5 py-0.5 rounded-md font-bold" style={{ fontSize: "10px", background: isDue ? "rgba(16,185,129,0.15)" : "var(--l-surface3)", color: isDue ? "#10B981" : "var(--l-muted)" }}>
-                            {isDue ? t("due_now") : t("learning_badge")}
-                          </span>
-                          <div className="flex gap-2">
-                            <button aria-label={t("edit")} onClick={(e) => { e.stopPropagation(); handleOpenEdit(card); }} className="p-1.5 rounded-lg hover:bg-[var(--l-card-hover)] transition-colors" style={{ color: "var(--l-muted)" }}>
-                              <Edit2 size={14} />
-                            </button>
-                            <button aria-label={t("delete")} onClick={(e) => { e.stopPropagation(); setDeleteConfirmId(card._id); }} className="p-1.5 rounded-lg hover:bg-red-50 transition-colors" style={{ color: "#F87171" }}>
-                              <Trash2 size={14} />
-                            </button>
-                          </div>
-                        </div>
-
-                        <div className="flex-1 flex items-center justify-center">
-                          <div style={{ fontSize: "24px", fontWeight: 800, color: "var(--l-text)", textAlign: "center" }}>{card.targetWord}</div>
-                        </div>
-
-                        <div className="text-center text-[10px] font-semibold text-[var(--l-muted)] mt-2">
-                          {t("click_to_flip")}
-                        </div>
-                      </div>
-
-                      {/* BACK OF LIST CARD */}
-                      <div
-                        className="absolute inset-0 p-5 rounded-2xl flex flex-col justify-between"
-                        style={{
-                          backfaceVisibility: "hidden",
-                          transform: "rotateY(180deg)",
-                          background: "var(--l-surface)",
-                          border: isDue ? "1.5px solid #10B981" : "1px solid var(--l-border)",
-                          boxShadow: "0 4px 12px rgba(0,0,0,0.03)",
-                        }}
-                      >
-                        <div className="flex justify-between items-start gap-2 mb-2">
-                          <span className="text-[10px] font-bold text-indigo-500 uppercase tracking-widest">
-                            {t("translation_label")}
-                          </span>
-                          <button
-                            onClick={(e) => { e.stopPropagation(); speakWord(card.turkishTranslation, 'tr', e); }}
-                            className="p-1.5 rounded-lg hover:bg-[var(--l-card-hover)] transition-colors"
-                            style={{ color: "var(--l-muted)" }}
-                          >
-                            <Volume2 size={14} />
-                          </button>
-                        </div>
-
-                        <div className="flex-1 flex flex-col items-center justify-center overflow-y-auto max-h-[110px] py-1">
-                          <div style={{ fontSize: "20px", fontWeight: 800, color: "var(--l-text)", textAlign: "center" }}>{card.turkishTranslation}</div>
-                          {card.exampleSentence && (
-                            <div className="mt-2 p-1.5 rounded-lg text-[10px] w-full text-center italic" style={{ background: "var(--l-surface3)", color: "var(--l-text2)" }}>
-                              "{card.exampleSentence}"
-                            </div>
-                          )}
-                          {card.note && (
-                            <div className="mt-1 text-[10px] flex gap-1 items-center justify-center text-[var(--l-muted)]">
-                              <MessageSquare size={10} className="flex-shrink-0" />
-                              <span className="truncate max-w-[150px]">{card.note}</span>
-                            </div>
-                          )}
-                        </div>
-
-                        <div className="mt-2 pt-2 flex items-center justify-between border-t" style={{ borderColor: "var(--l-border-subtle)", fontSize: "10px", color: "var(--l-subtle)" }}>
-                          <span className="flex items-center gap-1"><Calendar size={10} /> {new Date(card.nextReviewDate).toLocaleDateString()}</span>
-                          <span>{t("reviews")} {card.reviewCount || 0}</span>
-                        </div>
-                      </div>
-
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </>
-      ) : (
-        /* STUDY VIEW (QUIZLET STYLE REDESIGN) */
-        <div id="study-container" className={`max-w-3xl mx-auto py-6 px-4 flex flex-col justify-center ${isFullscreen ? 'h-screen w-full flex justify-center flex-col p-12 bg-slate-900 text-white' : ''}`}>
-          {studyFinished ? (
-            <div className="flex flex-col items-center justify-center p-8 rounded-2xl text-center" style={{ background: "var(--l-surface)", border: "1px solid var(--l-border)", color: "var(--l-text)" }}>
-              <div className="w-16 h-16 rounded-full flex items-center justify-center mb-6" style={{ background: "linear-gradient(135deg, #10B981, #06B6D4)", boxShadow: "0 0 40px rgba(16,185,129,0.3)" }}>
-                <GraduationCap size={28} color="white" />
-              </div>
-              <h2 style={{ fontSize: "24px", fontWeight: 800, marginBottom: "8px" }}>{t("review_session_finished")}</h2>
-              <p style={{ fontSize: "14px", color: "var(--l-muted)", marginBottom: "24px" }}>
-                {t("study_remaining")} {dueCards.length - studyResults.length}
-              </p>
-              {pendingRating && [...rated].some(id => pendingCards.has(id)) &&
-                <p role="status">{t("review_pending")}</p>}
-              
-              <div className="px-6 py-4 rounded-xl mb-8" style={{ background: "rgba(16,185,129,0.1)", border: "1px solid rgba(16,185,129,0.2)" }}>
-                <div style={{ fontSize: "30px", fontWeight: 800, color: "var(--l-success)" }}>
-                  {(studyResults.reduce((a, b) => a + b, 0) / studyResults.length).toFixed(1)}/5
-                </div>
-                <div style={{ fontSize: "12px", color: "var(--l-muted)" }}>{t("average_score")}</div>
-              </div>
-
-              <button
-                onClick={finishStudy}
-                className="w-full py-3 rounded-xl text-white font-bold transition-transform hover:scale-102"
-                style={{ background: "#356859" }}
-              >
-                {t("back_to_list")}
-              </button>
-            </div>
-          ) : (
-            <>
-              {/* Study Header Navigation */}
-              <div className="flex items-center justify-between mb-4">
-                <button onClick={finishStudy} className="flex items-center gap-1.5 text-xs font-bold text-indigo-500 hover:underline">
-                  {t("exit_study")}
-                </button>
-                <div className="text-xs font-bold" style={{ color: "var(--l-muted)" }}>
-                  {t("spaced_rep")}
-                </div>
-              </div>
-
-              {/* Study Card Body */}
-              {dueCards[currentStudyIndex] && (
-                <div className="flex flex-col items-stretch">
-                  
-                  <section className="lugani-study-card">
-                    <div className="lugani-study-tools">
-                      <button type="button" className="btn-secondary" onClick={() => setHintVisible(!hintVisible)}
-                        aria-expanded={hintVisible}>
-                        <Lightbulb size={17} aria-hidden="true" />{t("get_hint")}
-                      </button>
-                      <button type="button" className="lugani-icon-button" aria-label={t("listen")}
-                        onClick={e => speakWord(dueCards[currentStudyIndex].targetWord, 'target', e)}>
-                        <Volume2 size={20} aria-hidden="true" />
-                      </button>
-                      <button type="button" className="lugani-icon-button" aria-label={t("star_card")}
-                        aria-pressed={!!starredCards[dueCards[currentStudyIndex]._id]}
-                        onClick={e => toggleStar(dueCards[currentStudyIndex]._id, e)}>
-                        <Star size={20} aria-hidden="true" fill={starredCards[dueCards[currentStudyIndex]._id] ? "currentColor" : "none"} />
-                      </button>
-                    </div>
-
-                    <h2 dir="auto">{dueCards[currentStudyIndex].targetWord}</h2>
-                    {hintVisible && <p className="lugani-muted" dir="auto">{getHintText(dueCards[currentStudyIndex])}</p>}
-                    <div id="flashcard-translation" aria-live="polite">
-                      {flipped && <div className="lugani-study-translation">
-                        <div className="flex items-center justify-center gap-3">
-                          <strong dir="auto">{dueCards[currentStudyIndex].turkishTranslation}</strong>
-                          <button type="button" className="lugani-icon-button" aria-label={t("listen_translation")}
-                            onClick={e => speakWord(dueCards[currentStudyIndex].turkishTranslation, 'tr', e)}>
-                            <Volume2 size={19} aria-hidden="true" />
-                          </button>
-                        </div>
-                        {dueCards[currentStudyIndex].exampleSentence && <p dir="auto">{dueCards[currentStudyIndex].exampleSentence}</p>}
-                        {dueCards[currentStudyIndex].note && <p className="lugani-muted" dir="auto">{dueCards[currentStudyIndex].note}</p>}
-                      </div>}
-                    </div>
-                    <button type="button" className={flipped ? "btn-secondary" : "btn-primary"}
-                      aria-expanded={flipped} aria-controls="flashcard-translation"
-                      onClick={() => setFlipped(!flipped)}>
-                      {t(flipped ? "hide_translation" : "reveal_translation")}
-                    </button>
-                  </section>
-
-                  {flipped && !rated.has(dueCards[currentStudyIndex]._id) && (
-                    <div className="lugani-study-review">
-                      <h3>{t("how_well_knew_sm2")}</h3>
-                      <div className="lugani-study-ratings">
-                        {SCORE_KEYS.map((key, i) => (
-                          <button type="button" key={i} className="btn-secondary" disabled={reviewing}
-                            onClick={() => void handleStudyScore(i)}>
-                            <strong>{i}</strong><span>{t(key)}</span>
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Navigation Control Bar */}
-                  <div className="flex items-center justify-between px-2 mb-4 w-full">
-                    {/* Play/Pause Slideshow Button */}
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        onClick={toggleShuffle}
-                        className={`p-3 rounded-full transition-all ${isShuffled ? 'bg-indigo-500/15 text-indigo-500' : 'hover:bg-[var(--l-card-hover)] text-[var(--l-muted)]'}`}
-                        title={t("shuffle_deck")}
-                      >
-                        <Shuffle size={18} />
-                      </button>
-                      <button
-                        onClick={() => setIsPlaying(!isPlaying)}
-                        className={`p-3 rounded-full transition-all ${isPlaying ? 'bg-indigo-500/15 text-indigo-500' : 'hover:bg-[var(--l-card-hover)] text-[var(--l-muted)]'}`}
-                        title={isPlaying ? t("pause_slideshow") : t("play_slideshow")}
-                      >
-                        {isPlaying ? <Pause size={18} /> : <Play size={18} />}
-                      </button>
-                    </div>
-
-                    {/* Centered Controls */}
-                    <div className="flex items-center gap-6">
-                      <button
-                        onClick={handlePrevCard}
-                        aria-label={t("previous_card")}
-                        disabled={currentStudyIndex === 0}
-                        className="p-3 rounded-full hover:bg-[var(--l-card-hover)] disabled:opacity-30 disabled:pointer-events-none transition-colors text-[var(--l-muted)]"
-                      >
-                        <ArrowLeft size={20} />
-                      </button>
-                      
-                      <span className="text-sm font-semibold tracking-wide text-[var(--l-text2)]">
-                        {t("study_remaining")} {dueCards.length - studyResults.length}
-                      </span>
-
-                      <button
-                        onClick={handleNextCard}
-                        aria-label={t("next_card")}
-                        disabled={currentStudyIndex + 1 >= dueCards.length}
-                        className="p-3 rounded-full hover:bg-[var(--l-card-hover)] disabled:opacity-30 disabled:pointer-events-none transition-colors text-[var(--l-muted)] border border-[var(--l-border)]"
-                      >
-                        <ArrowRight size={20} />
-                      </button>
-                    </div>
-
-                    {/* Fullscreen Button */}
-                    <button
-                      onClick={toggleFullscreen}
-                      className="p-3 rounded-full hover:bg-[var(--l-card-hover)] transition-colors text-[var(--l-muted)]"
-                      title={t("fullscreen_mode")}
-                    >
-                      <Maximize2 size={18} />
-                    </button>
-                  </div>
-
-                  {/* Horizontal Linear Progress Bar */}
-                  <div className="w-full h-1.5 rounded-full overflow-hidden" style={{ background: "var(--l-border-subtle)" }}>
-                    <div
-                      className="h-full bg-indigo-500 rounded-full transition-all duration-300"
-                      style={{ width: `${progressPercent}%` }}
-                    />
-                  </div>
-
-                </div>
-              )}
-            </>
-          )}
-        </div>
-      )}
-
-      {/* Add / Edit Modal */}
-      {modal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: "rgba(0,0,0,0.5)", backdropFilter: "blur(4px)" }}>
-          <div className="w-full max-w-md p-6 rounded-2xl shadow-2xl animate-fade-in" style={{ background: "var(--l-surface)", border: "1px solid var(--l-border)" }}>
-            <div className="flex justify-between items-center mb-4">
-              <h2 style={{ fontSize: "18px", fontWeight: 800 }}>{modal === "add" ? t("add_flashcard_modal") : t("edit_flashcard_modal")}</h2>
-              <button onClick={() => setModal(null)} className="p-1.5 rounded-lg hover:bg-[var(--l-card-hover)]"><X size={16} /></button>
-            </div>
-
-            <form onSubmit={handleSaveCard} className="space-y-4">
-              <div>
-                <label htmlFor="card-word" className="block text-xs font-bold mb-1.5" style={{ color: "var(--l-muted)" }}>{t("target_word")}</label>
-                <input
-                  id="card-word"
-                  type="text"
-                  required
-                  placeholder={t("placeholder_target_word")}
-                  value={formData.targetWord}
-                  onChange={(e) => setFormData({ ...formData, targetWord: e.target.value })}
-                  className="form-input"
-                />
-              </div>
-
-              <div>
-                <label htmlFor="card-translation" className="block text-xs font-bold mb-1.5" style={{ color: "var(--l-muted)" }}>{t("turkish_translation_label")}</label>
-                <input
-                  id="card-translation"
-                  type="text"
-                  required
-                  placeholder={t("placeholder_translation")}
-                  value={formData.turkishTranslation}
-                  onChange={(e) => setFormData({ ...formData, turkishTranslation: e.target.value })}
-                  className="form-input"
-                />
-              </div>
-
-              <div>
-                <label htmlFor="card-example" className="block text-xs font-bold mb-1.5" style={{ color: "var(--l-muted)" }}>{t("example_sentence_optional")}</label>
-                <textarea
-                  id="card-example"
-                  placeholder={t("placeholder_example")}
-                  value={formData.exampleSentence}
-                  onChange={(e) => setFormData({ ...formData, exampleSentence: e.target.value })}
-                  rows={2}
-                  className="form-textarea resize-none"
-                />
-              </div>
-
-              <div>
-                <label htmlFor="card-note" className="block text-xs font-bold mb-1.5" style={{ color: "var(--l-muted)" }}>{t("note_optional")}</label>
-                <input
-                  id="card-note"
-                  type="text"
-                  placeholder={t("placeholder_note")}
-                  value={formData.note}
-                  onChange={(e) => setFormData({ ...formData, note: e.target.value })}
-                  className="form-input"
-                />
-              </div>
-
-              <div className="flex justify-end gap-3 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setModal(null)}
-                  className="btn-secondary"
-                >
-                  {t("cancel")}
-                </button>
-                <button
-                  type="submit"
-                  className="btn-primary"
-                >
-                  {t("save_card")}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* Delete Confirmation Modal */}
-      {deleteConfirmId && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: "rgba(0,0,0,0.5)", backdropFilter: "blur(4px)" }}>
-          <div className="w-full max-w-sm p-6 rounded-2xl shadow-2xl animate-fade-in" style={{ background: "var(--l-surface)", border: "1px solid var(--l-border)" }}>
-            <h3 style={{ fontSize: "16px", fontWeight: 800, marginBottom: "8px" }}>{t("delete_flashcard_title")}</h3>
-            <p style={{ fontSize: "13px", color: "var(--l-muted)", marginBottom: "20px" }}>
-              {t("delete_flashcard_warning")}
-            </p>
-            <div className="flex justify-end gap-3">
-              <button
-                onClick={() => setDeleteConfirmId(null)}
-                className="btn-secondary"
-              >
-                {t("cancel")}
-              </button>
-              <button
-                onClick={() => deleteConfirmId && handleDeleteCard(deleteConfirmId)}
-                className="btn-danger"
-              >
-                {t("delete")}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-    </div>
+    <VocabularyWorkspace key={scope} t={t} language={language ?? 'en'} target={targetLanguageCode(targetLanguage)}
+      loading={!ready || (loading && allCards.length === 0)} loadFailed={ready && loadFailed}
+      cards={ready ? allCards : []} due={dueIds}
+      starred={starredCards} onStar={toggleStar} onSpeak={speakWord} onStopSpeech={stopSpeech}
+      error={ready ? error : null} success={ready ? successMsg : null} onClearError={() => setError(null)}
+      onRefresh={() => void fetchCards()} failedReviews={failedReviewCount} reviewNotice={reviewNotice} pendingChanges={pendingChanges}
+      detail={ready ? detail : undefined} onDetail={setDetailId} onAdd={handleOpenAdd} onEdit={handleOpenEdit}
+      deleteId={ready ? deleteConfirmId : null} onDelete={setDeleteConfirmId} onConfirmDelete={handleDeleteCard}
+      modal={ready ? modal : null} form={formData} setForm={setFormData} writing={writing}
+      dirty={Object.keys(formData).some(key => formData[key as keyof CardForm] !== initialForm[key as keyof CardForm])}
+      editorOnly={!!onEditorDone} loadingEditor={!!onEditorDone && loading}
+      onCloseForm={() => { setError(null); setModal(null); onEditorDone?.(); }} onSave={handleSaveCard}
+      onStart={startStudy} paused={paused && !loading && dueIds.size > 0}
+      study={ready && view === 'study' ? {
+        cards: dueCards, card: dueCards[currentStudyIndex], index: currentStudyIndex, rated, reviewing,
+        results: studyResults, finished: studyFinished, flipped, hint: hintVisible,
+        onFlip: () => setFlipped(previous => !previous), onHint: () => setHintVisible(previous => !previous),
+        hintText: dueCards[currentStudyIndex] ? getHintText(dueCards[currentStudyIndex]) : '',
+        onScore: handleStudyScore, onExit: finishStudy,
+        onPrevious: handlePrevCard, onNext: handleNextCard, onShuffle: toggleShuffle, shuffled: isShuffled,
+        onSlideshow: () => setIsPlaying(previous => !previous), playing: isPlaying,
+        onFullscreen: toggleFullscreen, fullscreen: isFullscreen,
+        pending: pendingRating && [...rated].some(id => pendingCards.has(id)),
+      } : undefined} />
   );
 }

@@ -1,16 +1,48 @@
-import '../../services/data_timeline.dart';
-import '../../services/auth_service.dart';
 import 'dart:async';
-import '../../core/localization/target_language.dart';
-import '../../widgets/lesson_text.dart';
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
-import '../../core/theme/app_theme.dart';
 import '../../core/localization/language_service.dart';
+import '../../core/localization/target_language.dart';
 import '../../core/localization/target_language_service.dart';
+import '../../core/theme/app_theme.dart';
+import '../../core/theme/lugani_motion.dart';
 import '../../models/flashcard.dart';
+import '../../services/auth_service.dart';
+import '../../services/data_timeline.dart';
 import '../../services/flashcard_service.dart';
-import '../../services/theme_service.dart';
-import 'package:flutter_tts/flutter_tts.dart';
+import '../../services/offline_queue_service.dart';
+import '../../services/sound_service.dart';
+import '../../widgets/lugani_learning.dart';
+import 'vocabulary_widgets.dart';
+
+/// A paused review belongs to the vocabulary route which opened it.
+class VocabularyReviewDraft {
+  final starred = <String>{};
+  final ratings = <String, int>{};
+  final pending = <String>{};
+  List<String> cardIds = [];
+  String? currentId;
+
+  bool get hasCards => cardIds.isNotEmpty;
+
+  void clear() {
+    starred.clear();
+    clearSession();
+  }
+
+  void clearSession() {
+    cardIds = [];
+    currentId = null;
+    ratings.clear();
+    pending.clear();
+  }
+}
+
+int vocabularySwipeDirection(double distance, TextDirection direction) {
+  if (distance.abs() < 68) return 0;
+  return (distance < 0) == (direction == TextDirection.ltr) ? 1 : -1;
+}
 
 class FlashcardReviewScreen extends StatefulWidget {
   const FlashcardReviewScreen({super.key});
@@ -19,504 +51,808 @@ class FlashcardReviewScreen extends StatefulWidget {
   State<FlashcardReviewScreen> createState() => _FlashcardReviewScreenState();
 }
 
-class _FlashcardReviewScreenState extends State<FlashcardReviewScreen> {
+class _FlashcardReviewScreenState extends State<FlashcardReviewScreen>
+    with SingleTickerProviderStateMixin {
   final _session = AuthService().captureSession();
   final _languageVersion = TargetLanguageService().languageVersion;
-  bool get _contextCurrent => _session.isDataCurrent &&
-      _languageVersion == TargetLanguageService().languageVersion;
-  void _onContextChanged() {
-    if (_contextCurrent || !mounted) return;
-    _slideshowTimer?.cancel();
-    setState(() {});
-  }
+  final _speech = VocabularySpeech();
+  late final _flip = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 380),
+  );
+  late VocabularyReviewDraft _draft;
+  late List<Flashcard> _cards;
+  late List<Flashcard> _original;
+  final _ratings = <String, int>{};
+  final _pending = <String>{};
+  Set<String> _starred = {};
+  StreamSubscription<void>? _queueChanges;
+  Timer? _slideshow;
+  int _queueRevision = 0;
+  int _index = 0;
+  bool _loaded = false;
   bool _reviewing = false;
-  bool _reviewFailed = false;
-  bool _pendingRating = false;
-  
-  int _currentIndex = 0;
-  bool _isFlipped = false;
-  bool _isDone = false;
-  
-  final List<int> _results = [];
-  final Set<String> _ratedIds = {};
-  List<Flashcard> _dueCards = [];
-  List<Flashcard> _originalCards = [];
+  bool _failed = false;
+  bool _done = false;
+  bool _answer = false;
+  bool _hint = false;
+  bool _shuffled = false;
+  bool _closing = false;
+  double _drag = 0;
 
-  // Play/Shuffle/Star/Hint states
-  bool _isPlaying = false;
-  bool _isShuffled = false;
-  Timer? _slideshowTimer;
-  final Set<String> _starredCardIds = {};
-  bool _hintVisible = false;
-  final FlutterTts _flutterTts = FlutterTts();
+  bool get _current =>
+      _session.isDataCurrent &&
+      _languageVersion == TargetLanguageService().languageVersion;
+  bool get _reduced =>
+      MediaQuery.disableAnimationsOf(context) || SoundService().reducedMotion;
+  bool get _busy => _reviewing || _flip.isAnimating;
+  Flashcard get _card => _cards[_index];
 
   @override
   void initState() {
     super.initState();
-    DataTimeline().addListener(_onContextChanged);
-    AuthService().addListener(_onContextChanged);
-    TargetLanguageService().addListener(_onContextChanged);
+    DataTimeline().addListener(_scopeChanged);
+    AuthService().addListener(_scopeChanged);
+    TargetLanguageService().addListener(_scopeChanged);
+    _queueChanges = OfflineQueueService().changes.listen(
+      (_) => _refreshPending(),
+    );
+  }
 
-    // Get due cards from service
-    _dueCards = List.from(FlashcardService().dueCards);
-    _originalCards = List.from(FlashcardService().dueCards);
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_loaded) return;
+    _loaded = true;
+    final argument = ModalRoute.of(context)?.settings.arguments;
+    _draft = argument is VocabularyReviewDraft
+        ? argument
+        : VocabularyReviewDraft();
+    _starred = _draft.starred;
+    final due = FlashcardService().dueCards;
+    final byId = {for (final card in due) card.id: card};
+    if (_draft.hasCards) {
+      final all = {
+        for (final card in FlashcardService().allCards) card.id: card,
+      };
+      _cards = [
+        for (final id in _draft.cardIds)
+          if (byId.containsKey(id))
+            byId[id]!
+          else if (_draft.ratings.containsKey(id) && all.containsKey(id))
+            all[id]!,
+      ];
+      final ids = _cards.map((card) => card.id).toSet();
+      _ratings.addEntries(
+        _draft.ratings.entries.where((entry) => ids.contains(entry.key)),
+      );
+      _pending.addAll(_draft.pending.where(ids.contains));
+      final savedIndex = _cards.indexWhere(
+        (card) => card.id == _draft.currentId,
+      );
+      final nextIndex = _cards.indexWhere(
+        (card) => !_ratings.containsKey(card.id),
+      );
+      if (nextIndex < 0) {
+        _cards = due;
+        _ratings.clear();
+        _pending.clear();
+      } else {
+        _index = savedIndex < 0 ? nextIndex : savedIndex;
+      }
+    } else {
+      _cards = due;
+    }
+    _original = List.of(_cards);
+    unawaited(_refreshPending());
+  }
+
+  void _scopeChanged() {
+    if (_current || !mounted) return;
+    _slideshow?.cancel();
+    unawaited(_speech.stop());
+    setState(() {});
+  }
+
+  void _remember() {
+    if (!_loaded || !_current) return;
+    if (_done || _cards.isEmpty) {
+      _draft.clearSession();
+      return;
+    }
+    _draft.cardIds = _cards.map((card) => card.id).toList();
+    _draft.currentId = _card.id;
+    _draft.ratings
+      ..clear()
+      ..addAll(_ratings);
+    _draft.pending
+      ..clear()
+      ..addAll(_pending);
   }
 
   @override
   void dispose() {
-    DataTimeline().removeListener(_onContextChanged);
-    AuthService().removeListener(_onContextChanged);
-    TargetLanguageService().removeListener(_onContextChanged);
-    _slideshowTimer?.cancel();
+    _remember();
+    DataTimeline().removeListener(_scopeChanged);
+    AuthService().removeListener(_scopeChanged);
+    TargetLanguageService().removeListener(_scopeChanged);
+    _slideshow?.cancel();
+    unawaited(_queueChanges?.cancel());
+    unawaited(_speech.stop());
+    _flip.dispose();
     super.dispose();
   }
 
-  Future<void> _speak(String text, String langCode) async {
+  Future<void> _refreshPending() async {
+    if (_pending.isEmpty) return;
+    final revision = ++_queueRevision;
     try {
-      await _flutterTts.setLanguage(langCode);
-      await _flutterTts.setPitch(1.0);
-      await _flutterTts.setSpeechRate(0.5);
-      await _flutterTts.speak(text);
-    } catch (e) {
-      debugPrint('Error using TTS: $e');
+      final queue = OfflineQueueService();
+      final pending = await queue.getQueue();
+      final failed = await queue.getFailedActions();
+      if (!mounted || !_current || revision != _queueRevision) return;
+      String? cardId(OfflineQueueAction item) {
+        final id = item.payload['id'] ?? item.payload['cardId'];
+        return item.type == 'review-flashcard' && id is String ? id : null;
+      }
+
+      final failedIds = failed.map(cardId).whereType<String>().toSet();
+      final pendingIds = pending.map(cardId).whereType<String>().toSet();
+      setState(() {
+        _failed |= _pending.any(failedIds.contains);
+        _pending.retainAll(pendingIds);
+      });
+    } catch (_) {
+      // Keep the pending indicator when the queue cannot be read.
     }
   }
 
-  void _toggleCard() {
-    if (!_reviewing) setState(() => _isFlipped = !_isFlipped);
+  void _speak(String text, String language) {
+    unawaited(
+      _speech.speak(text, language, () {
+        if (mounted && _current) showVocabularyAudioError(context);
+      }),
+    );
   }
 
-  Future<void> _handleScore(int score) async {
-    if (!_contextCurrent || !mounted || _reviewing || _isDone || !_isFlipped) return;
-    final currentCard = _dueCards[_currentIndex];
-    if (_ratedIds.contains(currentCard.id)) return;
+  Future<void> _reveal() async {
+    if (_busy || !_current) return;
+    final answer = !_answer;
+    unawaited(SoundService().feedback(LuganiFeedback.toggle));
+    setState(() => _answer = answer);
+    if (_reduced) {
+      _flip.value = answer ? 1 : 0;
+      return;
+    }
+    try {
+      await _flip.animateTo(answer ? 1 : 0, curve: LuganiMotion.curve).orCancel;
+      if (mounted && _current) setState(() {});
+    } on TickerCanceled {
+      // The review was closed during its transition.
+    }
+  }
+
+  Future<void> _rate(int score) async {
+    if (!_current ||
+        _busy ||
+        _done ||
+        !_answer ||
+        _ratings.containsKey(_card.id)) {
+      return;
+    }
+    final card = _card;
     setState(() {
       _reviewing = true;
-      _reviewFailed = false;
+      _failed = false;
     });
+    unawaited(_speech.stop());
     try {
-      final saved = await FlashcardService().reviewCard(currentCard, score);
-      if (!_contextCurrent || !mounted) return;
-      _pendingRating |= !saved;
-      _results.add(score);
-      _ratedIds.add(currentCard.id);
-      final next = _dueCards.indexWhere((card) => !_ratedIds.contains(card.id), _currentIndex + 1);
-      final remaining = next == -1
-          ? _dueCards.indexWhere((card) => !_ratedIds.contains(card.id))
-          : next;
-      if (remaining == -1) {
-        _stopSlideshow();
-        setState(() => _isDone = true);
+      final saved = await FlashcardService().reviewCard(card, score);
+      if (!mounted || !_current) return;
+      setState(() {
+        if (!saved) _pending.add(card.id);
+        _ratings[card.id] = score;
+        final next = _cards.indexWhere(
+          (candidate) => !_ratings.containsKey(candidate.id),
+          _index + 1,
+        );
+        final remaining = next < 0
+            ? _cards.indexWhere(
+                (candidate) => !_ratings.containsKey(candidate.id),
+              )
+            : next;
+        if (remaining < 0) {
+          _done = true;
+          _slideshow?.cancel();
+        } else {
+          _index = remaining;
+          _resetFace();
+        }
+      });
+      unawaited(
+        SoundService().feedback(
+          _done ? LuganiFeedback.progress : LuganiFeedback.select,
+        ),
+      );
+      unawaited(_refreshPending());
+    } catch (_) {
+      if (!mounted || !_current) return;
+      _slideshow?.cancel();
+      setState(() => _failed = true);
+    } finally {
+      if (mounted && _current) setState(() => _reviewing = false);
+    }
+  }
+
+  void _resetFace() {
+    _answer = false;
+    _hint = false;
+    _flip.value = 0;
+  }
+
+  void _move(int delta) {
+    final next = _index + delta;
+    if (_busy || next < 0 || next >= _cards.length) return;
+    unawaited(_speech.stop());
+    unawaited(SoundService().feedback(LuganiFeedback.select));
+    setState(() {
+      _index = next;
+      _resetFace();
+    });
+  }
+
+  void _shuffle() {
+    if (_busy) return;
+    unawaited(_speech.stop());
+    setState(() {
+      _shuffled = !_shuffled;
+      _cards = List.of(_original);
+      if (_shuffled) _cards.shuffle();
+      final next = _cards.indexWhere((card) => !_ratings.containsKey(card.id));
+      _index = next < 0 ? 0 : next;
+      _resetFace();
+    });
+  }
+
+  void _toggleSlideshow() {
+    if (_busy) return;
+    setState(() {
+      if (_slideshow?.isActive ?? false) {
+        _slideshow?.cancel();
       } else {
-        setState(() {
-          _currentIndex = remaining;
-          _isFlipped = false;
-          _hintVisible = false;
+        _slideshow = Timer.periodic(const Duration(seconds: 4), (_) {
+          if (!_answer) {
+            unawaited(_reveal());
+          } else {
+            _slideshow?.cancel();
+            if (mounted) setState(() {});
+          }
         });
       }
-    } catch (_) {
-      if (!_contextCurrent || !mounted) return;
-      _stopSlideshow();
-      setState(() => _reviewFailed = true);
-    } finally {
-      if (mounted && _contextCurrent) setState(() => _reviewing = false);
-    }
-  }
-
-  void _startSlideshow() {
-    setState(() {
-      _isPlaying = true;
-    });
-    _slideshowTimer = Timer.periodic(const Duration(seconds: 4), (timer) {
-      if (!_isFlipped) {
-        _toggleCard();
-      } else {
-        _stopSlideshow();
-      }
     });
   }
 
-  void _stopSlideshow() {
-    _slideshowTimer?.cancel();
-    setState(() {
-      _isPlaying = false;
-    });
-  }
-
-  void _toggleShuffle() {
-    setState(() {
-      if (_isShuffled) {
-        _dueCards = List.from(_originalCards);
-        _isShuffled = false;
-      } else {
-        _dueCards.shuffle();
-        _isShuffled = true;
-      }
-      final next = _dueCards.indexWhere((card) => !_ratedIds.contains(card.id));
-      _currentIndex = next < 0 ? 0 : next;
-      _isFlipped = false;
-      _hintVisible = false;
-    });
-  }
-
-  void _toggleStar(String cardId) {
-    setState(() {
-      if (_starredCardIds.contains(cardId)) {
-        _starredCardIds.remove(cardId);
-      } else {
-        _starredCardIds.add(cardId);
-      }
-    });
-  }
-
-  void _goNextCard() {
-    if (_currentIndex + 1 < _dueCards.length) {
-      setState(() {
-        _currentIndex++;
-        _isFlipped = false;
-        _hintVisible = false;
-      });
+  Future<void> _exit() async {
+    if (_reviewing || _closing) return;
+    if (_done || !_current || _cards.isEmpty) {
+      Navigator.pop(context);
+      return;
     }
-  }
-
-  void _goPrevCard() {
-    if (_currentIndex > 0) {
-      setState(() {
-        _currentIndex--;
-        _isFlipped = false;
-        _hintVisible = false;
-      });
-    }
-  }
-
-  String _getHintText(Flashcard card) {
-    if (card.note != null && card.note!.isNotEmpty) {
-      return 'Note: ${card.note}';
-    }
-    if (card.turkishTranslation.isNotEmpty) {
-      final len = card.turkishTranslation.length;
-      final showLen = len > 2 ? 2 : len;
-      return 'Starts with: "${card.turkishTranslation.substring(0, showLen)}..."';
-    }
-    return 'No hint available';
-  }
-
-  Widget _studyCard(Flashcard card, String targetLang, LanguageService lang) {
-    final isStarred = _starredCardIds.contains(card.id);
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppTheme.surfaceColor,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppTheme.divider),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Wrap(
-            alignment: WrapAlignment.end,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              TextButton.icon(
-                onPressed: () => setState(() => _hintVisible = !_hintVisible),
-                icon: const Icon(Icons.lightbulb_outline),
-                label: Text(lang.getString('get_hint')),
-              ),
-              IconButton(
-                tooltip: lang.getString('listen'),
-                onPressed: () => _speak(card.targetWord, TargetLanguage.ttsLocale(targetLang)),
-                icon: const Icon(Icons.volume_up_outlined),
-              ),
-              IconButton(
-                tooltip: lang.getString('star_card'),
-                isSelected: isStarred,
-                onPressed: () => _toggleStar(card.id),
-                icon: const Icon(Icons.star_outline),
-                selectedIcon: const Icon(Icons.star),
-              ),
-            ],
+    _closing = true;
+    _slideshow?.cancel();
+    unawaited(_speech.stop());
+    final leave = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: Text(
+          vocabText('Pause this review?', 'Tekrara ara verilsin mi?'),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog, false),
+            child: Text(vocabText('Stay in review', 'Tekrara dön')),
           ),
-          const SizedBox(height: 16),
-          Semantics(header: true, child: Text(
-            card.targetWord, style: AppTheme.editorial(34), textAlign: TextAlign.center,
-            textDirection: lessonTextDirection(card.targetWord),
-          )),
-          if (_hintVisible)
-            Padding(padding: const EdgeInsets.all(10), child: Text(
-              _getHintText(card), textAlign: TextAlign.center, style: TextStyle(color: AppTheme.warning),
-            )),
-          if (_isFlipped) ...[
-            const SizedBox(height: 14),
-            const Divider(),
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              title: Semantics(liveRegion: true, child: Text(card.turkishTranslation,
-                style: AppTheme.editorial(24), textDirection: lessonTextDirection(card.turkishTranslation))),
-              trailing: IconButton(
-                tooltip: lang.getString('listen_translation'),
-                onPressed: () => _speak(card.turkishTranslation, 'tr-TR'),
-                icon: const Icon(Icons.volume_up_outlined),
-              ),
-            ),
-            if (card.exampleSentence?.isNotEmpty ?? false) Text(card.exampleSentence!),
-            if (card.note?.isNotEmpty ?? false) Text(card.note!, style: TextStyle(color: AppTheme.textSecondary)),
-          ],
-          const SizedBox(height: 16),
-          if (_isFlipped)
-            OutlinedButton(onPressed: _reviewing ? null : _toggleCard,
-              child: Text(lang.getString('hide_translation')))
-          else
-            FilledButton(onPressed: _toggleCard,
-              child: Text(lang.getString('reveal_translation'))),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialog, true),
+            child: Text(vocabText('Pause review', 'Tekrara ara ver')),
+          ),
         ],
       ),
     );
+    _closing = false;
+    if (!mounted) return;
+    if (leave == true) {
+      _remember();
+      Navigator.pop(context);
+    } else {
+      setState(() {});
+    }
   }
+
+  String _hintFor(Flashcard card) {
+    if (card.note?.isNotEmpty ?? false) return card.note!;
+    final prefix = card.turkishTranslation.characters.take(2).join();
+    return vocabText('Starts with “$prefix…”', '“$prefix…” ile başlıyor');
+  }
+
+  void _dragEnded([DragEndDetails? _]) {
+    final move = vocabularySwipeDirection(_drag, Directionality.of(context));
+    setState(() => _drag = 0);
+    if (move != 0) _move(move);
+  }
+
+  Widget _studyCard(LanguageService lang) {
+    final card = _card;
+    final direction = Directionality.of(context);
+    return TweenAnimationBuilder<double>(
+      tween: Tween(end: _drag),
+      duration: _drag != 0 || _reduced ? Duration.zero : LuganiMotion.component,
+      builder: (context, offset, child) => Transform.translate(
+        offset: Offset(offset * .22, 0),
+        child: Transform.rotate(
+          angle: _reduced ? 0 : offset * .0008,
+          child: child,
+        ),
+      ),
+      child: GestureDetector(
+        onHorizontalDragUpdate: _busy
+            ? null
+            : (details) {
+                final delta = (_drag + details.delta.dx)
+                    .clamp(-96.0, 96.0)
+                    .toDouble();
+                final towardsNext =
+                    (delta < 0) == (direction == TextDirection.ltr);
+                if ((towardsNext && _index == _cards.length - 1) ||
+                    (!towardsNext && _index == 0)) {
+                  setState(() => _drag = 0);
+                } else {
+                  setState(() => _drag = delta);
+                }
+              },
+        onHorizontalDragEnd: _busy ? null : _dragEnded,
+        onHorizontalDragCancel: () => setState(() => _drag = 0),
+        child: AnimatedBuilder(
+          animation: _flip,
+          builder: (context, _) {
+            final angle = _flip.value * math.pi;
+            final back = _reduced ? _answer : angle >= math.pi / 2;
+            final face = _face(card, lang, back);
+            final visibleFace = IgnorePointer(
+              ignoring: _flip.isAnimating,
+              child: ExcludeSemantics(
+                excluding: _flip.isAnimating || (back && !_answer),
+                child: face,
+              ),
+            );
+            return Transform(
+              alignment: Alignment.center,
+              transform: Matrix4.identity()
+                ..setEntry(3, 2, .001)
+                ..rotateY(_reduced ? 0 : angle - (back ? math.pi : 0)),
+              child: visibleFace,
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _face(Flashcard card, LanguageService lang, bool back) {
+    final starred = _starred.contains(card.id);
+    final preview = _drag != 0
+        ? ((_drag < 0) == (Directionality.of(context) == TextDirection.ltr)
+              ? 'next_card'
+              : 'previous_card')
+        : null;
+    return GestureDetector(
+      onTap: _busy ? null : _reveal,
+      excludeFromSemantics: true,
+      child: VocabularyPanel(
+        elevated: true,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 244),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      preview != null
+                          ? lang.getString(preview)
+                          : back
+                          ? vocabText('Answer', 'Cevap')
+                          : vocabText('Recall the meaning', 'Anlamını hatırla'),
+                      style: TextStyle(
+                        color: AppTheme.textSecondary,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 13,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: lang.getString(
+                      back ? 'listen_translation' : 'listen',
+                    ),
+                    onPressed: () => _speak(
+                      back ? card.turkishTranslation : card.targetWord,
+                      back
+                          ? 'tr-TR'
+                          : TargetLanguage.ttsLocale(card.targetLanguage),
+                    ),
+                    icon: const LuganiIcon('speaker-high'),
+                  ),
+                  IconButton(
+                    tooltip: vocabText('Star word', 'Kelimeyi yıldızla'),
+                    isSelected: starred,
+                    onPressed: () {
+                      unawaited(SoundService().feedback(LuganiFeedback.toggle));
+                      setState(() {
+                        if (!_starred.remove(card.id)) _starred.add(card.id);
+                      });
+                    },
+                    icon: const LuganiIcon('bookmark-simple'),
+                    selectedIcon: LuganiIcon(
+                      'bookmark-simple',
+                      color: AppTheme.action,
+                    ),
+                  ),
+                ],
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  vertical: 12,
+                  horizontal: 4,
+                ),
+                child: Column(
+                  children: [
+                    Semantics(
+                      header: true,
+                      liveRegion: back,
+                      child: VocabularyText(
+                        back ? card.turkishTranslation : card.targetWord,
+                        style: AppTheme.editorial(34),
+                        center: true,
+                      ),
+                    ),
+                    if (back) ...[
+                      if (card.nativeTranslation != null &&
+                          card.nativeTranslation != card.turkishTranslation)
+                        _cardLine(card.nativeTranslation!),
+                      if (card.exampleSentence?.isNotEmpty ?? false)
+                        _cardLine(card.exampleSentence!),
+                      if (card.note?.isNotEmpty ?? false) _cardLine(card.note!),
+                    ] else if (_hint)
+                      _cardLine(_hintFor(card)),
+                  ],
+                ),
+              ),
+              Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 7,
+                runSpacing: 5,
+                children: [
+                  if (back)
+                    OutlinedButton(
+                      onPressed: _busy ? null : _reveal,
+                      child: Text(lang.getString('hide_translation')),
+                    )
+                  else
+                    FilledButton(
+                      onPressed: _busy ? null : _reveal,
+                      child: Text(lang.getString('reveal_translation')),
+                    ),
+                  if (!back)
+                    TextButton(
+                      onPressed: () => setState(() => _hint = !_hint),
+                      child: Text(lang.getString('get_hint')),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _cardLine(String line) => Padding(
+    padding: const EdgeInsets.only(top: 8),
+    child: VocabularyText(
+      line,
+      center: true,
+      style: TextStyle(color: AppTheme.textSecondary, height: 1.4),
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
-    if (!_contextCurrent) {
-      return Scaffold(appBar: AppBar(title: const Text('Refresh required')),
-        body: const Center(child: Padding(padding: EdgeInsets.all(24), child: Text(
-          'The account, language or server history changed. Return and refresh before starting a new session.'))));
-    }
-
-    return ListenableBuilder(
-      listenable: Listenable.merge([LanguageService(), TargetLanguageService(), ThemeService()]),
-      builder: (context, child) {
-        final lang = LanguageService();
-        final targetLang = TargetLanguageService();
-
-        if (_dueCards.isEmpty) {
-          return Scaffold(
-            body: SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.all(32),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    Container(
-                      width: 80,
-                      height: 80,
-                      decoration: const BoxDecoration(
-                        color: AppTheme.primaryColor,
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(
-                        Icons.auto_awesome_rounded,
-                        color: Colors.white,
-                        size: 36,
-                      ),
-                    ),
-                    const SizedBox(height: 32),
-                    Text(
-                      lang.getString('all_caught_up'),
-                      style: TextStyle(
-                        fontSize: 26,
-                        fontWeight: FontWeight.w900,
-                        color: AppTheme.textPrimary,
-                      ),
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      lang.getString('no_cards_due'),
-                      style: TextStyle(
-                        fontSize: 15,
-                        color: AppTheme.textSecondary,
-                        fontWeight: FontWeight.w500,
-                        height: 1.5,
-                      ),
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: 40),
-                    SizedBox(
-                      width: double.infinity,
-                      height: 56,
-                      child: ElevatedButton(
-                        onPressed: () => Navigator.pop(context),
-                        child: Text(
-                          lang.getString('back_to_dashboard'),
-                          style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
+    final lang = LanguageService();
+    final canStudy = _current && _cards.isNotEmpty && !_done;
+    return PopScope(
+      canPop: !_reviewing && !canStudy,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _exit();
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          leading: IconButton(
+            tooltip: vocabText('Close review', 'Tekrarı kapat'),
+            onPressed: _reviewing ? null : _exit,
+            icon: const LuganiIcon('x'),
+          ),
+          title: Text(
+            lang.getString('flashcards'),
+            style: AppTheme.editorial(21),
+          ),
+          actions: [
+            if (canStudy)
+              Padding(
+                padding: const EdgeInsetsDirectional.only(end: 17),
+                child: Center(child: Text('${_index + 1} / ${_cards.length}')),
               ),
-            ),
-          );
-        }
-
-        if (_isDone) {
-          final avgScore = _results.isEmpty ? 0.0 : _results.reduce((a, b) => a + b) / _results.length;
-
-          return Scaffold(
-            body: SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.all(32),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    Container(
-                      width: 80,
-                      height: 80,
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          colors: [AppTheme.accentColor, Colors.teal.shade400],
-                        ),
-                        shape: BoxShape.circle,
+          ],
+        ),
+        body: SafeArea(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 650),
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                children: [
+                  if (!_current)
+                    VocabularyNotice(
+                      vocabText(
+                        'Your account or language changed. Return to your vocabulary to start again.',
+                        'Hesabın veya dilin değişti. Tekrar başlamak için kelimelerine dön.',
                       ),
-                      child: const Icon(Icons.check_rounded, color: Colors.white, size: 40),
-                    ),
-                    const SizedBox(height: 32),
-                    Text(
-                      lang.getString('review_session_finished'),
-                      style: TextStyle(fontSize: 28, fontWeight: FontWeight.w900, color: AppTheme.textPrimary),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      "${lang.getString('study_remaining')} ${_dueCards.length - _ratedIds.length}",
-                      style: TextStyle(fontSize: 15, color: AppTheme.textSecondary, fontWeight: FontWeight.w600),
-                    ),
-                    if (_pendingRating)
-                      Semantics(liveRegion: true, child: Text(lang.getString('review_pending'))),
-                    const SizedBox(height: 32),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 24),
-                      decoration: BoxDecoration(
-                        color: AppTheme.accentColor.withValues(alpha: ThemeService().isDarkMode ? 0.15 : 0.1),
-                        border: Border.all(color: AppTheme.accentColor.withValues(alpha: ThemeService().isDarkMode ? 0.3 : 0.2)),
-                        borderRadius: BorderRadius.circular(24),
-                      ),
+                      error: true,
+                    )
+                  else if (_cards.isEmpty)
+                    VocabularyPanel(
                       child: Column(
                         children: [
+                          const LuganiArt('flashcards', height: 112),
                           Text(
-                            '${avgScore.toStringAsFixed(1)} / 5',
-                            style: const TextStyle(fontSize: 36, fontWeight: FontWeight.w900, color: AppTheme.accentColor),
+                            vocabText(
+                              'You’re all caught up',
+                              'Tekrarların tamam',
+                            ),
+                            style: AppTheme.editorial(23),
                           ),
-                          const SizedBox(height: 4),
+                          const SizedBox(height: 10),
                           Text(
-                            lang.getString('review_session_average'),
-                            style: TextStyle(fontSize: 12, color: AppTheme.textSecondary, fontWeight: FontWeight.w700),
+                            lang.getString('no_cards_due'),
+                            textAlign: TextAlign.center,
+                          ),
+                          const SizedBox(height: 14),
+                          FilledButton(
+                            onPressed: _exit,
+                            child: Text(
+                              vocabText('Back to vocabulary', 'Kelimelere dön'),
+                            ),
                           ),
                         ],
                       ),
+                    )
+                  else ...[
+                    LuganiProgress(
+                      _ratings.length / _cards.length,
+                      vocabText('Review progress', 'Tekrar ilerlemesi'),
                     ),
-                    const SizedBox(height: 48),
-                    SizedBox(
-                      width: double.infinity,
-                      height: 56,
-                      child: ElevatedButton(
-                        onPressed: () => Navigator.pop(context),
-                        child: Text(
-                          lang.getString('back_to_dashboard'),
-                          style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+                    const SizedBox(height: 14),
+                    if (_failed)
+                      VocabularyNotice(
+                        lang.getString('review_failed'),
+                        error: true,
+                      ),
+                    if (_done)
+                      _results(lang)
+                    else ...[
+                      AnimatedSwitcher(
+                        duration: _reduced
+                            ? Duration.zero
+                            : LuganiMotion.component,
+                        layoutBuilder: (current, previous) =>
+                            current ?? const SizedBox.shrink(),
+                        child: KeyedSubtree(
+                          key: ValueKey(_card.id),
+                          child: _studyCard(lang),
                         ),
                       ),
-                    ),
+                      if (_answer &&
+                          !_flip.isAnimating &&
+                          !_ratings.containsKey(_card.id))
+                        _ratingPanel(lang),
+                      if (_reviewing)
+                        const Padding(
+                          padding: EdgeInsets.only(top: 10),
+                          child: LinearProgressIndicator(),
+                        ),
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          IconButton.outlined(
+                            tooltip: lang.getString('previous_card'),
+                            icon: const LuganiIcon(
+                              'caret-left',
+                              directional: true,
+                            ),
+                            onPressed: _busy || _index == 0
+                                ? null
+                                : () => _move(-1),
+                          ),
+                          Expanded(
+                            child: Text(
+                              '${lang.getString('study_remaining')} ${_cards.length - _ratings.length}',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                color: AppTheme.textSecondary,
+                                fontSize: 13,
+                              ),
+                            ),
+                          ),
+                          IconButton.outlined(
+                            tooltip: lang.getString('next_card'),
+                            icon: const LuganiIcon(
+                              'arrow-right',
+                              directional: true,
+                            ),
+                            onPressed: _busy || _index + 1 >= _cards.length
+                                ? null
+                                : () => _move(1),
+                          ),
+                        ],
+                      ),
+                      Wrap(
+                        alignment: WrapAlignment.center,
+                        spacing: 4,
+                        children: [
+                          TextButton(
+                            onPressed: _busy ? null : _shuffle,
+                            child: Text(
+                              _shuffled
+                                  ? vocabText(
+                                      'Restore order',
+                                      'Sırayı geri yükle',
+                                    )
+                                  : lang.getString('shuffle_deck'),
+                            ),
+                          ),
+                          TextButton(
+                            onPressed: _busy ? null : _toggleSlideshow,
+                            child: Text(
+                              lang.getString(
+                                (_slideshow?.isActive ?? false)
+                                    ? 'pause_slideshow'
+                                    : 'play_slideshow',
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
                   ],
-                ),
+                ],
               ),
             ),
-          );
-        }
-
-        final card = _dueCards[_currentIndex];
-        final progressVal = _ratedIds.length / _dueCards.length;
-
-        return Scaffold(
-          appBar: AppBar(
-            title: Column(
-              children: [
-                Text(
-                  lang.getString('flashcards'),
-                  style: TextStyle(fontWeight: FontWeight.w900, fontSize: 20, color: AppTheme.textPrimary),
-                ),
-                Text(
-                  "${lang.getString('study_remaining')} ${_dueCards.length - _ratedIds.length}",
-                  style: TextStyle(fontSize: 11, color: AppTheme.textSecondary, fontWeight: FontWeight.w600),
-                ),
-              ],
-            ),
-            iconTheme: IconThemeData(color: AppTheme.textPrimary),
           ),
-          body: SafeArea(
-            top: false,
-            child: Align(
-              alignment: Alignment.topCenter,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 600),
-                child: ListView(
-                  padding: const EdgeInsets.all(16),
-                  children: [
-                    LinearProgressIndicator(value: progressVal),
-                    const SizedBox(height: 13),
-                    _studyCard(card, targetLang.currentLanguage, lang),
-                    if (_isFlipped && !_ratedIds.contains(card.id)) _buildRatingPanel(lang),
-                    if (_reviewFailed)
-                      Semantics(liveRegion: true, child: Text(lang.getString('review_failed'),
-                        style: TextStyle(color: AppTheme.error))),
-                    if (_reviewing) const LinearProgressIndicator(),
-                    Wrap(
-                      alignment: WrapAlignment.spaceBetween,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        IconButton(
-                          tooltip: lang.getString('shuffle_deck'),
-                          icon: Icon(_isShuffled ? Icons.shuffle_on : Icons.shuffle),
-                          onPressed: _reviewing ? null : _toggleShuffle,
-                        ),
-                        IconButton(
-                          tooltip: lang.getString(_isPlaying ? 'pause_slideshow' : 'play_slideshow'),
-                          icon: Icon(_isPlaying ? Icons.pause : Icons.play_arrow),
-                          onPressed: _reviewing ? null : _isPlaying ? _stopSlideshow : _startSlideshow,
-                        ),
-                        IconButton(
-                          tooltip: lang.getString('previous_card'),
-                          icon: const Icon(Icons.arrow_back),
-                          onPressed: _reviewing || _currentIndex == 0 ? null : _goPrevCard,
-                        ),
-                        Text('${_currentIndex + 1} / ${_dueCards.length}'),
-                        IconButton(
-                          tooltip: lang.getString('next_card'),
-                          icon: const Icon(Icons.arrow_forward),
-                          onPressed: _reviewing || _currentIndex + 1 >= _dueCards.length ? null : _goNextCard,
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _buildRatingPanel(LanguageService lang) {
-    return Padding(
-      padding: const EdgeInsets.only(top: 14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(lang.getString('review_rating'), style: AppTheme.editorial(19)),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 7, runSpacing: 7,
-            children: [
-              for (var i = 0; i < 6; i++)
-                OutlinedButton(
-                  onPressed: _reviewing ? null : () => _handleScore(i),
-                  child: Text('$i ${lang.getString('review_rating_$i')}'),
-                ),
-            ],
-          ),
-        ],
+        ),
       ),
     );
   }
+
+  Widget _ratingPanel(LanguageService lang) {
+    final colors = [
+      (AppTheme.error, AppTheme.errorSurface),
+      (AppTheme.warning, AppTheme.warningSurface),
+      (AppTheme.success, AppTheme.successSurface),
+    ];
+    return Padding(
+      padding: const EdgeInsets.only(top: 14),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                lang.getString('review_rating'),
+                style: AppTheme.editorial(18),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (var score = 0; score < 6; score++)
+                    SizedBox(
+                      width: (constraints.maxWidth - 12) / 3,
+                      child: OutlinedButton(
+                        onPressed: _reviewing ? null : () => _rate(score),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: colors[score ~/ 2].$1,
+                          backgroundColor: colors[score ~/ 2].$2,
+                          padding: const EdgeInsets.symmetric(
+                            vertical: 7,
+                            horizontal: 3,
+                          ),
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              '$score',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            Text(
+                              lang.getString('review_rating_$score'),
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(fontSize: 12),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _results(LanguageService lang) => LuganiEntrance(
+    duration: _reduced ? Duration.zero : LuganiMotion.celebration,
+    child: VocabularyPanel(
+      child: Column(
+        children: [
+          const LuganiArt('trophy', height: 117),
+          const SizedBox(height: 12),
+          Text(
+            lang.getString('review_session_finished'),
+            style: AppTheme.editorial(25),
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 8),
+          Text(
+            vocabText(
+              _ratings.length == 1
+                  ? '1 card reviewed'
+                  : '${_ratings.length} cards reviewed',
+              '${_ratings.length} kart tekrarlandı',
+            ),
+          ),
+          if (_pending.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: VocabularyNotice(lang.getString('review_pending')),
+            ),
+          const SizedBox(height: 16),
+          Wrap(
+            alignment: WrapAlignment.center,
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (var score = 0; score < 6; score++)
+                Chip(
+                  label: Text(
+                    '${lang.getString('review_rating_$score')} · ${_ratings.values.where((value) => value == score).length}',
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          FilledButton(
+            onPressed: _exit,
+            child: Text(vocabText('Back to vocabulary', 'Kelimelere dön')),
+          ),
+        ],
+      ),
+    ),
+  );
 }

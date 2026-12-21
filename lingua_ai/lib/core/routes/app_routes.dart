@@ -58,10 +58,7 @@ class AppRoutes {
       writing: _signedIn(const WritingPracticeScreen(), workspace: true),
       flashcards: _signedIn(const FlashcardsScreen(), workspace: true),
       flashcardsReview: _signedIn(const FlashcardReviewScreen()),
-      pronunciationPractice: _signedIn(
-        const PronunciationPracticeScreen(),
-        workspace: true,
-      ),
+      pronunciationPractice: _signedIn(const PronunciationPracticeScreen()),
       community: _signedIn(const CommunityScreen(), workspace: true),
     };
   }

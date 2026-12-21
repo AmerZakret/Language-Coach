@@ -194,7 +194,8 @@ void main() {
       await tester.pumpWidget(const MaterialApp(home: AiCoachScreen()));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), 'hello');
-      await tester.tap(find.byIcon(Icons.send_rounded));
+      await tester.pump();
+      await tester.tap(find.byTooltip(LanguageService().getString('send_message')));
       await tester.pumpAndSettle();
       expect(find.text('hello'), findsOneWidget);
       expect(find.text('reply'), findsOneWidget);
@@ -213,6 +214,47 @@ void main() {
     }));
   });
 
+  testWidgets('Tutor roleplay drafts stay editable and a confirmed correction appears under the learner message', (tester) async {
+    var sends = 0;
+    final response = Completer<http.Response>();
+    await http.runWithClient(() async {
+      await login(a);
+      await tester.pumpWidget(const MaterialApp(home: AiCoachScreen()));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Order a coffee'));
+      await tester.pumpAndSettle();
+      final field = find.byType(TextField);
+      expect(tester.widget<TextField>(field).controller!.text, contains('roleplay ordering a coffee'));
+      expect(sends, 0);
+      await tester.enterText(field, 'Yesterday I go to university.');
+      await tester.pump();
+      await tester.tap(find.byTooltip(LanguageService().getString('send_message')));
+      await tester.pump();
+      await tester.enterText(field, 'My next question');
+      response.complete(http.Response(jsonEncode({
+        'reply': 'Nice work. Try using the past tense.',
+        'correction': 'Yesterday I went to university.',
+      }), 201));
+      await tester.pumpAndSettle();
+      expect(sends, 1);
+      expect(tester.widget<TextField>(field).controller!.text, 'My next question');
+      expect(find.text('Yesterday I went to university.'), findsNothing);
+      await tester.ensureVisible(find.text('Suggested correction'));
+      await tester.tap(find.text('Suggested correction'));
+      await tester.pumpAndSettle();
+      expect(find.text('Yesterday I went to university.'), findsOneWidget);
+      expect(sends, 1);
+      expect(tester.takeException(), isNull);
+    }, () => coachClient((request) async {
+      if (request.url.path.endsWith('/history')) return http.Response('[]', 200);
+      if (request.url.path.endsWith('/chat')) {
+        sends++;
+        return response.future;
+      }
+      return progress();
+    }));
+  });
+
   testWidgets('9D AI language ABA recovers the original uncertain intent before a fresh intentional send', (tester) async {
     final keys = <String>[];
     await http.runWithClient(() async {
@@ -220,7 +262,8 @@ void main() {
       await tester.pumpWidget(const MaterialApp(home: AiCoachScreen()));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), 'hello');
-      await tester.tap(find.byIcon(Icons.send_rounded));
+      await tester.pump();
+      await tester.tap(find.byTooltip(LanguageService().getString('send_message')));
       await tester.pumpAndSettle();
       expect(keys, hasLength(2));
       ScaffoldMessenger.of(tester.element(find.byType(TextField))).hideCurrentSnackBar();
@@ -235,7 +278,8 @@ void main() {
       expect(keys, hasLength(3));
       expect(keys.toSet(), hasLength(1));
       await tester.enterText(find.byType(TextField), 'hello');
-      await tester.tap(find.byIcon(Icons.send_rounded));
+      await tester.pump();
+      await tester.tap(find.byTooltip(LanguageService().getString('send_message')));
       await tester.pumpAndSettle();
       expect(keys, hasLength(4));
       expect(keys[0], keys[2]); expect(keys[3], isNot(keys[0]));
@@ -263,9 +307,13 @@ void main() {
           await tester.pumpWidget(const MaterialApp(home: AiCoachScreen())); await tester.pumpAndSettle();
           if (operation == 'send') {
             await tester.enterText(find.byType(TextField), 'old question');
-            await tester.tap(find.byIcon(Icons.send_rounded)); await tester.pump();
+            await tester.pump();
+            await tester.tap(find.byTooltip(LanguageService().getString('send_message'))); await tester.pump();
           } else {
-            await tester.tap(find.byIcon(Icons.delete_sweep_rounded)); await tester.pumpAndSettle();
+            await tester.tap(find.byTooltip('Conversation history'));
+            await tester.pumpAndSettle();
+            await tester.tap(find.text('Clear history'));
+            await tester.pumpAndSettle();
             await tester.tap(find.text(LanguageService().getString('delete')).last); await tester.pump();
           }
           if (boundary == 'account') { await login(b); }
@@ -294,7 +342,9 @@ void main() {
       await login(a);
       await tester.pumpWidget(const MaterialApp(home: AiCoachScreen()));
       await tester.pumpAndSettle();
-      await tester.tap(find.byIcon(Icons.delete_sweep_rounded));
+      await tester.tap(find.byTooltip('Conversation history'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Clear history'));
       await tester.pumpAndSettle();
       await changeTimeline();
       await tester.pumpAndSettle();
@@ -302,7 +352,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(clears, 0);
       // The fresh B action requires its own dialog confirmation and new intent.
-      await tester.tap(find.byIcon(Icons.delete_sweep_rounded));
+      await tester.tap(find.byTooltip('Conversation history'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Clear history'));
       await tester.pumpAndSettle();
       expect(clears, 0);
       await tester.tap(find.text(LanguageService().getString('delete')).last);

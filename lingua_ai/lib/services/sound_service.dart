@@ -103,8 +103,9 @@ class SoundService extends ChangeNotifier {
     return _audioTail;
   }
 
-  Future<void> stop() {
+  Future<void> stop() async {
     _generation++;
+    if (_player == null) return;
     return _queueAudio(() async {
       await _player?.stop();
     });

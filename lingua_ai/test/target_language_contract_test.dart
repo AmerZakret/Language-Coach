@@ -111,10 +111,13 @@ void main() {
           const MethodChannel('com.llfbandit.record'), (_) async => null);
       await tester
           .pumpWidget(const MaterialApp(home: PronunciationPracticeScreen()));
+      await tester.tap(find.text('Choose a phrase'));
+      await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField).first, 'word');
+      await tester.tap(find.text('Use this phrase'));
       await tester.pump();
-      await tester.ensureVisible(find.byIcon(Icons.volume_up_rounded));
-      await tester.tap(find.byIcon(Icons.volume_up_rounded));
+      await tester.ensureVisible(find.text('Listen to example'));
+      await tester.tap(find.text('Listen to example'));
       await tester.pumpAndSettle();
       expect(
           calls.where((call) => call.method == 'setLanguage').single.arguments,

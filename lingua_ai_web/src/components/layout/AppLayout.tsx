@@ -24,7 +24,7 @@ const profile: Destination = ["/profile", "profile", "user"];
 const settings: Destination = ["/settings", "settings", "gear"];
 const practice: Destination = ["/practice", "practice", "microphone"];
 const learning: Destination[] = [lessons, ["/flashcards", "flashcards", "cards"]];
-const practicing: Destination[] = [["/writing", "writing", "pencil-line"],
+const practicing: Destination[] = [practice, ["/writing", "writing", "pencil-line"],
   ["/pronunciation-practice", "pronunciation_nav", "microphone"], chat];
 const practiceRoutes = new Set(["/writing", "/pronunciation-practice", "/flashcards"]);
 
@@ -43,7 +43,7 @@ export function AppLayout() {
   const isOverview = pathname === "/" || pathname === "/lessons";
   const offlineNotice = isOffline && <p className="lugani-offline" role="status"><LuganiIcon name="globe" />{t("offline_banner_text")}</p>;
 
-  if (/^\/lessons\/[^/]+\/?$/i.test(pathname) || pathname.startsWith("/lessons/learning/")) {
+  if (mediaRoute || /^\/lessons\/[^/]+\/?$/i.test(pathname) || pathname.startsWith("/lessons/learning/")) {
     return <div className="lugani-lesson-focus">
       <a className="lugani-skip" href="#learning-content">{t("skip_to_content")}</a>
       {offlineNotice}
