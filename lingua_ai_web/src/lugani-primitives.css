@@ -107,3 +107,34 @@
   transition: inset-inline-start var(--l-speed) var(--l-ease);
 }
 .lugani-switch[data-state="checked"] .lugani-switch-thumb { inset-inline-start: 18px; background: var(--l-on-action); }
+
+/* System, sync and recovery notices (WP11): one tinted semantic family. */
+.system-notice { display: flex; gap: .7rem; align-items: flex-start; margin: .75rem auto; width: min(100% - 2rem, 1120px); padding: .8rem 1rem; border-radius: 14px; border: 1px solid color-mix(in srgb, currentColor 22%, transparent); line-height: 1.45; }
+.system-notice-warning { background: var(--l-warning-bg); color: var(--l-warning); }
+.system-notice-info { background: var(--l-surface); color: var(--l-text); border-color: var(--l-border-subtle); }
+.system-notice-icon { flex: 0 0 auto; width: 1.25rem; height: 1.25rem; margin-top: .1rem; }
+.system-notice-body { display: grid; gap: .55rem; min-width: 0; flex: 1; }
+.system-notice-text { display: grid; gap: .35rem; overflow-wrap: anywhere; }
+.system-notice-text small { opacity: .8; }
+.system-notice-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.system-notice-actions .lugani-control { min-height: 40px; }
+.system-notice details { border-top: 1px solid color-mix(in srgb, currentColor 18%, transparent); padding-top: .5rem; }
+.system-notice summary { cursor: pointer; font-weight: 700; min-height: 32px; display: flex; align-items: center; }
+.system-notice pre { margin: .5rem 0; max-height: 12rem; overflow: auto; padding: .6rem .7rem; border-radius: 10px; background: color-mix(in srgb, var(--l-surface) 80%, transparent); color: var(--l-text); font-size: .8rem; white-space: pre-wrap; }
+.system-status-line { margin: .75rem auto; width: min(100% - 2rem, 1120px); color: var(--l-muted); display: flex; gap: .5rem; align-items: center; }
+.system-dialog { display: grid; gap: .7rem; }
+.system-dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; }
+.system-pulse { inline-size: .55rem; block-size: .55rem; border-radius: 50%; background: var(--l-accent); animation: system-pulse 1.2s ease-in-out infinite alternate; }
+@keyframes system-pulse { from { opacity: .35; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .system-pulse { animation: none; } }
+:root[data-reduced-motion="true"] .system-pulse { animation: none; }
+/* WP12: non-link menu items (post actions) share the account-menu item treatment. */
+.lugani-avatar-menu [role="menuitem"]:not(a) {
+  display: flex; align-items: center; gap: var(--l-space-2);
+  min-block-size: var(--l-control-min); padding: var(--l-space-1) var(--l-space-3);
+  border-radius: var(--l-radius-small); cursor: pointer; outline: none; font-size: .9rem; font-weight: 650;
+}
+.lugani-avatar-menu [role="menuitem"]:not(a)[data-highlighted] { background: var(--l-card-hover); }
+.lugani-avatar-menu [role="menuitem"]:not(a):focus-visible { outline: 3px solid var(--l-focus); outline-offset: -3px; }
+.lugani-avatar-menu [role="menuitem"][data-destructive] { color: var(--l-error); }
+.lugani-avatar-menu [role="separator"] { block-size: 1px; margin: var(--l-space-1) 0; background: var(--l-border-subtle); }

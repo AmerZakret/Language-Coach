@@ -158,16 +158,18 @@ class AuthService extends ChangeNotifier {
   }
 
   // Returns null if input is valid, or an error message if invalid
+  /// Mirrors LoginDto: a valid email and any non-empty password up to 128
+  /// characters, compared exactly as typed (never trimmed).
   String? loginLocal(String email, String password) {
-    if (email.trim().isEmpty || password.trim().isEmpty) {
+    if (email.trim().isEmpty || password.isEmpty) {
       return 'fields_empty_error';
     }
-    
+
     if (email.length > 254 || !_emailShape.hasMatch(email)) {
       return 'invalid_email_error';
     }
 
-    if (password.length < 4) {
+    if (password.length > 128) {
       return 'password_length_error';
     }
 
@@ -268,8 +270,9 @@ class AuthService extends ChangeNotifier {
   }
 
   // Returns null if input is valid, or an error message if invalid
+  /// Mirrors RegisterDto: password 6–128 characters, kept exactly as typed.
   String? registerLocal(String name, String email, String password, String confirmPassword) {
-    if (name.trim().isEmpty || email.trim().isEmpty || password.trim().isEmpty || confirmPassword.trim().isEmpty) {
+    if (name.trim().isEmpty || email.trim().isEmpty || password.isEmpty || confirmPassword.isEmpty) {
       return 'fields_empty_error';
     }
     
@@ -277,7 +280,7 @@ class AuthService extends ChangeNotifier {
       return 'invalid_email_error';
     }
 
-    if (password.length < 4) {
+    if (password.length < 6 || password.length > 128) {
       return 'password_length_error';
     }
 

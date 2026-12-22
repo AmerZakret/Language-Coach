@@ -35,7 +35,7 @@ void main() {
       for (final (label, route) in [
         ('Start speaking', AppRoutes.pronunciationPractice),
         ('AI Coach', AppRoutes.aiCoach),
-        ('Writing Practice', AppRoutes.writing),
+        ('Writing practice', AppRoutes.writing),
         ('Flashcards', AppRoutes.flashcards),
       ]) {
         final action = find.text(label).first;

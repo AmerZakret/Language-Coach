@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:lingua_ai/core/localization/language_service.dart';
 import 'package:lingua_ai/screens/auth/register_screen.dart';
 import 'package:lingua_ai/services/auth_api_service.dart';
+import 'package:lingua_ai/screens/welcome/welcome_copy.dart';
 import 'package:lingua_ai/services/auth_service.dart';
 
 void main() {
@@ -80,14 +81,14 @@ void main() {
     await tester.enterText(fields.at(1), 'test@example.invalid');
     await tester.enterText(fields.at(2), 'synthetic-input');
     await tester.enterText(fields.at(3), 'synthetic-input');
-    final button = find.text(LanguageService().getString('register'));
+    final button = find.byKey(const Key('auth-submit'));
     await tester.ensureVisible(button);
     await http.runWithClient(() async {
       await tester.tap(button);
       await tester.pumpAndSettle();
     }, () => MockClient((_) async => throw http.ClientException(
         'Private transport diagnostics', Uri.parse('https://api.example.invalid/compatibility'))));
-    expect(find.text(LanguageService().getString('auth_connection_failed')), findsOneWidget);
+    expect(find.text(welcomeCopy('network')), findsOneWidget);
     expect(find.textContaining('Private transport diagnostics'), findsNothing);
   });
 
@@ -99,14 +100,16 @@ void main() {
       await tester.enterText(fields.at(1), 'test@example.com');
       await tester.enterText(fields.at(2), 'test-password');
       await tester.enterText(fields.at(3), 'test-password');
-      final button = find.text(LanguageService().getString('register'));
+      final button = find.byKey(const Key('auth-submit'));
       await tester.ensureVisible(button);
       await http.runWithClient(() async {
         await tester.tap(button);
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 300));
       }, () => MockClient((_) async => http.Response(jsonEncode(entry.value), 201)));
-      expect(find.textContaining('incomplete authentication session'), findsOneWidget);
+      // Visible, fixed copy; the raw parser message is never shown.
+      expect(find.text(welcomeCopy('server')), findsOneWidget);
+      expect(find.textContaining('incomplete authentication session'), findsNothing);
       expect(find.byType(RegisterScreen), findsOneWidget);
       expect(AuthService().isLoggedIn, false);
       expect(AuthService().token, isEmpty);

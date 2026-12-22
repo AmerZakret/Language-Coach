@@ -22,7 +22,7 @@ class _LinguaAIAppState extends State<LinguaAIApp> {
     final auth = AuthService();
     final String initial = (auth.isLoggedIn || auth.isGuest)
         ? AppRoutes.home
-        : AppRoutes.login;
+        : AppRoutes.welcome;
     final themeService = ThemeService();
 
     return ListenableBuilder(
@@ -62,6 +62,8 @@ class _LinguaAIAppState extends State<LinguaAIApp> {
           },
           initialRoute: initial,
           routes: AppRoutes.getRoutes(),
+          onUnknownRoute: AppRoutes.unknown,
+          onGenerateInitialRoutes: AppRoutes.initialRoutes,
         );
       },
     );

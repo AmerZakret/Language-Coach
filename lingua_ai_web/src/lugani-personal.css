@@ -93,3 +93,6 @@
   .personal-bio > .personal-portrait { inline-size: 3.8rem; block-size: 3.8rem; }
   .personal-theme-option > span:not(.personal-preview) > .lugani-icon { width: .9rem; height: .9rem; flex: none; }
 }
+/* WP12: plain-variant buttons carry no layout; settings links are icon + label + trailing chevron rows. */
+.personal-settings-index .personal-settings-link, .personal-settings-back { display: flex; align-items: center; gap: .7rem; }
+.personal-settings-link .personal-chevron { margin-inline-start: auto; --l-icon-size: 16px; opacity: .7; }

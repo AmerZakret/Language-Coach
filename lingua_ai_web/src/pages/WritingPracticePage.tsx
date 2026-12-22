@@ -37,7 +37,7 @@ function ScoreRing({ value, color, label }: { value: number; color: string; labe
       <div className="relative w-16 h-16">
         <svg width="64" height="64" className="-rotate-90">
           <circle cx="32" cy="32" r={r} fill="none" stroke="var(--l-surface3)" strokeWidth="6" />
-          <circle cx="32" cy="32" r={r} fill="none" stroke={color} strokeWidth="6" strokeDasharray={circ} strokeDashoffset={offset} strokeLinecap="round" style={{ transition: "stroke-dashoffset 1s ease" }} />
+          <circle cx="32" cy="32" r={r} fill="none" stroke={color} strokeWidth="6" strokeDasharray={circ} strokeDashoffset={offset} strokeLinecap="round" className="transition-[stroke-dashoffset] duration-1000 motion-reduce:transition-none" />
         </svg>
         <div className="absolute inset-0 flex items-center justify-center">
           <span style={{ fontSize: "13px", fontWeight: 800, color }}>{value}</span>
@@ -245,26 +245,26 @@ export function WritingPracticePage() {
             <p style={{ color: "var(--l-text2)", marginBottom: 16 }}>{feedback.assessment}</p>
             <div className="flex items-center justify-center gap-8">
               <ScoreRing value={feedback.grammar} color="var(--l-action)" label={t('grammar')} />
-              <ScoreRing value={feedback.vocabulary} color="#10B981" label={t('vocabulary')} />
-              <ScoreRing value={feedback.clarity} color="#F59E0B" label={t('clarity')} />
+              <ScoreRing value={feedback.vocabulary} color="var(--l-success)" label={t('vocabulary')} />
+              <ScoreRing value={feedback.clarity} color="var(--l-warning)" label={t('clarity')} />
             </div>
           </div>
 
-          <div className="p-5 rounded-2xl" style={{ background: "var(--l-surface)", border: "1px solid rgba(16,185,129,0.2)" }}>
-            <div className="flex items-center gap-2 mb-3"><CheckCircle2 size={15} color="#10B981" /><span style={{ fontSize: "13px", fontWeight: 700, color: "var(--l-success)" }}>{t('corrected_version')}</span></div>
+          <div className="p-5 rounded-2xl" style={{ background: "var(--l-surface)", border: "1px solid color-mix(in srgb, var(--l-success) 30%, transparent)" }}>
+            <div className="flex items-center gap-2 mb-3"><CheckCircle2 size={15} color="var(--l-success)" aria-hidden="true" /><span style={{ fontSize: "13px", fontWeight: 700, color: "var(--l-success)" }}>{t('corrected_version')}</span></div>
             <p style={{ fontSize: "14px", color: "var(--l-text2)", lineHeight: 1.8, fontStyle: "italic" }}>"{feedback.corrected}"</p>
           </div>
 
           {feedback.mistakes && feedback.mistakes.length > 0 && (
             <div className="p-5 rounded-2xl" style={{ background: "var(--l-surface)", border: "1px solid var(--l-border)" }}>
-              <div className="flex items-center gap-2 mb-4"><AlertCircle size={15} color="#F59E0B" /><span style={{ fontSize: "13px", fontWeight: 700, color: "var(--l-text)" }}>{t('mistakes')}</span></div>
+              <div className="flex items-center gap-2 mb-4"><AlertCircle size={15} color="var(--l-warning)" aria-hidden="true" /><span style={{ fontSize: "13px", fontWeight: 700, color: "var(--l-text)" }}>{t('mistakes')}</span></div>
               <div className="space-y-3">
                 {feedback.mistakes.map((m, i) => (
                   <div key={i} className="p-4 rounded-xl" style={{ background: "var(--l-card-hover)", border: "1px solid var(--l-border-subtle)" }}>
                     <div className="flex items-start gap-2 mb-2 flex-wrap">
-                      <span className="px-2 py-0.5 rounded-md" style={{ background: "rgba(239,68,68,0.12)", fontSize: "11px", color: "#F87171", fontWeight: 600, textDecoration: "line-through" }}>{m.original}</span>
+                      <span className="px-2 py-0.5 rounded-md" style={{ background: "var(--l-error-bg)", fontSize: "11px", color: "var(--l-error)", fontWeight: 600, textDecoration: "line-through" }}>{m.original}</span>
                       <span style={{ color: "var(--l-subtle)", fontSize: "12px" }}>→</span>
-                      <span className="px-2 py-0.5 rounded-md" style={{ background: "rgba(16,185,129,0.12)", fontSize: "11px", color: "var(--l-success)", fontWeight: 600 }}>{m.correction}</span>
+                      <span className="px-2 py-0.5 rounded-md" style={{ background: "var(--l-success-bg)", fontSize: "11px", color: "var(--l-success)", fontWeight: 600 }}>{m.correction}</span>
                     </div>
                     <p style={{ fontSize: "12px", color: "var(--l-muted)" }}>{m.explanation}</p>
                   </div>

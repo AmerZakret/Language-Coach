@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="lugani_icon_background">#FFEBDB</color>
+    <!-- Native launch surface; matches the Flutter light background to avoid a flash. -->
+    <color name="lugani_launch_background">#FFFCF8</color>
 </resources>

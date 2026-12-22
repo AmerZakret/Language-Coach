@@ -57,11 +57,11 @@ export function FeedPost({ post, locale, t, copy, token, label, own, onLike, onC
           {token && text && <DropdownMenuItem onSelect={() => onPhrase(selection)}>{copy("Save a phrase", "Bir ifade kaydet")}</DropdownMenuItem>}
           {token && (own ? <>
             <DropdownMenuItem onSelect={onEdit}>{t("edit")}</DropdownMenuItem>
-            <DropdownMenuItem onSelect={onDelete}>{t("delete")}</DropdownMenuItem>
+            <DropdownMenuItem data-destructive onSelect={onDelete}>{t("delete")}</DropdownMenuItem>
           </> : <>
             <DropdownMenuItem onSelect={() => onReport("post")}>{t("report_content")}</DropdownMenuItem>
             <DropdownMenuItem onSelect={() => onReport("author")}>{t("report_author")}</DropdownMenuItem>
-            <DropdownMenuItem onSelect={onBlock}>{t("block_user")}</DropdownMenuItem>
+            <DropdownMenuItem data-destructive onSelect={onBlock}>{t("block_user")}</DropdownMenuItem>
           </>)}
         </DropdownMenuContent>
       </DropdownMenu>

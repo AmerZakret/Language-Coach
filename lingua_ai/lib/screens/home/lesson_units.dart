@@ -268,6 +268,41 @@ class _LessonUnitsState extends State<LessonUnits> {
     ],
   );
 
+  // WP12: a single long word (e.g. "Presentaciones") must never be split by
+  // character beside the action button; stack the button below instead.
+  bool _longestWordFits(
+    BuildContext context,
+    String title,
+    String action,
+    double width,
+  ) {
+    final scaler = MediaQuery.textScalerOf(context);
+    final direction = Directionality.of(context);
+    double measure(String text, TextStyle style) {
+      final painter = TextPainter(
+        text: TextSpan(text: text, style: style),
+        textDirection: direction,
+        textScaler: scaler,
+        maxLines: 1,
+      )..layout();
+      final result = painter.width;
+      painter.dispose();
+      return result;
+    }
+
+    final words = title.split(RegExp(r'\s+')).where((w) => w.isNotEmpty);
+    final titleStyle = AppTheme.editorial(16);
+    var longest = 0.0;
+    for (final word in words) {
+      final w = measure(word, titleStyle);
+      if (w > longest) longest = w;
+    }
+    final buttonStyle =
+        Theme.of(context).textTheme.labelLarge ?? const TextStyle(fontSize: 14);
+    final actionWidth = measure(action, buttonStyle) + 56;
+    return longest <= width - actionWidth - 7;
+  }
+
   Widget _row(BuildContext context, Lesson lesson, bool last) {
     final colors = LuganiTokens.of(context);
     final done = widget.completed.contains(lesson.id);
@@ -388,7 +423,13 @@ class _LessonUnitsState extends State<LessonUnits> {
                     if (box.maxWidth < 235 ||
                         (box.maxWidth < 340 &&
                             lesson.title.runes.length > 54) ||
-                        MediaQuery.textScalerOf(context).scale(16) >= 23) {
+                        MediaQuery.textScalerOf(context).scale(16) >= 23 ||
+                        !_longestWordFits(
+                          context,
+                          lesson.title,
+                          label,
+                          box.maxWidth,
+                        )) {
                       return Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [title, action],

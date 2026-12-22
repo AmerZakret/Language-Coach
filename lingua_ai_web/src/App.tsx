@@ -28,14 +28,20 @@ import { CommunityPage } from './pages/CommunityPage';
 import { ProgressPage } from './pages/ProgressPage';
 import { PracticePage } from './pages/PracticePage';
 import { PrivacyPage } from './pages/PrivacyPage';
+import { WelcomePage } from './pages/WelcomePage';
+import { OnboardingPage } from './pages/OnboardingPage';
+import { StartupSplash } from './components/welcome/StartupSplash';
+import { EntryRedirect } from './components/welcome/EntryRedirect';
+import { peekSignOutEntry } from './components/welcome/entry';
 
 function AppRoutes() {
-  const { state } = useLocation();
+  const { state, pathname, search } = useLocation();
   const { user, loading, token } = useAuth();
   const { t } = useLanguage();
 
   if (loading) {
-    return <div className="loading-screen" role="status" aria-label={t("loading")}><div className="spinner"></div></div>;
+    // Identity is verified before any entry or protected screen renders.
+    return <StartupSplash />;
   }
 
   return (
@@ -48,10 +54,17 @@ function AppRoutes() {
         {!user && <p>{t('deletion_profile_path')}</p>}
         {user && !token && <><p>{t('local_guest_deletion_help')}</p><Link to="/profile">{t('profile_settings_title')}</Link></>}
       </main>} />
-      <Route path="/login" element={!user ? <LoginPage /> : <Navigate to="/" replace />} />
-      <Route path="/register" element={!user ? <RegisterPage /> : <Navigate to="/" replace />} />
-      
-      <Route path="/" element={user ? <AppLayout /> : <Navigate to="/login" replace />}>
+      <Route path="/welcome" element={!user ? <WelcomePage /> : <EntryRedirect />} />
+      <Route path="/onboarding" element={!user ? <OnboardingPage /> : <EntryRedirect />} />
+      <Route path="/login" element={!user ? <LoginPage /> : <EntryRedirect />} />
+      <Route path="/register" element={!user ? <RegisterPage /> : <EntryRedirect />} />
+
+      {/* New visitors meet the welcome; protected deep links offer sign-in and return afterwards. */}
+      <Route path="/" element={user ? <AppLayout /> : pathname === "/"
+        ? <Navigate to="/welcome" replace />
+        : peekSignOutEntry()
+          ? <Navigate to={peekSignOutEntry()!} replace />
+          : <Navigate to="/login" replace state={{ from: `${pathname}${search}` }} />}>
         <Route index element={<DashboardPage />} />
         <Route path="lessons" element={<LessonsPage />} />
         <Route path="lessons/:id" element={<LessonQuizPage />} />

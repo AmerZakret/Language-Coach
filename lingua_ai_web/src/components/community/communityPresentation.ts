@@ -1,7 +1,8 @@
 import { TARGET_LANGUAGE_NAMES } from "../../utils/targetLanguage";
+import { profileInitials } from "../../utils/profileIdentity";
 
 export const communityLanguages = Object.values(TARGET_LANGUAGE_NAMES);
 export const communityApiOrigin = import.meta.env.VITE_API_URL || "http://localhost:3000";
 
-export const initials = (name?: string) =>
-  Array.from((name || "").trim()).slice(0, 2).join("").toLocaleUpperCase() || "•";
+// Same rule as the header and Profile avatar: first and last word initials.
+export const initials = (name?: string) => profileInitials(name) || "•";

@@ -37,7 +37,7 @@ class TargetLanguageModal extends StatelessWidget {
                       width: 40,
                       height: 4,
                       decoration: BoxDecoration(
-                        color: Colors.grey.withValues(alpha: 0.3),
+                        color: AppTheme.divider,
                         borderRadius: BorderRadius.circular(2),
                       ),
                     ),

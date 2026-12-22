@@ -244,3 +244,11 @@ a.lugani-streak:focus-visible { outline: 2px solid var(--l-focus); outline-offse
   .lugani-activity-controls .lugani-segmented { display: flex; flex-wrap: nowrap; }
   .lugani-activity-controls .lugani-segmented > button { flex: 1 1 0; min-inline-size: 0; padding: 0 4px; white-space: nowrap; }
 }
+/* WP11: the section switch never exceeds very narrow phones (320px) or long Turkish labels. */
+.lugani-progress-header > div:has(> .lugani-tabs-list) { min-width: 0; max-width: 100%; }
+.lugani-tabs-list { max-width: 100%; }
+@media (max-width: 380px) {
+  .lugani-progress-header > div:has(> .lugani-tabs-list), .lugani-tabs-list { width: 100%; }
+  .lugani-tabs-trigger { flex: 1 1 0; min-width: 0; padding: 0 6px; font-size: .86rem; }
+  .lugani-tabs-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}

@@ -8,6 +8,7 @@ import { LuganiIcon } from "../components/common/LuganiIcon";
 import { luganiMotion, pressScale, settled, useLuganiMotion } from "../design/motion";
 import { useAuth } from "../context/AuthContext";
 import { useTargetLanguage } from "../context/TargetLanguageContext";
+import { AccountInvitation } from "../components/welcome/AccountInvitation";
 import { useProgress } from "../context/ProgressContext";
 import { useLanguage } from "../context/LanguageContext";
 import { useSound } from "../context/SoundContext";
@@ -205,6 +206,7 @@ function Exercise({ lesson, questions, owner }: { lesson: Lesson; questions: Que
             setDone(undefined);
           }}>{t("retry_lesson")}</Button>
         </div>
+        <AccountInvitation />
       </motion.section>
     );
   }

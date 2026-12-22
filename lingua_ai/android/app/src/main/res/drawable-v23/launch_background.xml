@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Lugani native launch surface. It stays only until Flutter's first frame. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@color/lugani_launch_background" />
+    <!-- The approved speech-bubble and L mark, unscaled geometry, centred. -->
+    <item
+        android:width="128dp"
+        android:height="128dp"
+        android:drawable="@drawable/lugani_icon_foreground"
+        android:gravity="center" />
+</layer-list>

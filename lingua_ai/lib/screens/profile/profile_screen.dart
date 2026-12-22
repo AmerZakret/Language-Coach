@@ -431,35 +431,42 @@ class _Achievements extends StatelessWidget {
       margin: EdgeInsets.zero,
       child: Padding(
         padding: const EdgeInsets.all(12),
-        child: Wrap(
-          spacing: 10,
-          runSpacing: 10,
+        // Equal columns: milestone names wrap between words, never mid-word.
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             for (final status in preview)
-              SizedBox(
-                width: 86,
-                child: Column(
-                  children: [
-                    MilestoneBadge(
-                      art: status.definition.art,
-                      earned: status.state == MilestoneState.earned,
-                      size: 53,
-                    ),
-                    const SizedBox(height: 5),
-                    Text(
-                      personalText('pg_ms_${status.id}'),
-                      textAlign: TextAlign.center,
-                    ),
-                    Text(
-                      personalText(switch (status.state) {
-                        MilestoneState.earned => 'pg_earned',
-                        MilestoneState.locked => 'pg_locked',
-                        MilestoneState.unknown => 'pg_unknown',
-                      }),
-                      textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                  ],
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: Column(
+                    children: [
+                      MilestoneBadge(
+                        art: status.definition.art,
+                        earned: status.state == MilestoneState.earned,
+                        size: 53,
+                      ),
+                      const SizedBox(height: 5),
+                      Text(
+                        personalText('pg_ms_${status.id}'),
+                        textAlign: TextAlign.center,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      Text(
+                        personalText(switch (status.state) {
+                          MilestoneState.earned => 'pg_earned',
+                          MilestoneState.locked => 'pg_locked',
+                          MilestoneState.unknown => 'pg_unknown',
+                        }),
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
                 ),
               ),
           ],

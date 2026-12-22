@@ -258,8 +258,8 @@ function Records({ index, language }: { index: ActivityIndex; language: string }
   const locale = language === "tr" ? "tr-TR" : "en-US";
   const date = (key: string) => new Date(`${key}T12:00:00`).toLocaleDateString(locale, { day: "numeric", month: "long", year: "numeric" });
   const rows = [
-    records.bestLessonDay && { label: t("pg_record_lesson_day"), value: `${number.format(records.bestLessonDay.count)} ${t("pg_unit_lessons")}`, date: date(records.bestLessonDay.key), icon: "book-open" as const },
-    records.bestReviewDay && { label: t("pg_record_review_day"), value: `${number.format(records.bestReviewDay.count)} ${t("pg_unit_reviews")}`, date: date(records.bestReviewDay.key), icon: "cards" as const },
+    records.bestLessonDay && { label: t("pg_record_lesson_day"), value: `${number.format(records.bestLessonDay.count)} ${t(records.bestLessonDay.count === 1 ? "pg_unit_lesson" : "pg_unit_lessons")}`, date: date(records.bestLessonDay.key), icon: "book-open" as const },
+    records.bestReviewDay && { label: t("pg_record_review_day"), value: `${number.format(records.bestReviewDay.count)} ${t(records.bestReviewDay.count === 1 ? "pg_unit_review" : "pg_unit_reviews")}`, date: date(records.bestReviewDay.key), icon: "cards" as const },
   ].filter(Boolean) as { label: string; value: string; date: string; icon: LuganiIconName }[];
   return <section className="lugani-progress-card" aria-labelledby="records-title">
     <h2 id="records-title"><LuganiIcon name="trophy" />{t("pg_records")}</h2>

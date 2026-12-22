@@ -116,7 +116,7 @@ export function FlashcardStudy({ session, copy, t, target, starred, onStar, onSp
           transition={reduced ? settled : luganiMotion.celebration}>
           <img src="/assets/lugani/art/trophy.webp" alt="" />
           <h2>{t("review_session_finished")}</h2>
-          <p><strong>{results.length}</strong> {copy.reviewed}</p>
+          <p><strong>{results.length}</strong> {results.length === 1 ? copy.reviewedOne : copy.reviewed}</p>
           {session.pending && <p className="vocab-notice" role="status">{copy.notice}</p>}
           <dl className="vocab-rating-summary" aria-label={copy.distribution}>
             {scoreKeys.map((key, score) => <div key={key}><dt>{t(key)}</dt>

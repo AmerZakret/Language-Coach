@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:lingua_ai/widgets/client_compatibility_boundary.dart';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -25,6 +26,9 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   const ownerId = '507f1f77bcf86cd799439011';
   const owner = 'guest_$ownerId';
+  // Generated per run; never a stored or issued credential.
+  final bearer = base64Url
+      .encode(List.generate(24, (_) => Random.secure().nextInt(256)));
   final auth = AuthService();
   setUp(() async {
     ClientCompatibility().resetForTesting();
@@ -34,7 +38,7 @@ void main() {
     await auth.setGuestSession(
         id: ownerId,
         email: 'guest-fixture@guest.lingua.local',
-        token: 'fixture-token');
+        token: bearer);
   });
   tearDown(() {
     ClientCompatibility().resetForTesting();
@@ -83,12 +87,12 @@ void main() {
               }
               if (request.url.path.startsWith('/progress/')) {
                 expect(
-                    request.headers['Authorization'], 'Bearer fixture-token');
+                    request.headers['Authorization'], 'Bearer $bearer');
               }
               return http.Response(
                   jsonEncode(request.url.path.startsWith('/auth/')
                       ? {
-                          'access_token': 'fixture-token',
+                          'access_token': bearer,
                           'user': {
                             'id': ownerId,
                             'name': 'Fixture',
@@ -236,7 +240,7 @@ void main() {
       final request = http.MultipartRequest(
           'POST', Uri.parse('${ApiConfig.baseUrl}/community/posts'))
         ..headers['X-Idempotency-Key'] = 'multipart-stable'
-        ..headers['Authorization'] = 'Bearer fixture-token'
+        ..headers['Authorization'] = 'Bearer $bearer'
         ..fields['text'] = 'fixture';
       await backend.sendMultipart(request);
       await backend.get(Uri.parse('https://media.example.invalid/image.png'));
@@ -277,10 +281,10 @@ void main() {
         home: Scaffold(
             body: ClientCompatibilityBoundary(
                 child: TextField(controller: controller)))));
-    expect(find.textContaining('mutations are paused'), findsNothing);
+    expect(find.textContaining('changes are paused'), findsNothing);
     ClientCompatibility().requireUpdate();
     await tester.pump();
-    expect(find.textContaining('mutations are paused'), findsOneWidget);
+    expect(find.textContaining('changes are paused'), findsOneWidget);
     expect(controller.text, 'retained draft');
     expect(session.isCurrent, true);
     await tester.pumpWidget(const SizedBox.shrink());

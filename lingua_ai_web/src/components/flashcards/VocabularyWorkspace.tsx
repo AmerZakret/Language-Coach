@@ -19,13 +19,13 @@ const labels = {
     ready: "words ready", oneReady: "word ready", ratingPrompt: "How well did you remember it?",
     recent: "Recently added", alphabetical: "Word A to Z", noMatches: "No matching words",
     clear: "Clear search and filters", start: "Start review", resume: "Continue review",
-    caughtUp: "You’re all caught up", firstReview: "Build your first review",
+    caughtUp: "You’re all caught up", caughtUpBody: "No words are due right now. Come back when your next review is ready.", firstReview: "Build your first review",
     explain: "Recall the meaning, reveal the answer, and rate how well you remembered it.",
     add: "Add word", edit: "Edit word", details: "Word details", savedOn: "Next review",
     examples: "Examples", mnemonic: "Memory aid", close: "Close", discard: "Discard changes?",
     keepEditing: "Keep editing", discardEdits: "Discard changes", pending: "Changes waiting to sync",
     localStars: "Stars stay available while this workspace is open.", loadFailed: "Could not refresh your vocabulary.",
-    card: "Card", reviewed: "Cards reviewed", prompt: "Recall the meaning",
+    card: "Card", reviewed: "cards reviewed", reviewedOne: "card reviewed", prompt: "Recall the meaning",
     answer: "Answer", reveal: "Show answer", front: "Show word", finish: "Back to vocabulary",
     distribution: "Recall ratings", notice: "Your review is saved on this device and waiting to sync.",
     retry: "Refresh words", stay: "Stay in review",
@@ -39,13 +39,13 @@ const labels = {
     ready: "kelime hazır", oneReady: "kelime hazır", ratingPrompt: "Ne kadar iyi hatırladın?",
     recent: "Son eklenenler", alphabetical: "A’dan Z’ye", noMatches: "Eşleşen kelime yok",
     clear: "Aramayı ve filtreleri temizle", start: "Tekrarı başlat", resume: "Tekrara devam et",
-    caughtUp: "Tekrarların tamam", firstReview: "İlk tekrarına hazırlan",
+    caughtUp: "Tekrarların tamam", caughtUpBody: "Şu anda tekrar zamanı gelen kelime yok. Sıradaki tekrarın hazır olduğunda geri gel.", firstReview: "İlk tekrarına hazırlan",
     explain: "Anlamı hatırla, cevabı aç ve ne kadar iyi hatırladığını değerlendir.",
     add: "Kelime ekle", edit: "Kelimeyi düzenle", details: "Kelime ayrıntıları", savedOn: "Sonraki tekrar",
     examples: "Örnekler", mnemonic: "Hatırlama ipucu", close: "Kapat", discard: "Değişiklikler silinsin mi?",
     keepEditing: "Düzenlemeye devam et", discardEdits: "Değişiklikleri sil", pending: "Değişiklikler eşitleme bekliyor",
     localStars: "Yıldızlar bu çalışma alanı açıkken kullanılabilir.", loadFailed: "Kelimelerin yenilenemedi.",
-    card: "Kart", reviewed: "Tekrarlanan kartlar", prompt: "Anlamını hatırla",
+    card: "Kart", reviewed: "kart tekrarlandı", reviewedOne: "kart tekrarlandı", prompt: "Anlamını hatırla",
     answer: "Cevap", reveal: "Cevabı göster", front: "Kelimeyi göster", finish: "Kelimelere dön",
     distribution: "Hatırlama puanları", notice: "Tekrarın bu cihaza kaydedildi ve eşitleme bekliyor.",
     retry: "Kelimeleri yenile", stay: "Tekrara dön",
@@ -201,7 +201,7 @@ export function VocabularyWorkspace(props: Props) {
           <p className="vocab-kicker"><LuganiIcon name="cards" />{copy.due}</p>
           <h2>{due.size ? `${number.format(due.size)} ${due.size === 1 ? copy.oneReady : copy.ready}`
             : props.loadFailed ? copy.loadFailed : cards.length ? copy.caughtUp : copy.firstReview}</h2>
-          <p>{due.size ? copy.explain : props.loadFailed ? copy.reloadHint : cards.length ? t("no_cards_due") : t("no_cards_desc")}</p>
+          <p>{due.size ? copy.explain : props.loadFailed ? copy.reloadHint : cards.length ? copy.caughtUpBody : t("no_cards_desc")}</p>
           {due.size ? <Button disabled={props.failedReviews < 0} onClick={props.onStart}>
             <LuganiIcon name="play" />{props.paused ? copy.resume : copy.start}
           </Button> : <Button variant="outline" onClick={props.loadFailed ? props.onRefresh : cards.length ? () => searchRef.current?.focus() : props.onAdd}>
@@ -249,7 +249,7 @@ export function VocabularyWorkspace(props: Props) {
           {cards.length > 0 && <Button variant="outline" onClick={clear}>{copy.clear}</Button>}
         </div>}
         {visible.length > limit && <Button variant="outline" onClick={() => setLimit(previous => previous + 40)}>
-          {t("load_more") === "load_more" ? language === "tr" ? "Daha fazla" : "Show more" : t("load_more")}
+          {t("load_more")}
         </Button>}
       </section>}
     </>}

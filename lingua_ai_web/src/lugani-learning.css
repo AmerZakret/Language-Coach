@@ -99,7 +99,7 @@
 }
 .lugani-hero-copy { grid-area: 1 / 1; min-inline-size: 0; }
 .lugani-lesson-meta { color: var(--l-muted); font-weight: 700; font-size: .93rem; margin-block-end: 11px; }
-.lugani-home-lesson h2 { font-size: clamp(1.66rem, 2.85vw, 3.1rem); line-height: 1.08; overflow-wrap: anywhere; text-align: start; }
+.lugani-home-lesson h2 { font-size: clamp(1.4rem, 2.85vw, 3.1rem); line-height: 1.08; overflow-wrap: break-word; hyphens: auto; text-align: start; }
 .lugani-hero-art { grid-area: 1 / 2 / 3 / 3; align-self: center; inline-size: 100%; max-block-size: 318px; object-fit: contain; }
 .lugani-home-lesson > .lugani-action { grid-area: 2 / 1; justify-self: start; }
 .lugani-progress-line { display: flex; align-items: center; gap: 11px; font-size: .85rem; font-weight: 750; }
@@ -267,3 +267,12 @@
 }
 :root[data-reduced-motion="true"] { --l-speed: 0ms; --l-disclosure-speed: 0ms; }
 :root[data-reduced-motion="true"] :is(.lugani-unit-panel, .lugani-brand-motion *) { animation: none; }
+/* WP12: on very narrow phones the lesson title takes the full card width; artwork sits beside the meta line. */
+@media (max-width: 400px) {
+  .lugani-home-lesson { grid-template-columns: minmax(0, 1fr) 84px; row-gap: 12px; }
+  .lugani-hero-copy { display: contents; }
+  .lugani-hero-copy > * { grid-column: 1 / -1; }
+  .lugani-hero-copy > .lugani-lesson-meta { grid-area: 1 / 1; align-self: center; margin: 0; }
+  .lugani-home-lesson .lugani-hero-art { grid-area: 1 / 2; max-block-size: 84px; }
+  .lugani-home-lesson > .lugani-action { grid-area: auto; grid-column: 1 / -1; }
+}

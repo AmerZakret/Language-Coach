@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Charcoal launch surface for dark system appearance (no white flash). -->
+    <color name="lugani_launch_background">#17181A</color>
+</resources>

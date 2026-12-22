@@ -2,7 +2,7 @@ import { dataTimeline } from '../utils/dataTimeline';
 import apiClient from '../api/apiClient';
 import React, { createContext, useContext, useState, useEffect, useLayoutEffect, useRef } from 'react';
 import type { User } from '../types/auth';
-import { fetchMe } from '../api/authApi';
+import { fetchMe, STARTUP_PROFILE_TIMEOUT_MS } from '../api/authApi';
 import { getOfflineQueueSession, getSessionRequestConfig, isSessionCurrent, observeRenderedSession, invalidateCurrentSession } from '../utils/queueSession';
 import { readStoredSession, replaceStoredSession, initializeStoredSession, subscribeAuthSession, localGuestUser, isBackendGuestUser } from '../utils/authSessionStorage';
 import { coordinationAvailable, CoordinationUnavailable } from '../utils/browserCoordination';
@@ -41,7 +41,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (current.token) {
         const session = getOfflineQueueSession();
         try {
-          const me = await fetchMe(session);
+          const me = await fetchMe(session, STARTUP_PROFILE_TIMEOUT_MS);
           if (!cancelled && isSessionCurrent(session)) await replaceStoredSession(me, current.token, current.revision);
         } catch (error) {
           if (!cancelled && isSessionCurrent(session) && (error as { response?: { status?: number } }).response?.status === 401)

@@ -87,3 +87,7 @@ textarea.community-field { resize: vertical; min-block-size: 100px; max-block-si
   .community-compose-entry { display: none; }
   .community-text-button.community-mobile-prompt { margin-block: 0 10px; }
 }
+/* WP12: keep the feed search usable on narrow phones; tools wrap below it instead of squeezing it. */
+.community-feed-tools { flex-wrap: wrap; }
+.community-feed-tools input { flex: 1 1 13rem; }
+.community-feed-tools .community-text-button { white-space: nowrap; }

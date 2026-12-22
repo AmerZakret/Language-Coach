@@ -13,6 +13,7 @@ import '../../services/backend_http.dart' as http;
 import '../../services/community_image_access.dart';
 import '../../services/data_timeline.dart';
 import '../../widgets/lesson_text.dart';
+import '../../widgets/profile_identity.dart';
 
 String communityText(String en, String tr) =>
     LanguageService().currentLanguage == 'tr' ? tr : en;
@@ -29,7 +30,7 @@ class CommunityAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final initials = name.trim().characters.take(2).join().toUpperCase();
+    final initials = profileInitials(name);
     return ExcludeSemantics(
       child: CircleAvatar(
         radius: 18,

@@ -81,6 +81,8 @@ function harness() {
           ['Dialog', 'DialogClose', 'DialogContent', 'DialogDescription', 'DialogTitle', 'DialogTrigger'].map(name => [name, name]),
         );
         if (name.endsWith('/LuganiIcon')) return { LuganiIcon: 'span' };
+        // The optional guest invitation has its own coverage in auth-onboarding.test.cjs.
+        if (name.endsWith('/welcome/AccountInvitation')) return { AccountInvitation: 'aside' };
         if (name.endsWith('/soundService')) return { soundService: { playCorrect() {}, playWrong() {} } };
         const path = resolve(dirname(file), name);
         const resolved = [`${path}.ts`, `${path}.tsx`, resolve(path, 'index.ts')].find(existsSync);

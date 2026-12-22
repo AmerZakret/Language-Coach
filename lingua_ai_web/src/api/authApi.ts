@@ -37,8 +37,12 @@ export const register = async (name: string, email: string, password: string): P
   return parseSession(response.data);
 };
 
-export const fetchMe = async (session?: QueueSession): Promise<User> => {
-  const response = await apiClient.get<User>('/users/me', session ? { sessionSnapshot: session } : getSessionRequestConfig());
+/** Startup identity check budget; a timeout keeps the stored session, as offline does. */
+export const STARTUP_PROFILE_TIMEOUT_MS = 8_000;
+
+export const fetchMe = async (session?: QueueSession, timeout?: number): Promise<User> => {
+  const config = session ? { sessionSnapshot: session } : getSessionRequestConfig();
+  const response = await apiClient.get<User>('/users/me', timeout ? { ...config, timeout } : config);
   return parsePublicUser(response.data);
 };
 

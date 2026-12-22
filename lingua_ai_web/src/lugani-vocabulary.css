@@ -138,3 +138,6 @@
 @media (prefers-reduced-motion: reduce) {
   .vocab-face { scroll-behavior: auto; }
 }
+/* WP12: the transient save confirmation floats instead of pushing the page (it caused a ~50px jump when it cleared). */
+.vocab-notice.vocab-success { position: fixed; z-index: 40; inset-inline: 0; inset-block-end: calc(24px + env(safe-area-inset-bottom)); margin-inline: auto; inline-size: max-content; max-inline-size: min(28rem, calc(100vw - 32px)); border: 1px solid color-mix(in srgb, var(--l-success) 35%, transparent); box-shadow: 0 6px 18px rgb(0 0 0 / .18); }
+@media (max-width: 900px) { .vocab-notice.vocab-success { inset-block-end: calc(84px + env(safe-area-inset-bottom)); } }

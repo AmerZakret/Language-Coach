@@ -17,9 +17,13 @@ import '../../screens/pronunciation/pronunciation_practice_screen.dart';
 import '../../screens/community/community_screen.dart';
 import '../../screens/progress/progress_screen.dart';
 import '../../services/auth_service.dart';
+import '../../screens/welcome/onboarding_screen.dart';
+import '../../screens/welcome/welcome_screen.dart';
 import '../../widgets/bottom_nav_bar.dart';
 
 class AppRoutes {
+  static const String welcome = '/welcome';
+  static const String onboarding = '/onboarding';
   static const String login = '/login';
   static const String register = '/register';
   static const String home = '/home';
@@ -39,16 +43,51 @@ class AppRoutes {
   static const String progress = '/progress';
 
   static WidgetBuilder _signedIn(Widget screen, {bool workspace = false}) =>
-      (_) {
+      (context) {
         final auth = AuthService();
-        if (!auth.isLoggedIn && !auth.isGuest) return const LoginScreen();
+        if (!auth.isLoggedIn && !auth.isGuest) {
+          // Remember where the learner was going; LoginScreen validates it.
+          return LoginScreen(returnTo: ModalRoute.of(context)?.settings);
+        }
         return workspace ? LuganiWideShell(child: screen) : screen;
       };
 
+  /// Entry screens are for signed-out visitors; an existing account or guest
+  /// session goes straight to Home instead of repeating setup.
+  static WidgetBuilder _signedOut(Widget screen) => (context) {
+        final auth = AuthService();
+        if (auth.isLoggedIn || auth.isGuest) {
+          return const LuganiWideShell(child: HomeScreen());
+        }
+        return screen;
+      };
+
+  /// Unknown or mistyped deep links never show a routing error: signed-in
+  /// learners land on Home, visitors on the welcome screen (web `*` parity).
+  static Route<void> unknown(RouteSettings settings) => MaterialPageRoute<void>(
+        settings: const RouteSettings(name: AppRoutes.home),
+        builder: (context) {
+          final auth = AuthService();
+          return auth.isLoggedIn || auth.isGuest
+              ? const LuganiWideShell(child: HomeScreen())
+              : const WelcomeScreen();
+        },
+      );
+
+  /// Resolves the launch route (on web, the URL) through the same guards; an
+  /// unknown name opens the safe fallback instead of a debug routing error.
+  static List<Route<dynamic>> initialRoutes(String name) {
+    final builder = getRoutes()[name];
+    if (builder == null) return [unknown(RouteSettings(name: name))];
+    return [MaterialPageRoute<void>(settings: RouteSettings(name: name), builder: builder)];
+  }
+
   static Map<String, WidgetBuilder> getRoutes() {
     return {
-      login: (context) => const LoginScreen(),
-      register: (context) => const RegisterScreen(),
+      welcome: _signedOut(const WelcomeScreen()),
+      onboarding: _signedOut(const OnboardingScreen()),
+      login: _signedOut(const LoginScreen()),
+      register: _signedOut(const RegisterScreen()),
       home: _signedIn(const HomeScreen(), workspace: true),
       lessons: _signedIn(const HomeScreen(catalog: true), workspace: true),
       practice: _signedIn(const PracticeScreen(), workspace: true),

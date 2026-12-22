@@ -96,7 +96,7 @@ export function AppLayout() {
         <div className="lugani-tools">
           {progress.available && <Link className="lugani-streak" to="/progress" title={t("pg_view")}
             aria-label={`${t("day_streak")} ${progress.streak}. ${t("pg_view")}`}>
-            <LuganiIcon name="flame" /> <span>{progress.streak}<span className="lugani-streak-unit"> {t("days_short")}</span></span>
+            <LuganiIcon name="flame" /> <span>{progress.streak}<span className="lugani-streak-unit"> {t(progress.streak === 1 ? "day_short" : "days_short")}</span></span>
           </Link>}
           <Tooltip label={t(isDark ? "theme_light" : "theme_dark")}>
             <Button variant="ghost" onClick={() => {

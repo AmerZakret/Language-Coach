@@ -1,6 +1,3 @@
-import 'dart:async' show TimeoutException;
-
-import 'package:http/http.dart' show ClientException;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../core/routes/app_routes.dart';
@@ -9,6 +6,11 @@ import '../../core/localization/language_service.dart';
 import '../../services/auth_service.dart';
 import '../../services/auth_api_service.dart';
 import '../../services/progress_service.dart';
+import '../../core/localization/target_language.dart';
+import '../../core/localization/target_language_service.dart';
+import '../../services/entry_state.dart';
+import '../welcome/entry_flow.dart';
+import '../welcome/welcome_copy.dart';
 
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({super.key});
@@ -23,8 +25,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final TextEditingController _passwordController = TextEditingController();
   final TextEditingController _confirmPasswordController =
       TextEditingController();
+  final _focus = {for (final name in ['name', 'email', 'password', 'confirm']) name: FocusNode()};
   final AuthApiService _apiService = AuthApiService();
   bool _isLoading = false;
+  Map<String, String> _fieldErrors = const {};
 
   String? _error;
 
@@ -32,31 +36,29 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
   Future<void> _handleRegister() async {
     if (_isLoading) return;
-    final lang = LanguageService();
     final auth = AuthService();
     var session = auth.captureSession();
 
     final name = _nameController.text.trim();
     final email = _emailController.text.trim();
-    final password = _passwordController.text.trim();
-    final confirmPassword = _confirmPasswordController.text.trim();
+    // Passwords are sent exactly as typed; only name and email are trimmed.
+    final password = _passwordController.text;
+    final confirmPassword = _confirmPasswordController.text;
 
-    // Local validation first
-    final localError = auth.registerLocal(
-      name,
-      email,
-      password,
-      confirmPassword,
-    );
-    if (localError != null) {
-      _showError(lang.getString(localError));
+    final errors = validateAuthInput(AuthMode.register, name: name, email: email, password: password);
+    if (!errors.containsKey('password') && password != confirmPassword) errors['confirm'] = 'mismatch';
+    setState(() {
+      _fieldErrors = errors;
+      _error = errors.isEmpty ? null : welcomeCopy('fixFields');
+    });
+    if (errors.isNotEmpty) {
+      _focus[['name', 'email', 'password', 'confirm'].firstWhere(errors.containsKey)]!.requestFocus();
       return;
     }
 
-    setState(() {
-      _isLoading = true;
-      _error = null;
-    });
+    setState(() => _isLoading = true);
+    // The learning language chosen during onboarding on this device, if any.
+    final chosenLanguage = await EntryState.storedLearningLanguage();
 
     try {
       final response = await _apiService.register(name, email, password);
@@ -74,6 +76,19 @@ class _RegisterScreenState extends State<RegisterScreen> {
       session = auth.captureSession();
       await save;
       if (!mounted || !session.isDataCurrent) return;
+      await EntryState.clearDraft();
+
+      // Only a brand-new account adopts the device choice, through the
+      // existing profile update; an existing account is never changed here.
+      if (chosenLanguage != null &&
+          chosenLanguage != TargetLanguage.tryCode(userData['targetLanguage'] as String?)) {
+        try {
+          await TargetLanguageService().setLanguage(chosenLanguage);
+        } catch (_) {
+          // The account keeps its server language; it can be changed in Settings.
+        }
+        if (!mounted || !session.isDataCurrent) return;
+      }
 
       // Sync progress
       await ProgressService().syncWithBackend();
@@ -88,9 +103,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
       }
     } catch (e) {
       if (mounted && session.isDataCurrent) {
-        _showError(e is ClientException || e is TimeoutException
-            ? lang.getString('auth_connection_failed')
-            : e.toString().replaceAll('Exception: ', ''));
+        _showError(welcomeCopy(authErrorKey(AuthMode.register, e)));
       }
     } finally {
       if (mounted && session.isDataCurrent) {
@@ -105,57 +118,74 @@ class _RegisterScreenState extends State<RegisterScreen> {
     _emailController.dispose();
     _passwordController.dispose();
     _confirmPasswordController.dispose();
+    for (final node in _focus.values) {
+      node.dispose();
+    }
     super.dispose();
+  }
+
+  String? _fieldError(String name) {
+    final key = _fieldErrors[name];
+    if (key == null) return null;
+    return key == 'mismatch' ? LanguageService().getString('password_match_error') : welcomeCopy(key);
   }
 
   @override
   Widget build(BuildContext context) {
     final lang = LanguageService();
-    return ListenableBuilder(
-      listenable: lang,
-      builder: (context, child) => LuganiAuthForm(
-        title: lang.getString('create_account'),
-        error: _error,
-        showBack: true,
-        fields: [
-          LuganiAuthField(
-            controller: _nameController,
-            label: lang.getString('full_name'),
-            hint: AutofillHints.name,
-          ),
-          LuganiAuthField(
-            controller: _emailController,
-            label: lang.getString('email'),
-            hint: AutofillHints.username,
-            email: true,
-          ),
-          LuganiAuthField(
-            controller: _passwordController,
-            label: lang.getString('password'),
-            hint: AutofillHints.newPassword,
-            password: true,
-          ),
-          LuganiAuthField(
-            controller: _confirmPasswordController,
-            label: lang.getString('confirm_password'),
-            hint: AutofillHints.newPassword,
-            password: true,
-            onSubmit: _handleRegister,
-          ),
-        ],
-        actions: [
-          FilledButton(
-            onPressed: _isLoading ? null : _handleRegister,
-            child: Text(
-              lang.getString(_isLoading ? 'lesson_loading' : 'register'),
-            ),
-          ),
-          TextButton(
-            onPressed: _isLoading ? null : () => Navigator.pop(context),
-            child: Text(lang.getString('sign_in')),
-          ),
-        ],
-      ),
+    return LuganiAuthForm(
+      title: welcomeCopy('registerTitle'),
+      subtitle: welcomeCopy('registerBody'),
+      error: _error,
+      showBack: true,
+      fields: [
+        LuganiAuthField(
+          controller: _nameController,
+          focusNode: _focus['name'],
+          label: welcomeCopy('displayName'),
+          hint: AutofillHints.name,
+          errorText: _fieldError('name'),
+        ),
+        LuganiAuthField(
+          controller: _emailController,
+          focusNode: _focus['email'],
+          label: welcomeCopy('email'),
+          hint: AutofillHints.username,
+          email: true,
+          errorText: _fieldError('email'),
+        ),
+        LuganiAuthField(
+          controller: _passwordController,
+          focusNode: _focus['password'],
+          label: welcomeCopy('password'),
+          hint: AutofillHints.newPassword,
+          password: true,
+          errorText: _fieldError('password'),
+          helperText: welcomeCopy('passwordRule'),
+        ),
+        LuganiAuthField(
+          controller: _confirmPasswordController,
+          focusNode: _focus['confirm'],
+          label: lang.getString('confirm_password'),
+          hint: AutofillHints.newPassword,
+          password: true,
+          onSubmit: _handleRegister,
+          errorText: _fieldError('confirm'),
+        ),
+      ],
+      actions: [
+        FilledButton(
+          key: const Key('auth-submit'),
+          onPressed: _isLoading ? null : _handleRegister,
+          style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+          child: Text(welcomeCopy(_isLoading ? 'creating' : 'createAccount')),
+        ),
+        const SizedBox(height: 8),
+        TextButton(
+          onPressed: _isLoading ? null : () => Navigator.pushReplacementNamed(context, AppRoutes.login),
+          child: Text('${welcomeCopy('hasAccount')} ${welcomeCopy('signIn')}', textAlign: TextAlign.center),
+        ),
+      ],
     );
   }
 }

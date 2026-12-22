@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lingua_ai/core/localization/system_copy.dart';
 import 'package:http/testing.dart';
 import 'package:lingua_ai/core/theme/app_theme.dart';
 import 'package:lingua_ai/screens/profile/profile_screen.dart';
@@ -46,6 +48,21 @@ void main() {
       expect(find.text('Guest learner'), findsOneWidget);
       expect(find.text('Edit profile'), findsNothing);
       expect(find.text('Learning milestones'), findsOneWidget);
+      // Milestone names wrap between words, never mid-word (WP11).
+      for (final name in ['First Steps', 'Bookworm', 'Knowledge Builder']) {
+        final label = find.text(name);
+        if (label.evaluate().isEmpty) continue;
+        final paragraph = tester.renderObject<RenderParagraph>(label);
+        for (final word in name.split(' ')) {
+          final painter = TextPainter(
+            text: TextSpan(text: word, style: paragraph.text.style),
+            textDirection: TextDirection.ltr,
+            textScaler: paragraph.textScaler,
+          )..layout();
+          expect(paragraph.size.width + 0.5, greaterThanOrEqualTo(painter.width), reason: '$name/$word');
+          painter.dispose();
+        }
+      }
       expect(tester.takeException(), isNull);
     },
   );
@@ -101,12 +118,10 @@ void main() {
           ),
         ),
       );
-      final warning = find.textContaining(
-        'Server history needs reconciliation',
-      );
+      final warning = find.text(systemCopy('historyReconcile'));
       expect(warning, findsOneWidget);
       expect(tester.widget<Text>(warning).style?.color, AppTheme.warning);
-      expect(find.text('Review saved online actions'), findsOneWidget);
+      expect(find.text(systemCopy('reviewSaved')), findsOneWidget);
     },
   );
 

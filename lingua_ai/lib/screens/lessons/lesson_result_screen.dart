@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../welcome/account_invitation.dart';
 import '../../core/localization/language_service.dart';
 import '../../core/routes/app_routes.dart';
 import '../../core/theme/app_theme.dart';
@@ -138,6 +139,8 @@ class LessonResultScreen extends StatelessWidget {
                     ),
                     child: Text(lang.getString('retry_lesson')),
                   ),
+                // Optional and dismissible; guests only. No completion logic here.
+                const AccountInvitation(),
               ],
             ),
           ),

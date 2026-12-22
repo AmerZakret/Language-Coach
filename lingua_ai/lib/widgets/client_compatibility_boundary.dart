@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../core/localization/language_service.dart';
+import '../core/localization/system_copy.dart';
 import '../core/theme/app_theme.dart';
 import 'lugani_learning.dart';
 import '../services/client_compatibility.dart';
@@ -16,21 +18,16 @@ class ClientCompatibilityBoundary extends StatelessWidget {
   });
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([ClientCompatibility(), DataTimeline()]),
+    listenable: Listenable.merge([ClientCompatibility(), DataTimeline(), LanguageService()]),
     builder: (context, _) => Column(
       children: [
         if (ClientCompatibility().updateRequired)
-          const _RecoveryBanner(
-            message:
-                'Client update or pending-work reconciliation is required. Saved work is preserved; mutations are paused.',
-          ),
+          _RecoveryBanner(message: systemCopy('updateRequired')),
         if (DataTimeline().recoveryRequired ||
             DataTimeline().hasEvidence ||
             DataTimeline().state == TimelineState.unavailable)
           _RecoveryBanner(
-            message:
-                'Server history needs reconciliation. Saved actions are preserved. '
-                'Actions from another or an unverified history cannot be sent.',
+            message: systemCopy('historyReconcile'),
             review: () {
               final dialogContext =
                   navigatorKey?.currentState?.overlay?.context ?? context;
@@ -50,51 +47,50 @@ class ClientCompatibilityBoundary extends StatelessWidget {
       await showDialog<void>(
         context: context,
         builder: (dialog) => AlertDialog(
-          title: const Text('Saved online actions'),
+          title: Text(systemCopy('savedTitle')),
           content: SizedBox(
             width: 420,
             child: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
-                    'Refresh current server history before re-entering an action. '
-                    'Discard removes only the selected local record and sends no request.',
-                  ),
+                  Text(systemCopy('savedIntro')),
+                  const SizedBox(height: 12),
                   for (final item in items)
                     ListTile(
                       title: Text('${item['kind']} · ${item['language']}'),
-                      subtitle: Text(
+                      // Plain-language origin; internal history IDs stay private.
+                      subtitle: Text(systemCopy(
                         item['dataTimelineId'] == null
-                            ? 'Legacy unverified history'
-                            : 'History: ${item['dataTimelineId']}',
-                      ),
+                            ? 'originUnverified'
+                            : DataTimeline().canDispatch(item['dataTimelineId'])
+                                ? 'originCurrent'
+                                : 'originOther',
+                      )),
                       trailing:
                           DataTimeline().canDispatch(item['dataTimelineId'])
                           ? null
                           : TextButton(
-                              child: const Text('Discard locally'),
+                              style: TextButton.styleFrom(foregroundColor: AppTheme.error),
+                              child: Text(systemCopy('discardAction')),
                               onPressed: () async {
                                 final confirmed = await showDialog<bool>(
                                   context: dialog,
                                   builder: (confirm) => AlertDialog(
-                                    title: const Text(
-                                      'Discard saved action locally?',
-                                    ),
-                                    content: const Text(
-                                      'This does not change server history. '
-                                      'Any new action requires re-entry and a new operation ID.',
-                                    ),
+                                    title: Text(systemCopy('discardTitle')),
+                                    content: Text(systemCopy('discardBody')),
                                     actions: [
                                       TextButton(
                                         onPressed: () =>
                                             Navigator.pop(confirm, false),
-                                        child: const Text('Cancel'),
+                                        child: Text(systemCopy('keepAction')),
                                       ),
-                                      TextButton(
+                                      FilledButton(
+                                        style: FilledButton.styleFrom(backgroundColor: AppTheme.destructive),
                                         onPressed: () =>
                                             Navigator.pop(confirm, true),
-                                        child: const Text('Discard locally'),
+                                        child: Text(systemCopy('discardAction')),
                                       ),
                                     ],
                                   ),
@@ -110,10 +106,7 @@ class ClientCompatibilityBoundary extends StatelessWidget {
                             ),
                     ),
                   if (items.isEmpty)
-                    const Text(
-                      'No saved AI or Community create actions for this owner. '
-                      'Progress, flashcard and other online evidence remains preserved in storage.',
-                    ),
+                    Text(systemCopy('noSaved')),
                 ],
               ),
             ),
@@ -121,7 +114,7 @@ class ClientCompatibilityBoundary extends StatelessWidget {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(dialog),
-              child: const Text('Close'),
+              child: Text(systemCopy('close')),
             ),
           ],
         ),
@@ -129,9 +122,7 @@ class ClientCompatibilityBoundary extends StatelessWidget {
     } catch (_) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Saved actions need storage or session recovery.'),
-          ),
+          SnackBar(content: Text(systemCopy('storageRecovery'))),
         );
       }
     }
@@ -171,7 +162,6 @@ class _RecoveryBanner extends StatelessWidget {
                         liveRegion: true,
                         child: Text(
                           message,
-                          textDirection: TextDirection.ltr,
                           style: Theme.of(context).textTheme.bodyMedium
                               ?.copyWith(
                                 color: ink,
@@ -183,10 +173,7 @@ class _RecoveryBanner extends StatelessWidget {
                         TextButton(
                           style: TextButton.styleFrom(foregroundColor: ink),
                           onPressed: review,
-                          child: const Text(
-                            'Review saved online actions',
-                            textDirection: TextDirection.ltr,
-                          ),
+                          child: Text(systemCopy('reviewSaved')),
                         ),
                     ],
                   ),

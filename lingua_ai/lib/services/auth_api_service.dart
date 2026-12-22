@@ -3,6 +3,28 @@ import 'backend_http.dart' as http;
 import '../core/config/api_config.dart';
 import 'api_response.dart';
 
+/// An authentication response the server rejected. Screens map [statusCode]
+/// to fixed copy; [message] keeps the previous text for existing callers.
+class AuthRequestException implements Exception {
+  const AuthRequestException(this.statusCode, this.message);
+  final int statusCode;
+  final String message;
+  @override
+  String toString() => 'Exception: $message';
+}
+
+String _serverMessage(String body, String fallback) {
+  try {
+    final data = json.decode(body);
+    final message = data is Map<String, dynamic> ? data['message'] : null;
+    if (message is String) return message;
+    if (message is List && message.isNotEmpty) return message.join(', ');
+  } catch (_) {
+    // Non-JSON error bodies keep the fallback.
+  }
+  return fallback;
+}
+
 class AuthApiService {
   Map<String, dynamic> _parseSession(dynamic data) {
     if (data is! Map<String, dynamic> || data['access_token'] is! String ||
@@ -27,8 +49,7 @@ class AuthApiService {
       if (response.statusCode == 201 || response.statusCode == 200) {
         return _parseSession(json.decode(response.body));
       } else {
-        final errorData = json.decode(response.body);
-        throw Exception(errorData['message'] ?? 'Failed to login');
+        throw AuthRequestException(response.statusCode, _serverMessage(response.body, 'Failed to login'));
       }
     } catch (e) {
       rethrow;
@@ -60,8 +81,7 @@ class AuthApiService {
         }
         return _parseSession(data);
       } else {
-        final errorData = json.decode(response.body);
-        throw Exception(errorData['message'] ?? 'Failed to register');
+        throw AuthRequestException(response.statusCode, _serverMessage(response.body, 'Failed to register'));
       }
     } catch (e) {
       rethrow;

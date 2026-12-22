@@ -149,7 +149,8 @@ class _HomeScreenState extends State<HomeScreen> {
               padding: const EdgeInsetsDirectional.only(end: 7),
               child: Semantics(
                 button: true,
-                label: '${t('day_streak')} ${_progress.streak}. ${t('pg_view')}',
+                label:
+                    '${t('day_streak')} ${_progress.streak}. ${t('pg_view')}',
                 excludeSemantics: true,
                 child: InkWell(
                   borderRadius: BorderRadius.circular(AppTheme.buttonRadius),
@@ -205,7 +206,8 @@ class _HomeScreenState extends State<HomeScreen> {
             icon: ProfileIdentity(
               size: 34,
               name: !_auth.isGuest && _auth.hasCurrentProfile
-                  ? _auth.currentUserName : null,
+                  ? _auth.currentUserName
+                  : null,
             ),
           ),
         ],
@@ -267,7 +269,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             ? t('home')
                             : t('home_greeting').replaceFirst('{name}', name);
                         final subtitle = widget.catalog
-                            ? '${_target.getLanguageName(_target.currentLanguage)}${ready && lessons.isNotEmpty ? ' · $count / ${lessons.length} ${t('completed')}' : ''}'
+                            ? '${_target.getLanguageName(_target.currentLanguage)}${ready && lessons.isNotEmpty ? ' · ${t('pg_lessons_progress').replaceAll('{done}', '$count').replaceAll('{total}', '${lessons.length}')}' : ''}'
                             : t('home_subtitle');
                         return ListView(
                           padding: EdgeInsets.fromLTRB(inset, 6, inset, 26),
@@ -297,7 +299,9 @@ class _HomeScreenState extends State<HomeScreen> {
                             ],
                             if (widget.catalog) ...[
                               ManagedCourses(
-                                key: ValueKey('managed:$owner:${_target.currentLanguage}'),
+                                key: ValueKey(
+                                  'managed:$owner:${_target.currentLanguage}',
+                                ),
                                 language: _target.currentLanguage,
                                 offline: _connection.isOffline,
                               ),

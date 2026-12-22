@@ -44,8 +44,8 @@ export function ActivityHeatmap({ index, languageName }: { index: ActivityIndex;
     const date = cell.date.toLocaleDateString(locale, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
     if (cell.future) return `${date}: ${t("pg_future")}`;
     const parts = [
-      cell.lessons === null ? null : cell.lessons ? `${number.format(cell.lessons)} ${t("pg_unit_lessons")}` : null,
-      cell.reviews === null ? null : cell.reviews ? `${number.format(cell.reviews)} ${t("pg_unit_reviews")}` : null,
+      cell.lessons === null ? null : cell.lessons ? `${number.format(cell.lessons)} ${t(cell.lessons === 1 ? "pg_unit_lesson" : "pg_unit_lessons")}` : null,
+      cell.reviews === null ? null : cell.reviews ? `${number.format(cell.reviews)} ${t(cell.reviews === 1 ? "pg_unit_review" : "pg_unit_reviews")}` : null,
     ].filter(Boolean);
     return `${date}${cell.today ? ` (${t("today")})` : ""}: ${parts.length ? parts.join(", ") : t("pg_no_record")}`;
   };

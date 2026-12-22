@@ -1,5 +1,24 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
+
+function loadSystemModule(relative, requireFn) {
+  const file = resolve(__dirname, `../src/components/system/${relative}`);
+  const module = { exports: {} };
+  vm.runInNewContext(ts.transpileModule(readFileSync(file, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } }).outputText,
+    { module, exports: module.exports, require: requireFn });
+  return module.exports;
+}
+function systemRequire(name, fallback) {
+  if (name === '../context/LanguageContext') return { useLanguage: () => ({ language: 'en' }) };
+  if (name === './ui/button') return { Button: props => {
+    // Design-only props never reach the DOM element.
+    const attributes = { ...props }; delete attributes.variant; delete attributes.asChild;
+    return require('react').createElement('button', attributes);
+  } };
+  if (name === './system/SystemNotice') return loadSystemModule('SystemNotice.tsx', require);
+  if (name === './system/systemCopy') return loadSystemModule('systemCopy.ts', require);
+  return fallback(name);
+}
 const { existsSync, readFileSync } = require('node:fs');
 const { resolve, dirname } = require('node:path');
 const vm = require('node:vm');
@@ -240,7 +259,7 @@ test('9C real React: new release/update-required notice renders without clearing
   const output = ts.transpileModule(readFileSync(file, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } }).outputText;
   vm.runInNewContext(output, { module, exports: module.exports, window: dom.window,
     require: name => name === '../utils/releaseCompatibility' ? { releaseCompatibility: store }
-      : name === '../utils/clientProtocol' ? tab.load('utils/clientProtocol.ts') : require(name) });
+      : name === '../utils/clientProtocol' ? tab.load('utils/clientProtocol.ts') : systemRequire(name, require) });
   const container = document.createElement('div'); document.body.append(container);
   const root = createRoot(container);
   const queueKey = 'linguaai_offline_queue_registered_fixture';
@@ -249,11 +268,12 @@ test('9C real React: new release/update-required notice renders without clearing
     await act(async () => root.render(React.createElement(module.exports.ReleaseCompatibilityNotice)));
     assert.equal(container.textContent, ''); assert.equal(starts, 1);
     await act(async () => store.observeRelease({ protocolRevision: 2, buildId: 'ci-new' }));
-    assert.match(container.textContent, /different deployed build/);
-    assert.equal(container.querySelector('button').textContent, 'Reload application');
+    assert.match(container.textContent, /newer version of Lugani is available/);
+    assert.equal(container.querySelector('button').textContent, 'Reload Lugani');
     await act(async () => store.reject());
-    assert.match(container.textContent, /Mutations are paused/);
-    assert.match(container.textContent, /preserved/);
+    assert.match(container.textContent, /Changes are paused/);
+    assert.equal(container.querySelector('[role="alert"]') !== null, true);
+    assert.match(container.textContent, /saved work and account data are kept/);
     assert.equal(o.values.get(queueKey), 'retained-owner-work');
     assert.equal('serviceWorker' in dom.window.navigator, false);
   } finally { await act(async () => root.unmount()); container.remove(); tab.close(); }

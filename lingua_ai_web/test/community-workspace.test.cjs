@@ -45,6 +45,17 @@ const mock = {
   '../CommunityImage': { CommunityImage: () => null },
 };
 const compiled = new Map();
+function loadUtil(name) {
+  const key = 'util:' + name;
+  if (compiled.has(key)) return compiled.get(key);
+  const source = ts.transpileModule(readFileSync(resolve(__dirname, '../src/utils', name + '.ts'), 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS },
+  }).outputText;
+  const exports = {};
+  new Function('exports', 'require', source)(exports, require);
+  compiled.set(key, exports);
+  return exports;
+}
 function load(name) {
   if (compiled.has(name)) return compiled.get(name);
   const file = resolve(__dirname, '../src/components/community', name + (name === 'communityPresentation' ? '.ts' : '.tsx'));
@@ -55,6 +66,7 @@ function load(name) {
   new Function('exports', 'require', source)(exports, id => {
     if (id.endsWith('.css')) return {};
     if (['./CommunityComposer', './FeedPost', './communityPresentation'].includes(id)) return load(id.slice(2));
+    if (id === '../../utils/profileIdentity') return loadUtil('profileIdentity');
     return mock[id] ?? require(id);
   });
   compiled.set(name, exports);

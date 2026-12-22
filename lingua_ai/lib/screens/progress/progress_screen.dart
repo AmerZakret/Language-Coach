@@ -809,7 +809,10 @@ class _ActivityChartCardState extends State<_ActivityChartCard> {
     final metric = metrics.contains(_metric) ? _metric : metrics.first;
     final buckets = activitySeries(widget.index[metric]!, _range);
     final total = buckets.fold<int>(0, (sum, bucket) => sum + bucket.value);
-    final unit = t(metric == ActivityMetric.reviews ? 'pg_unit_reviews' : 'pg_unit_lessons');
+    String unitFor(int count) => t(metric == ActivityMetric.reviews
+        ? (count == 1 ? 'pg_unit_review' : 'pg_unit_reviews')
+        : (count == 1 ? 'pg_unit_lesson' : 'pg_unit_lessons'));
+    final unit = unitFor(total);
     final metricName = t(metric == ActivityMetric.reviews ? 'pg_metric_reviews' : 'pg_metric_lessons');
     final monthly = _range == ActivityRange.months12;
     String label(ActivityBucket bucket, {bool long = false}) => monthly
@@ -820,7 +823,7 @@ class _ActivityChartCardState extends State<_ActivityChartCard> {
         ? _weekday(bucket.start)
         : '${bucket.start.day} ${_month(bucket.start)}';
     String valueText(ActivityBucket bucket) =>
-        bucket.value == 0 ? t('pg_no_record') : '${_number(context, bucket.value)} $unit';
+        bucket.value == 0 ? t('pg_no_record') : '${_number(context, bucket.value)} ${unitFor(bucket.value)}';
     ActivityBucket? best;
     for (final bucket in buckets) {
       if (best == null || bucket.value > best.value) best = bucket;
@@ -1284,9 +1287,9 @@ class _RecordsCard extends StatelessWidget {
 
     final rows = [
       if (bestDay(index.lessons) case final best?)
-        ('book-open', t('pg_record_lesson_day'), '${_number(context, best.count)} ${t('pg_unit_lessons')}', date(best.key)),
+        ('book-open', t('pg_record_lesson_day'), '${_number(context, best.count)} ${t(best.count == 1 ? 'pg_unit_lesson' : 'pg_unit_lessons')}', date(best.key)),
       if (bestDay(index.reviews) case final best?)
-        ('cards', t('pg_record_review_day'), '${_number(context, best.count)} ${t('pg_unit_reviews')}', date(best.key)),
+        ('cards', t('pg_record_review_day'), '${_number(context, best.count)} ${t(best.count == 1 ? 'pg_unit_review' : 'pg_unit_reviews')}', date(best.key)),
     ];
     return _Card(
       child: Column(
@@ -1353,8 +1356,8 @@ class _HeatmapCardState extends State<_HeatmapCard> {
     final date = '${_longDate(cell.date)}${cell.today ? ' (${t('today')})' : ''}';
     if (cell.future) return '$date: ${t('pg_future')}';
     final parts = [
-      if ((cell.lessons ?? 0) > 0) '${_number(context, cell.lessons!)} ${t('pg_unit_lessons')}',
-      if ((cell.reviews ?? 0) > 0) '${_number(context, cell.reviews!)} ${t('pg_unit_reviews')}',
+      if ((cell.lessons ?? 0) > 0) '${_number(context, cell.lessons!)} ${t(cell.lessons == 1 ? 'pg_unit_lesson' : 'pg_unit_lessons')}',
+      if ((cell.reviews ?? 0) > 0) '${_number(context, cell.reviews!)} ${t(cell.reviews == 1 ? 'pg_unit_review' : 'pg_unit_reviews')}',
     ];
     return '$date: ${parts.isEmpty ? t('pg_no_record') : parts.join(', ')}';
   }

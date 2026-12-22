@@ -1,6 +1,7 @@
 import { dataTimeline } from '../utils/dataTimeline';
 import { targetLanguageName, tryTargetLanguageCode } from '../utils/targetLanguage';
-import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
+import React, { createContext, useContext, useState, useEffect, useEffectEvent, useRef } from 'react';
+import { hasNewAccountLanguage, takeNewAccountLanguage } from '../components/welcome/entry';
 import type { TargetLanguage } from '../types/language';
 import { useAuth } from './AuthContext';
 import { updateProfile } from '../api/authApi';
@@ -27,6 +28,8 @@ export const TargetLanguageProvider: React.FC<{ children: React.ReactNode }> = (
 
   // Sync state if backend user's targetLanguage changes (e.g. at login/startup)
   useEffect(() => {
+    // A just-registered account adopts the device choice below instead.
+    if (user && hasNewAccountLanguage(user.id)) return;
     if (user && !isGuest && user.targetLanguage && user.targetLanguage !== targetLanguage) {
       if (!tryTargetLanguageCode(user.targetLanguage)) {
         console.error('Unsupported profile target language');
@@ -57,6 +60,19 @@ export const TargetLanguageProvider: React.FC<{ children: React.ReactNode }> = (
       }
     }
   };
+
+  // Once, for an account created on this device after choosing a learning language.
+  const adoptNewAccountLanguage = useEffectEvent(() => {
+    if (!user || isGuest || !token) return;
+    const adopted = takeNewAccountLanguage(user.id);
+    if (adopted && adopted !== tryTargetLanguageCode(user.targetLanguage)) void setTargetLanguage(targetLanguageName(adopted));
+  });
+  const userId = user?.id;
+  useEffect(() => {
+    // Deferred so the server profile sync above settles first; cancelled on session change.
+    const timer = setTimeout(() => adoptNewAccountLanguage(), 0);
+    return () => clearTimeout(timer);
+  }, [userId, isGuest, token]);
 
   return (
     <TargetLanguageContext.Provider value={{ targetLanguage, setTargetLanguage }}>

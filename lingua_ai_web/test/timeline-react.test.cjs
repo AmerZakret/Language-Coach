@@ -1,4 +1,19 @@
 const { test } = require('node:test');
+
+function loadSystemModule(relative, requireFn) {
+  const file = resolve(__dirname, `../src/components/system/${relative}`);
+  const module = { exports: {} };
+  vm.runInNewContext(ts.transpileModule(readFileSync(file, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } }).outputText,
+    { module, exports: module.exports, require: requireFn });
+  return module.exports;
+}
+function systemRequire(name, fallback) {
+  if (name === '../context/LanguageContext') return { useLanguage: () => ({ language: 'en' }) };
+  if (name === './ui/button') return { Button: ({ variant, asChild, ...props }) => require('react').createElement('button', props) };
+  if (name === './system/SystemNotice') return loadSystemModule('SystemNotice.tsx', require);
+  if (name === './system/systemCopy') return loadSystemModule('systemCopy.ts', require);
+  return fallback(name);
+}
 const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { resolve } = require('node:path');
@@ -32,7 +47,7 @@ test('10C real React: offline restart after B discovery hides A profile; B refre
     require: name => name === '../utils/dataTimeline' ? { dataTimeline: tab.timeline }
       : name === '../utils/authSessionStorage' ? tab.authStorage
       : name === '../api/authApi' ? tab.load('api/authApi.ts')
-      : name === '../context/AuthContext' ? { useAuth: () => React.useContext(Auth) } : require(name),
+      : name === '../context/AuthContext' ? { useAuth: () => React.useContext(Auth) } : systemRequire(name, require),
   });
   function Harness() {
     const [record, setRecord] = React.useState(() => tab.authStorage.readStoredSession());
@@ -49,7 +64,7 @@ test('10C real React: offline restart after B discovery hides A profile; B refre
   const evidence = o.values.get(key), token = tab.authStorage.readStoredSession().token;
   try {
     await React.act(async () => { root.render(React.createElement(Harness)); await tick(); });
-    assert.match(container.textContent, /Connect to confirm current account data/);
+    assert.match(container.textContent, /Connect to confirm your current account data/);
     assert.ok(!container.textContent.includes('old A profile'));
     assert.equal(tab.authStorage.readStoredSession().token, token);
     tab.navigator.onLine = true;

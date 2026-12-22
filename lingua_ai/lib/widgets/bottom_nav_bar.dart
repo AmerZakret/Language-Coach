@@ -143,17 +143,24 @@ class BottomNavBar extends StatelessWidget {
                                       : AppTheme.textPrimary,
                                 ),
                                 const SizedBox(height: 4),
-                                Text(
-                                  lang.getString(item.label),
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                    fontSize: 10,
-                                    fontWeight: index == currentIndex
-                                        ? FontWeight.w800
-                                        : FontWeight.w600,
-                                    color: index == currentIndex
-                                        ? colors.accent
-                                        : AppTheme.textPrimary,
+                                // WP12: one line, scaled down to fit, so
+                                // labels never break mid-word ("Communit/y").
+                                FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(
+                                    lang.getString(item.label),
+                                    textAlign: TextAlign.center,
+                                    maxLines: 1,
+                                    softWrap: false,
+                                    style: TextStyle(
+                                      fontSize: 10,
+                                      fontWeight: index == currentIndex
+                                          ? FontWeight.w800
+                                          : FontWeight.w600,
+                                      color: index == currentIndex
+                                          ? colors.accent
+                                          : AppTheme.textPrimary,
+                                    ),
                                   ),
                                 ),
                               ],
@@ -223,7 +230,15 @@ class _LuganiWideShellState extends State<LuganiWideShell> {
                       shape: RoundedRectangleBorder(borderRadius: radius),
                       selected: selected,
                       leading: collapsed ? null : icon,
-                      title: collapsed ? Center(child: icon) : Text(label),
+                      title: collapsed
+                          ? Center(child: icon)
+                          // WP12: never split a destination name mid-word.
+                          : Text(
+                              label,
+                              maxLines: 1,
+                              softWrap: false,
+                              overflow: TextOverflow.ellipsis,
+                            ),
                       onTap: () => _openDestination(context, item.route),
                     ),
                   ),
@@ -309,6 +324,7 @@ class _LuganiWideShellState extends State<LuganiWideShell> {
                           link(cardsDestination),
                           link(progressDestination),
                           heading('practice'),
+                          link(practiceDestination),
                           link(writingDestination),
                           link(speakingDestination),
                           link(chatDestination),

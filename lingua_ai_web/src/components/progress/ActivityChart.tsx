@@ -44,8 +44,11 @@ export function ActivityChart({ index }: { index: ActivityIndex }) {
   const map = effectiveMetric ? index[effectiveMetric] : null;
   const buckets = useMemo(() => map ? activitySeries(map, range) : [], [map, range]);
 
-  const unit = t(effectiveMetric === "reviews" ? "pg_unit_reviews" : "pg_unit_lessons");
   const total = buckets.reduce((sum, bucket) => sum + bucket.value, 0);
+  const unitFor = (count: number) => t(effectiveMetric === "reviews"
+    ? (count === 1 ? "pg_unit_review" : "pg_unit_reviews")
+    : (count === 1 ? "pg_unit_lesson" : "pg_unit_lessons"));
+  const unit = unitFor(total);
   const best = buckets.reduce<Bucket | undefined>((top, bucket) => !top || bucket.value > top.value ? bucket : top, undefined);
   const scale = niceScale(best?.value ?? 0);
   const monthly = range === "12m";
@@ -53,7 +56,7 @@ export function ActivityChart({ index }: { index: ActivityIndex }) {
     ? { month: long ? "long" : "short", ...(long ? { year: "numeric" } : {}) }
     : long ? { weekday: "short", day: "numeric", month: "short", year: "numeric" }
       : range === "7d" ? { weekday: "short" } : { day: "numeric", month: "short" });
-  const valueText = (bucket: Bucket) => bucket.value ? `${number.format(bucket.value)} ${unit}` : t("pg_no_record");
+  const valueText = (bucket: Bucket) => bucket.value ? `${number.format(bucket.value)} ${unitFor(bucket.value)}` : t("pg_no_record");
   const metricName = t(effectiveMetric === "reviews" ? "pg_metric_reviews" : "pg_metric_lessons");
   const rangeName = t(`pg_range_${range}`);
   const summary = total && best

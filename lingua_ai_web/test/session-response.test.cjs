@@ -88,6 +88,7 @@ function harness(initial = {}) {
       return r.slots[i].fn;
     },
     useLayoutEffect: (fn, deps) => react.useEffect(fn, deps),
+    useEffectEvent: fn => fn,
     useEffect: (fn, deps) => {
       const r = activeRunner, i = r.cursor++;
       if (!r.slots[i] || !depsEqual(r.slots[i].deps, deps)) {
@@ -104,7 +105,7 @@ function harness(initial = {}) {
     policy: 'utils/syncRetryPolicy.ts', guard: 'utils/useSessionGuard.ts', auth: 'context/AuthContext.tsx',
     storage: 'utils/progressStorage.ts', types: 'types/progress.ts',
     progress: 'context/ProgressContext.tsx', target: 'context/TargetLanguageContext.tsx',
-    cards: 'pages/FlashcardsPage.tsx', queue: 'utils/offlineQueue.ts', authPage: 'components/auth/AuthPage.tsx', communityImage: 'components/CommunityImage.tsx',
+    cards: 'pages/FlashcardsPage.tsx', queue: 'utils/offlineQueue.ts', authPage: 'components/auth/AuthPage.tsx', communityImage: 'components/CommunityImage.tsx', authValidation: 'components/auth/authValidation.ts', welcomeCopy: 'components/welcome/welcomeCopy.ts',
     dataSettings: 'components/profile/SettingsSafety.tsx', profileEdit: 'components/profile/EditProfile.tsx', profileCopy: 'components/profile/profileCopy.ts',
     writing: 'pages/WritingPracticePage.tsx', pronunciation: 'pages/PronunciationPracticePage.tsx', language: 'utils/targetLanguage.ts', mutation: 'utils/flashcardMutation.ts', communityCache: 'utils/communityFeedCache.ts', community: 'pages/CommunityPage.tsx', coach: 'pages/AiCoachPage.tsx' };
   const exposed = {
@@ -171,7 +172,20 @@ function harness(initial = {}) {
         if (path === 'react-router-dom') return {
           useNavigate: () => () => calls.push(['navigate']),
           useBlocker: () => ({ state: 'unblocked' }),
+          useLocation: () => ({ state: null, pathname: '/login', search: '' }),
+          Link: 'a',
         };
+        if (path.endsWith('/authValidation')) return load('authValidation');
+        if (path.endsWith('/welcome/welcomeCopy')) return load('welcomeCopy');
+        if (path.endsWith('/welcome/EntryChrome')) return { EntryHeader: 'header' };
+        if (path.endsWith('/welcome/WelcomeArt')) return { WelcomeArt: 'figure' };
+        if (path.endsWith('/welcome/entry')) return {
+          safeDestination: () => '/', setPendingDestination() {}, markNewAccountLanguage: id => calls.push(['mark-language', id]),
+          readOnboardingDraft: () => undefined, writeOnboardingDraft() {}, clearSignOutEntry() {},
+          hasNewAccountLanguage: () => false, takeNewAccountLanguage: () => undefined,
+        };
+        if (path.endsWith('/ui/label')) return { Label: 'label' };
+        if (path.endsWith('/ui/separator')) return { Separator: 'div' };
         if (path.endsWith('.png')) return 'image';
         if (path.endsWith('/userKey')) return load('userKey');
         if (path.endsWith('/authSessionStorage')) return load('authStorage');
@@ -714,10 +728,13 @@ test('stale profile-name response cannot replace B authentication', async () => 
 });
 test('login screen cannot apply an old login response after B is active', async () => {
   const h = harness(); h.mountAuth(); h.mount('authPage', 'AuthPage'); await h.settle();
-  const pending = deferred(); h.api.login = () => pending.promise;
+  // Valid input so the request is actually sent; client validation is covered separately.
+  h.child.exposed.setEmail('a@example.test'); h.child.exposed.setPassword('fixture-pass'); h.child.render(); await h.settle();
+  const pending = deferred(); let requests = 0; h.api.login = () => { requests++; return pending.promise; };
   const operation = h.child.exposed.handleSubmit({ preventDefault() {} }); await h.switchToB();
   const count = h.calls.length;
   pending.resolve({ user: user(A), access_token: `test-${A}` }); await operation; await h.settle();
+  assert.equal(requests, 1);
   assert.equal(h.auth().user.id, B); assert.equal(h.calls.length, count);
 });
 test('current-session progress and flashcard responses still apply and cache', async () => {

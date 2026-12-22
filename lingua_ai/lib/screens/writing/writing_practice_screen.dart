@@ -257,13 +257,13 @@ class _WritingPracticeScreenState extends State<WritingPracticeScreen> {
             Container(
               padding: const EdgeInsets.all(24),
               decoration: BoxDecoration(
-                color: Colors.orange.withValues(alpha: 0.1),
+                color: AppTheme.warningSurface,
                 shape: BoxShape.circle,
               ),
-              child: const Icon(
+              child: Icon(
                 Icons.wifi_off_rounded,
                 size: 64,
-                color: Colors.orangeAccent,
+                color: AppTheme.warning,
               ),
             ),
             const SizedBox(height: 24),
@@ -307,7 +307,10 @@ class _WritingPracticeScreenState extends State<WritingPracticeScreen> {
 
         return Scaffold(
           appBar: AppBar(
+            // Room for the title and language chip, including enlarged text.
+            toolbarHeight: 84,
             title: Column(
+              mainAxisSize: MainAxisSize.min,
               children: [
                 Text(lang.getString('writing_practice'), style: TextStyle(fontWeight: FontWeight.w900, color: AppTheme.textPrimary)),
                 const SizedBox(height: 2),
@@ -351,7 +354,7 @@ class _WritingPracticeScreenState extends State<WritingPracticeScreen> {
                   ElevatedButton(
                     onPressed: _isLoading || _feedbackDisabled || _availability?.available != true ? null : _checkWriting,
                     child: _isLoading 
-                      ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
+                      ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
                       : Text(lang.getString('check_writing').toUpperCase()),
                   ),
 
@@ -395,9 +398,7 @@ class _WritingPracticeScreenState extends State<WritingPracticeScreen> {
         boxShadow: _currentTopic != null ? AppTheme.softShadow : AppTheme.cardShadow,
         border: _currentTopic == null
             ? Border.all(
-                color: ThemeService().isDarkMode
-                    ? Colors.white.withValues(alpha: 0.08)
-                    : Colors.grey.shade100,
+                color: AppTheme.divider,
               )
             : null,
       ),
@@ -449,9 +450,7 @@ class _WritingPracticeScreenState extends State<WritingPracticeScreen> {
         color: AppTheme.surfaceColor,
         borderRadius: BorderRadius.circular(24),
         border: Border.all(
-          color: ThemeService().isDarkMode
-              ? Colors.white.withValues(alpha: 0.08)
-              : Colors.grey.shade100,
+          color: AppTheme.divider,
         ),
         boxShadow: AppTheme.cardShadow,
       ),
@@ -475,8 +474,8 @@ class _WritingPracticeScreenState extends State<WritingPracticeScreen> {
       spacing: 12,
       runSpacing: 12,
       children: [
-        _buildScorePill(lang.getString('grammar'), _feedback!.grammarScore, Colors.blue),
-        _buildScorePill(lang.getString('vocabulary'), _feedback!.vocabularyScore, Colors.orange),
+        _buildScorePill(lang.getString('grammar'), _feedback!.grammarScore, AppTheme.action),
+        _buildScorePill(lang.getString('vocabulary'), _feedback!.vocabularyScore, AppTheme.success),
         _buildScorePill(lang.getString('clarity'), _feedback!.clarityScore, AppTheme.secondaryColor),
       ],
     );
@@ -491,9 +490,7 @@ class _WritingPracticeScreenState extends State<WritingPracticeScreen> {
         borderRadius: BorderRadius.circular(20),
         boxShadow: AppTheme.cardShadow,
         border: Border.all(
-          color: ThemeService().isDarkMode
-              ? Colors.white.withValues(alpha: 0.08)
-              : Colors.grey.shade100,
+          color: AppTheme.divider,
         ),
       ),
       child: Column(
@@ -519,10 +516,10 @@ class _WritingPracticeScreenState extends State<WritingPracticeScreen> {
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: ThemeService().isDarkMode ? const Color(0xFF0F3A20) : const Color(0xFFF0FDF4),
+        color: AppTheme.successSurface,
         borderRadius: BorderRadius.circular(20),
         border: Border.all(
-          color: Colors.green.withValues(alpha: ThemeService().isDarkMode ? 0.4 : 0.2),
+          color: AppTheme.success.withValues(alpha: .35),
         ),
       ),
       child: Column(
@@ -530,7 +527,7 @@ class _WritingPracticeScreenState extends State<WritingPracticeScreen> {
         children: [
           Text(
             lang.getString('corrected_version').toUpperCase(),
-            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w900, color: Colors.green, letterSpacing: 1.1),
+            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w900, color: AppTheme.success, letterSpacing: 1.1),
           ),
           const SizedBox(height: 12),
           Text(
@@ -549,9 +546,7 @@ class _WritingPracticeScreenState extends State<WritingPracticeScreen> {
         color: AppTheme.surfaceColor,
         borderRadius: BorderRadius.circular(20),
         border: Border.all(
-          color: ThemeService().isDarkMode
-              ? Colors.white.withValues(alpha: 0.08)
-              : Colors.grey.shade100,
+          color: AppTheme.divider,
         ),
         boxShadow: AppTheme.cardShadow,
       ),
@@ -576,10 +571,10 @@ class _WritingPracticeScreenState extends State<WritingPracticeScreen> {
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: ThemeService().isDarkMode ? const Color(0xFF4A1515) : const Color(0xFFFEF2F2),
+        color: AppTheme.errorSurface,
         borderRadius: BorderRadius.circular(20),
         border: Border.all(
-          color: Colors.red.withValues(alpha: ThemeService().isDarkMode ? 0.4 : 0.2),
+          color: AppTheme.error.withValues(alpha: .35),
         ),
       ),
       child: Column(
@@ -587,7 +582,7 @@ class _WritingPracticeScreenState extends State<WritingPracticeScreen> {
         children: [
           Text(
             lang.getString('mistakes').toUpperCase(),
-            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w900, color: Colors.red, letterSpacing: 1.1),
+            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w900, color: AppTheme.error, letterSpacing: 1.1),
           ),
           const SizedBox(height: 12),
           Text(

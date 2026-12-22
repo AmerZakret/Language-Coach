@@ -15,6 +15,7 @@ import 'core/config/api_config.dart';
 import 'services/data_timeline.dart';
 import 'services/online_intent_service.dart';
 import 'services/direct_mutation_evidence.dart';
+import 'services/startup_budget.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -48,8 +49,14 @@ void main() async {
     )))));
     return;
   }
-  await ConnectivityService().init();
-  await AuthService().fetchLatestProfile();
+  // Identity, storage, pending work and the timeline are local and loaded
+  // above. Network checks (health/compatibility probe, then the profile
+  // refresh) get a short budget before the first frame and keep running after
+  // it, so slow or absent networks no longer hold the launch screen.
+  await waitWithinBudget(() async {
+    await ConnectivityService().init();
+    await AuthService().fetchLatestProfile();
+  }(), startupNetworkBudget);
   await ProgressService().init();
   await SoundService().init();
   await FlashcardService().init();
