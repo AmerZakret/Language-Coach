@@ -139,6 +139,120 @@ test('only the exact English and Turkish labels in the two localization files ar
     assert.equal(blocked(uri, { path }), true);
   }
 });
+const authUi = {
+  web: 'lingua_ai_web/src/components/auth/authValidation.ts',
+  flutter: 'lingua_ai/lib/screens/welcome/entry_flow.dart',
+  webToggle: 'lingua_ai_web/src/components/auth/AuthPage.tsx',
+  flutterToggle: 'lingua_ai/lib/widgets/lugani_auth_form.dart',
+};
+// Minimal copies of the reviewed structures. The web suite checks the real files.
+const authSource = (name, q = name.endsWith('.dart') ? "'" : '"') => ({
+  [authUi.web]: [
+    'export type FieldErrors = Partial<Record<Field, WelcomeCopyKey>>;',
+    'export function validateAuthInput(mode: "login" | "register", values: { name: string; email: string; password: string }): FieldErrors {',
+    '  const errors: FieldErrors = {};',
+    `  if (!values.password) errors.password = ${q}passwordRequired${q};`,
+    `  else if (values.password.length > 128) errors.password = ${q}passwordLong${q};`,
+    `  else if (mode === "register" && values.password.length < 6) errors.password = ${q}passwordShort${q};`,
+    '  return errors;', '}', ''],
+  [authUi.flutter]: [
+    'Map<String, String> validateAuthInput(', '  AuthMode mode, {', '  required String password,', '}) {',
+    '  final errors = <String, String>{};',
+    '  if (password.isEmpty) {', `    errors['password'] = ${q}passwordRequired${q};`,
+    '  } else if (password.length > 128) {', `    errors['password'] = ${q}passwordLong${q};`,
+    '  } else if (register && password.length < 6) {', `    errors['password'] = ${q}passwordShort${q};`,
+    '  }', '  return errors;', '}', ''],
+  [authUi.webToggle]: [
+    '                <button type="button" className="auth-reveal" onClick={() => setShowPassword(!showPassword)}',
+    '                  aria-pressed={showPassword} aria-controls="auth-password"',
+    `                  aria-label={c(showPassword ? ${q}hidePassword${q} : ${q}showPassword${q})}>`, ''],
+  [authUi.flutterToggle]: [
+    '        suffixIcon: password', '            ? IconButton(',
+    `                tooltip: welcomeCopy(_visible ? ${q}hidePassword${q} : ${q}showPassword${q}),`, ''],
+})[name].join('\n');
+const swap = (source, from, to) => {
+  assert.equal(source.split(from).length, 2, 'mutation target must occur exactly once: ' + from);
+  return source.replace(from, () => to);
+};
+const local = (source, name) => scan.genericFindings(source, name);
+test('authentication UI identifiers are accepted only in their reviewed files and structure', () => {
+  for (const name of Object.values(authUi)) {
+    const source = authSource(name);
+    assert.deepEqual(local(source, name), []);
+    assert.equal(blocked(source.replace(/\n/g, '\r\n'), { path: name }), false);
+    for (const other of [name + '.txt', 'test/' + name, path.posix.basename(name), 'constructor', '__proto__']) {
+      assert.equal(local(source, other).length > 0, true);
+    }
+  }
+});
+test('credential values in the reviewed authentication contexts are still reported', () => {
+  for (const name of [authUi.web, authUi.flutter]) {
+    const source = authSource(name);
+    for (const code of ['passwordRequired', 'passwordLong', 'passwordShort']) {
+      // Random, short, look-alike and misplaced-but-known values all fail.
+      for (const value of [noise(), 'x', code + '1', 'passwordOther', code === 'passwordLong' ? 'passwordShort' : 'passwordLong']) {
+        assert.equal(local(swap(source, code, value), name).length > 0, true, `${name} ${code}`);
+      }
+    }
+  }
+  for (const name of [authUi.webToggle, authUi.flutterToggle]) {
+    const source = authSource(name);
+    for (const value of [noise(), 'x', 'hidePassword']) assert.equal(local(swap(source, 'showPassword' + (name.endsWith('.tsx') ? '")' : "')"), value + (name.endsWith('.tsx') ? '")' : "')")), name).length > 0, true);
+  }
+});
+test('unexpected structure around authentication identifiers is reported', () => {
+  const changed = (name, from, to) => assert.equal(local(swap(authSource(name), from, to), name).length > 0, true, `${name}: ${from}`);
+  // Declared type, map declaration, enclosing function and guarding condition.
+  changed(authUi.web, 'Partial<Record<Field, WelcomeCopyKey>>;', 'Partial<Record<Field, string>>;');
+  changed(authUi.web, '  const errors: FieldErrors = {};', '  const errors: any = {};');
+  changed(authUi.web, 'export function validateAuthInput(', 'export function configure(');
+  changed(authUi.web, 'values.password.length > 128', 'values.password.length > 1');
+  changed(authUi.flutter, '  final errors = <String, String>{};', '  final errors = settings;');
+  changed(authUi.flutter, 'Map<String, String> validateAuthInput(', 'Map<String, String> configure(');
+  changed(authUi.flutter, 'password.length > 128', 'password.length > 1');
+  changed(authUi.webToggle, 'className="auth-reveal"', 'className="other"');
+  changed(authUi.flutterToggle, '            ? IconButton(', '            ? Text(');
+  // Trailing content, duplicated lines, and lines moved outside the function.
+  for (const [name, code] of [[authUi.web, 'passwordRequired'], [authUi.flutter, 'passwordRequired']]) {
+    const source = authSource(name), line = source.split('\n').find(text => text.includes(code));
+    assert.equal(local(swap(source, line, line + ' // changed'), name).length > 0, true);
+    assert.equal(local(swap(source, line, line + '\n' + line), name).length > 0, true);
+    assert.equal(local(swap(source, line + '\n', '') + '\n' + line + '\n', name).length > 0, true);
+    assert.equal(local(line, name).length > 0, true);
+  }
+});
+test('reviewed authentication and localization files gain no wider exemption', () => {
+  const localization = ['lingua_ai/lib/core/localization/app_strings.dart', 'lingua_ai_web/src/context/LanguageContext.tsx',
+    'lingua_ai_web/src/components/welcome/welcomeCopy.ts', 'lingua_ai/lib/screens/welcome/welcome_copy.dart'];
+  const tests = ['lingua_ai_web/test/auth-onboarding.test.cjs', 'lingua_ai/test/welcome_onboarding_test.dart', 'lingua_ai/test/protocol_compatibility_test.dart'];
+  const github = ['gh', 'p_'].join('') + crypto.randomBytes(18).toString('hex');
+  for (const name of [...Object.values(authUi), ...localization, ...tests]) {
+    const source = Object.values(authUi).includes(name) ? authSource(name) : 'ordinary content';
+    assert.deepEqual(local(source, name), []);
+    const additions = [...['password', 'token', 'apiKey', 'accessToken'].map(key => JSON.stringify({ [key]: noise() })),
+      JSON.stringify(Object.fromEntries([['password', 'passwordShort']])), assignment('JWT_SECRET', noise())];
+    for (const addition of additions) {
+      assert.equal(local(source + '\n' + addition, name).length, 1, name);
+      assert.equal(local(source + '\n' + Buffer.from(addition).toString('base64'), name).some(hit => hit.rule.startsWith('encoded-')), true, name);
+    }
+    // Provider findings are merged independently of contextual classification.
+    assert.equal(scan.scanRecords([record(source, { path: name })], policy(), () => [{ rule: 'gitleaks-synthetic', line: 1 }]).findings.length, 1);
+  }
+  assert.equal(blocked(authSource(authUi.web) + '\n// ' + github, { path: authUi.web }), true);
+  // An encoded copy of an accepted file has no reviewed structure.
+  assert.equal(blocked(Buffer.from(authSource(authUi.web)).toString('base64'), { path: authUi.web }), true);
+});
+test('staged and publication scans reject altered authentication identifiers', () => {
+  const f = fixture(), source = authSource(authUi.web);
+  const good = f.commit({ [authUi.web]: source }, [f.base]);
+  assert.equal(scan.run('staged', { cwd: f.cwd, policy: policy() }).findings.length, 0);
+  assert.equal(scan.run('publication', { cwd: f.cwd, policy: policy(), base: f.base, tip: good }).findings.length, 0);
+  const bad = f.commit({ [authUi.web]: swap(source, 'passwordShort', noise()) }, [good]);
+  assert.equal(scan.run('staged', { cwd: f.cwd, policy: policy() }).findings.length > 0, true);
+  const input = `refs/heads/other ${bad} refs/heads/other ${good}\n`;
+  assert.equal(scan.run('publication', { cwd: f.cwd, policy: policy(), base: good, tip: bad }).findings.length > 0, true);
+  assert.equal(scan.run('pre-push', { cwd: f.cwd, policy: policy(), input }).findings.length > 0, true);
+});
 test('gitleaks allow comments and arbitrary ignore files cannot suppress new secrets', () => {
   const value = assignment('JWT_SECRET', noise()) + '// gitleaks:allow\n';
   assert.equal(blocked(value), true);

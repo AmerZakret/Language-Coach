@@ -61,6 +61,68 @@ function isPasswordLabel(value, name, match) {
     line > localeStart && line < localeEnd && lines[line] === label &&
     lines.indexOf(label, localeStart + 1) === lines.lastIndexOf(label, localeEnd - 1);
 }
+// Authentication UI identifiers that only look like credential assignments:
+// copy keys stored in a field-error map, and the show/hide label conditional
+// (whose first branch reads as a quoted object key). Every entry is bound to one
+// file, exact full lines and the enclosing structure; anything else is reported.
+const AUTH_UI_CONTEXTS = {
+  'lingua_ai_web/src/components/auth/authValidation.ts': {
+    kind: 'validation', quote: '"',
+    once: ['export type FieldErrors = Partial<Record<Field, WelcomeCopyKey>>;'],
+    start: 'export function validateAuthInput(mode: "login" | "register", values: { name: string; email: string; password: string }): FieldErrors {',
+    declaration: '  const errors: FieldErrors = {};',
+    entries: [
+      ['passwordRequired', (code, quote) => [`  if (!values.password) errors.password = ${quote}${code}${quote};`]],
+      ['passwordLong', (code, quote) => [`  else if (values.password.length > 128) errors.password = ${quote}${code}${quote};`]],
+      ['passwordShort', (code, quote) => [`  else if (mode === "register" && values.password.length < 6) errors.password = ${quote}${code}${quote};`]],
+    ],
+  },
+  'lingua_ai/lib/screens/welcome/entry_flow.dart': {
+    kind: 'validation', quote: "'",
+    once: [],
+    start: 'Map<String, String> validateAuthInput(',
+    declaration: '  final errors = <String, String>{};',
+    entries: [
+      ['passwordRequired', (code, quote) => ['  if (password.isEmpty) {', `    errors['password'] = ${quote}${code}${quote};`]],
+      ['passwordLong', (code, quote) => ['  } else if (password.length > 128) {', `    errors['password'] = ${quote}${code}${quote};`]],
+      ['passwordShort', (code, quote) => ['  } else if (register && password.length < 6) {', `    errors['password'] = ${quote}${code}${quote};`]],
+    ],
+  },
+  'lingua_ai_web/src/components/auth/AuthPage.tsx': {
+    kind: 'visibility-label',
+    block: (hide, show) => [
+      '                <button type="button" className="auth-reveal" onClick={() => setShowPassword(!showPassword)}',
+      '                  aria-pressed={showPassword} aria-controls="auth-password"',
+      `                  aria-label={c(showPassword ? "${hide}" : "${show}")}>`,
+    ],
+  },
+  'lingua_ai/lib/widgets/lugani_auth_form.dart': {
+    kind: 'visibility-label',
+    block: (hide, show) => [
+      '        suffixIcon: password',
+      '            ? IconButton(',
+      `                tooltip: welcomeCopy(_visible ? '${hide}' : '${show}'),`,
+    ],
+  },
+};
+function isAuthUiIdentifier(value, name, match) {
+  const context = Object.hasOwn(AUTH_UI_CONTEXTS, name) ? AUTH_UI_CONTEXTS[name] : undefined;
+  if (!context) return false;
+  const lines = value.split('\n');
+  const line = value.slice(0, match.index + match[0].indexOf(match[1])).split('\n').length - 1;
+  const only = text => lines.indexOf(text) >= 0 && lines.indexOf(text) === lines.lastIndexOf(text);
+  // The reviewed lines must end at the finding and occur once in the file.
+  const endsHere = block => only(block.at(-1)) &&
+    block.every((text, offset) => lines[line - block.length + 1 + offset] === text);
+  if (context.kind === 'visibility-label') {
+    return match[1] === 'hidePassword' && match[3] === 'showPassword' && endsHere(context.block(match[1], match[3]));
+  }
+  const entry = context.entries.find(([code]) => code === match[3]);
+  if (match[1] !== 'password' || !entry || ![...context.once, context.start, context.declaration].every(only)) return false;
+  const start = lines.indexOf(context.start), end = lines.indexOf('}', start + 1);
+  const declaration = lines.indexOf(context.declaration);
+  return start < declaration && declaration < line && line < end && endsHere(entry[1](entry[0], context.quote));
+}
 function genericFindings(value, name, depth = 0, budget = { remaining: MAX_BYTES }) {
   const found = [];
   const add = (rule, index) => found.push({ rule, line: value.slice(0, index).split('\n').length });
@@ -89,7 +151,7 @@ function genericFindings(value, name, depth = 0, budget = { remaining: MAX_BYTES
   const prefix = '(?:^|[\\s{,;.(\\[])[\\x22\\x27]?(' + names + ')[\\x22\\x27]?(?:\\s*\\])?(?:\\s*:\\s*(?:string|String))?\\s*[:=]\\s*';
   const quoted = new RegExp(prefix + '([\\x22\\x27\\x60])((?:(?!\\2)[\\s\\S])+)\\2', 'gm');
   for (const match of value.matchAll(quoted)) {
-    if (depth === 0 && isPasswordLabel(value, name, match)) continue;
+    if (depth === 0 && (isPasswordLabel(value, name, match) || isAuthUiIdentifier(value, name, match))) continue;
     if (!template(match[3], match[2])) add(/JWT|signing|secretOrKey/i.test(match[1]) ? 'jwt-signing-secret' : 'generic-credential', match.index);
   }
   const triple = new RegExp(prefix + '([\\x22]{3}|[\\x27]{3})([\\s\\S]+?)\\2', 'gm');
