@@ -494,6 +494,40 @@ describe('8C real HTTP policy pipeline (signed JWTs, disposable files, no extern
     ).toBeUndefined();
     expect(allowed.headers.vary).toContain('Origin');
   });
+  test('protected image preflight permits Cache-Control for exact origins only and grants no access', async () => {
+    const origin = 'https://app.example.invalid';
+    const preflight = (from: string, path = imageUrl) =>
+      request(app.getHttpServer())
+        .options(path)
+        .set('Origin', from)
+        .set('Access-Control-Request-Method', 'GET')
+        .set('Access-Control-Request-Headers', 'authorization,cache-control');
+    for (const path of [imageUrl, '/compatibility']) {
+      const allowed = await preflight(origin, path).expect(204);
+      const headers = allowed.headers['access-control-allow-headers']
+        .toLowerCase()
+        .split(',');
+      expect(headers).toEqual(
+        expect.arrayContaining(['authorization', 'cache-control']),
+      );
+      expect(headers).not.toContain('*');
+      expect(headers).not.toContain('x-allocation-token');
+      expect(allowed.headers['access-control-allow-origin']).toBe(origin);
+      expect(
+        allowed.headers['access-control-allow-credentials'],
+      ).toBeUndefined();
+    }
+    const denied = await preflight('https://evil.example.invalid').expect(403);
+    expect(denied.headers['access-control-allow-origin']).toBeUndefined();
+    expect(denied.headers['access-control-allow-headers']).toBeUndefined();
+    // Passing preflight does not make the image readable.
+    const image = await request(app.getHttpServer())
+      .get(imageUrl)
+      .set('Origin', origin)
+      .set('Cache-Control', 'no-store')
+      .expect(404);
+    expect(image.headers['cache-control']).toContain('no-store');
+  });
   test('development localhost remains usable; production wildcard and arbitrary proxy trust fail config validation', async () => {
     config.set('NODE_ENV', 'development');
     await request(app.getHttpServer())

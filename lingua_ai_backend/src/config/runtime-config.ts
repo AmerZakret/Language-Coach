@@ -106,6 +106,8 @@ export function corsOptions(
     credentials: false,
     allowedHeaders: [
       'Authorization',
+      // Flutter Web sends this on protected image and compatibility reads.
+      'Cache-Control',
       'Content-Type',
       'X-Idempotency-Key',
       'X-Resource-Revision',
